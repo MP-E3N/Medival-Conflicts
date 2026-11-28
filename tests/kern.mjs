@@ -2,7 +2,8 @@
  * kern.mjs — Tests der gemeinsamen Hilfen in src/kern/ (läuft in Node, ohne Browser).
  *
  * ZWECK: Zufall mit Startwert ist wiederholbar und speicherbar, Rauschen ist stetig und in 0..1, Texte haben das
- *        deutsche Zahlenbild, Farben in data/ sind gültig, Prüfsummen erkennen jede Änderung.
+ *        deutsche Zahlenbild, Farben in data/ sind gültig, Prüfsummen erkennen jede Änderung, der Haufen gibt in
+ *        fester Ordnung heraus (Kosten, Rang, Wert).
  * REGEL: Grenzwerte als Maximum über viele Punkte messen, nicht an einer Stichprobe (Probefahrt R1).
  * DEBUG: `node tests/kern.mjs`
  */
@@ -11,6 +12,7 @@ import { klemme, mische, glatt, abstandZuStrecke } from '../src/kern/mathe.js';
 import { zahlText, flaecheText, prozentText, goldText, saldoText } from '../src/kern/format.js';
 import { hexZuRgb } from '../src/kern/farbe.js';
 import { pruefsumme } from '../src/kern/pruefsumme.js';
+import { Haufen } from '../src/kern/haufen.js';
 import { REICHE } from '../data/reiche.js';
 import { GELAENDE_ARTEN } from '../data/gelaende.js';
 import { pruefe, bericht } from './hilfen.mjs';
@@ -176,6 +178,54 @@ pruefe('alle Farben in data/reiche.js und data/gelaende.js sind gültig', farben
   for (let i = 0; i < 10000; i++) summen.add(pruefsumme([i]));
   pruefe('Prüfsumme: 10 000 verschiedene Listen → 10 000 verschiedene Summen', summen.size === 10000, `${summen.size}`);
   pruefe('Prüfsumme: unbekannte Art → Fehler', wirft(() => pruefsumme(/** @type {any} */ ({ a: 1 }))));
+}
+
+// ── Haufen ─────
+{
+  // Ordnung zum Vergleichen: Kosten, dann Rang, dann Wert (wie src/kern/haufen.js).
+  const ordnung = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  const gleich = (a, b) => a.length === b.length && a.every((e, i) => e[0] === b[i][0] && e[1] === b[i][1] && e[2] === b[i][2]);
+  const nimm = (h) => { const w = h.raus(); return [h.letzteKosten, h.letzterRang, w]; };
+  // WARUM so viele Gleichstände: Kosten aus 10 Stufen, Rang aus 0..4 — nur dann zählen die Gleichstandsregeln.
+  const zufall = erstelleZufall(5);
+  const eintraege = Array.from({ length: 3000 }, (_, i) => [zufallGanz(zufall, 0, 9) / 4, zufallGanz(zufall, 0, 4), (i * 7919) % 3001]);
+  const h = new Haufen(2); // klein → muss mehrmals wachsen
+  for (const [k, r, w] of eintraege) h.rein(k, r, w);
+  const groesseVoll = h.groesse;
+  const ist = [];
+  while (h.groesse) ist.push(nimm(h));
+  pruefe('Haufen: 3000 Einträge kommen nach Kosten, Rang, Wert sortiert heraus (wächst ab Kapazität 2)',
+    groesseVoll === 3000 && gleich(ist, eintraege.slice().sort(ordnung)), `${ist.length}`);
+
+  // Gemischt rein/raus wie in Dijkstra: Vergleich mit einer einfachen Liste (Minimum suchen).
+  const g = new Haufen(4);
+  const liste = [];
+  const istG = [];
+  const sollG = [];
+  for (let i = 0; i < 4000; i++) {
+    if (liste.length && zufallZahl(zufall) < 0.45) {
+      istG.push(nimm(g));
+      let m = 0;
+      for (let j = 1; j < liste.length; j++) if (ordnung(liste[j], liste[m]) < 0) m = j;
+      sollG.push(liste.splice(m, 1)[0]);
+    } else {
+      const e = [zufallGanz(zufall, 0, 20), zufallGanz(zufall, 0, 3), i];
+      g.rein(e[0], e[1], e[2]);
+      liste.push(e);
+    }
+  }
+  pruefe('Haufen: gemischt rein/raus = Ergebnis einer einfachen Minimumsuche', istG.length > 1000 && gleich(istG, sollG) && g.groesse === liste.length,
+    `${istG.length} raus, ${g.groesse} übrig`);
+
+  const t = new Haufen();
+  t.rein(1, 5, 40); t.rein(1, 2, 30); t.rein(1, 2, 20); t.rein(0.5, 9, 10);
+  const reihe = [t.raus(), t.raus(), t.raus(), t.raus()].join(',');
+  pruefe('Haufen: Gleichstand → kleinerer Rang, dann kleinerer Wert', reihe === '10,20,30,40', reihe);
+  t.rein(3, 0, 1);
+  t.leeren();
+  pruefe('Haufen: leeren() → groesse 0, raus() wirft', t.groesse === 0 && wirft(() => t.raus()));
+  pruefe('Haufen: Kommazahl als Rang oder Wert und NaN-Kosten → Fehler',
+    wirft(() => t.rein(1, 0, 2.5)) && wirft(() => t.rein(1, 0.5, 2)) && wirft(() => t.rein(NaN, 0, 2)) && t.groesse === 0);
 }
 
 bericht('kern');
