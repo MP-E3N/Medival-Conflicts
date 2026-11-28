@@ -17,3 +17,9 @@
 - Beobachtung: Spieluhr lief im verdeckten Fenster 6× zu langsam. → Ursache: dt-Kappe 0,1 s galt für Uhr und Kamera; Vorschau hat ~1,5 Bilder/s. → Änderung: getrennte Kappen (Uhr 1 s, Kamera 0,1 s). → Messung: 12/12 Tage in 3 s bei 2×. → Lehre: Zeitmessungen im verdeckten Fenster immer gegen die erwartete Zahl prüfen.
 - Lehre: Kern-Hilfen des Leads zuerst mergen und alle per Nachricht informieren → keine doppelten Hilfen.
 - Lehre: Bau-Experten mit Browserbedarf bekommen je eine eigene Vorschau (bannerland-grafiker 5191, bannerland-oberflaeche 5192).
+
+### 2026-11-28 · Runde 2 (M1 Wirtschaft)
+- Lehre: „Sim-Schnittstelle zuerst“ (Spielmechanik baut befehle/abfragen/kasse vollständig, Lead nimmt ab, sofort mergen, dann HUD/Tests) verhindert Arbeit gegen Platzhalter. Bei jedem Meilenstein mit neuer Sim-Schicht so vorgehen.
+- Beobachtung: Spieltest mit echten Zahlen fand zwei Soll-Punkte, die mit Testwerten unsichtbar waren (Petrol ≈ Meer, „Anderer Bau läuft“ statt „Nur an der Küste“). → Lehre: Spieltest immer mit echtem Spielablauf (Reich wählen, bauen, Zeit laufen lassen), nicht nur mit spiel.* vorbereitet.
+- Beobachtung: Im verdeckten Fenster läuft gar kein requestAnimationFrame → Zeit steht. → Lehre: Zeit im Spieltest mit spiel.takt(n) vorspulen und das als Umgebung, nicht als Fehler werten.
+- Lehre: Agenten mit sehr großem Kontext (> ~500 k) für kleine Aufträge lieber frisch starten.

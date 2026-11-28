@@ -41,7 +41,7 @@ Region wechselt dann den Besitzer, und der **Herrschaftsbereich** wächst. KI-Re
 | | Inhalt | Stand |
 |---|---|---|
 | **M0 Karte** | Europa um 1200: 100 Regionen, 33 Reiche, Gelände + Relief, Grenzen, Holdings, Namen, Kamera, Auswahl, Filter Reiche/Gelände, schlichtes HUD | **gebaut in Runde 1** (2026-11-28), Abnahme durch den Nutzer offen; danach Pflege-Durchgang |
-| M1 Wirtschaft | Reich wählen, Gold je Holding (monatlich), Gebäude bauen, Einnahmen/Ausgaben-Übersicht, Filter Einnahmen/Ausgaben | offen |
+| **M1 Wirtschaft** | Reich wählen (Tag 0), Gold je Holding (monatlich), 4 Gebäude (Gutshof, Markt, Hafen, Bergwerk), Einnahmen/Ausgaben in Leiste und Regionsfenster, Filter Einnahmen/Ausgaben | **gebaut in Runde 2** (2026-11-28), Abnahme durch den Nutzer offen |
 | M2 Heere | Heere ausbilden, Unterhalt, per Rechtsklick verlegen (Wegfindung, Seewege), in Holdings stationieren | offen |
 | M3 Krieg | Krieg erklären, Schlacht berechnen, Belagerung, Einnahme → Herrschaftsbereich, Frieden | offen |
 | M4 KI-Reiche | KI baut, bildet aus, erklärt Kriege, verteidigt | offen |
@@ -222,3 +222,4 @@ Start pausiert. Werte in `data/zeit.js`.
 |---|---|---|
 | 2026-11-28 | Aufbau | Projekt angelegt, Recherche, Grundgerüst (Europa-Raster, 37 Roh-Regionen, flache Karte, Kamera, HUD), Team mit Lead-Programmierer, Kickoff Runde 1 |
 | 2026-11-28 | Runde 1 | M0 gebaut: Lead geschult (bestanden) + `src/kern/` + Regel-Prüfer; Kartenbauer 100 Regionen/33 Reiche/Gelände/Höhen/Meerengen; Grafiker Relief, Shader-Grenzen, Burgen, Schilder, Kamera; Oberfläche schlichtes HUD (9 Teile); Prüfer 103 Tests. Schnittstellen §9 erweitert (punktUnter, zelleUnter, vorBild, HUD-Anzeigeobjekt, meerengen, anker, Kern) |
+| 2026-11-28 | Pflege + Runde 2 | Pflege nach M0 (zentrale Tastentabelle, Höhenregel-Tests, Regel `jeBild`); M1 gebaut: Spielstand v2, Kasse (`buche`, Regel `goldNurKasse`), Befehle BAUEN/REICH_WAEHLEN, Abfragen, 4 Gebäude, Wertefilter (Moosgrün/Umbra), HUD mit Gold und Holding (12 Teile), 221+ Tests. Gepusht nach github.com/MP-E3N/Medival-Conflicts (Stand Runde 1) |
