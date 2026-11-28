@@ -8,8 +8,8 @@
  *          gehaltener Zustand (`lese().strg`, für die Vorschau ab dem letzten Wegpunkt).
  * WARUM Strg-Schutz: Wer Strg für Wegpunkte hält und dabei mit W A S D die Karte schiebt, löst Browser-Kürzel aus.
  *          Strg + S/D/A/P … fangen wir ab; Strg + W (Tab schließen) lässt kein Browser abfangen → solange Strg
- *          gehalten wird, fragt der Browser vor dem Verlassen nach (beforeunload). Ohne Strg nie (Vite lädt sonst bei
- *          jeder Codeänderung mit Rückfrage neu).
+ *          gehalten wird, fragt der Browser vor dem Verlassen nach (beforeunload), im fertigen Build immer. In der
+ *          Entwicklung ohne Strg nie (Vite lädt sonst bei jeder Codeänderung mit Rückfrage neu).
  */
 import { TASTEN, TEMPO_TASTEN } from './ui/tasten.js';
 
@@ -56,7 +56,9 @@ export function erstelleEingabe(canvas) {
   window.addEventListener('keyup', (e) => { strg = e.ctrlKey; gedrueckt.delete(e.code); });
   window.addEventListener('blur', () => { strg = false; gedrueckt.clear(); });
   window.addEventListener('beforeunload', (e) => {
-    if (!strg) return;
+    // Im fertigen Spiel (npm run build) immer nachfragen — es gibt noch kein Speichern (M5); in der Entwicklung nur
+    // mit Strg, sonst fragte jedes Neuladen durch Vite nach.
+    if (!strg && !import.meta.env?.PROD) return;
     e.preventDefault();
     e.returnValue = ''; // ältere Browser brauchen den Wert, damit sie nachfragen
   });

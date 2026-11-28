@@ -12,6 +12,7 @@ import { tick } from './sim/tick.js';
 import { befehl } from './sim/befehle.js';
 import { kartenWerte } from './sim/abfragen.js';
 import { heereAnsicht } from './sim/abfragen-heere.js';
+import { heerNachId, heerZelle } from './sim/heere.js';
 import { erstelleHeerauswahl } from './heerauswahl.js';
 import { erstelleRenderer } from './grafik/renderer.js';
 import { erstelleKartenansicht } from './grafik/kartenansicht.js';
@@ -28,6 +29,8 @@ const spielerReich = karte.reiche.findIndex((r) => r.schluessel === 'frankreich'
 const zustand = neuerZustand(karte, Math.max(0, spielerReich));
 
 const grafik = erstelleRenderer(canvas);
+// WARUM ohne Leinwand: Die Leinwand füllt das Fenster; mit ihr läse die Ansicht je Bild clientWidth nach den
+// DOM-Änderungen des HUD (= erzwungenes Layout, Abnahme Runde 4, Kann 4).
 const ansicht = erstelleKartenansicht(grafik.scene, karte);
 const kamera = erstelleKamera(grafik.camera, karte, ansicht);
 const eingabe = erstelleEingabe(canvas);
@@ -37,7 +40,8 @@ const lauf = { pause: true, tempo: 1, auswahl: -1, rest: 0 };
 
 /**
  * Was das HUD je Bild anzeigen soll (PROJEKT.md §9 „Oberfläche“). Ein Objekt, wird wiederverwendet.
- * heer = gewähltes Heer, heerUeber = Heer unter der Maus, marsch = Marsch-Hinweis zur Region unter der Maus,
+ * heer = gewähltes Heer, heerUeber = Heer unter der Maus, marsch = Marsch-Hinweis zur Zielzelle unter der Maus
+ * ({ zelle, region, zielHolding, tage, grund, anhaengen }, heerauswahl.js),
  * befehle = Zähler erfolgreicher Spielerbefehle (auch per Rechtsklick) → das HUD holt dann seine Zahlen neu.
  */
 const anzeige = {
@@ -114,6 +118,22 @@ function heerUnter(x, y) {
   return ansicht.heerUnter(strahl.ray);
 }
 
+/**
+ * Zielzelle für einen Marsch unter dem Bildpunkt — Reihenfolge Heer → Burg → Feld (Runde 4, Entscheidung 9):
+ * ein stehendes Heer = sein Ort (Garnison: die Hauptort-Zelle; Lager: die Lagerzelle → zusammenlegen), eine Burg =
+ * ihre Hauptort-Zelle (→ stationieren), sonst die Zelle unter der Maus (→ lagern; Meer prüft die Sim).
+ * @param {number} heerUeber Heer unter dem Bildpunkt (schon bekannt) oder −1
+ * @returns {number} Zelle oder −1
+ */
+function zielZelleUnter(x, y, heerUeber) {
+  const heer = heerUeber >= 0 ? heerNachId(zustand, heerUeber) : undefined;
+  if (heer && !heer.marsch) return heerZelle(karte, heer);
+  mausVektor.set(x, y);
+  strahl.setFromCamera(mausVektor, grafik.camera);
+  const burg = ansicht.holdingUnter(strahl.ray);
+  return burg >= 0 ? karte.regionen[burg].zelle : ansicht.zelleUnter(strahl.ray);
+}
+
 /** Linksklick: zuerst ein Heer, sonst die Region. */
 function linksklick(x, y) {
   const heer = heerUnter(x, y);
@@ -121,9 +141,9 @@ function linksklick(x, y) {
   else waehleRegion(regionUnter(x, y));
 }
 
-/** Rechtsklick ohne Ziehen: Marschbefehl für das gewählte Heer zur Region unter der Maus. */
-function rechtsklick(x, y) {
-  const b = heerauswahl.zielFuer(regionUnter(x, y));
+/** Rechtsklick ohne Ziehen: Marschbefehl für das gewählte Heer; mit Strg wird der Punkt als Wegpunkt angehängt. */
+function rechtsklick(x, y, strg) {
+  const b = heerauswahl.befehlFuer(zielZelleUnter(x, y, heerUnter(x, y)), strg);
   if (b) spielerBefehl(b);
 }
 
@@ -153,12 +173,14 @@ function uhr(dt) {
 
 /**
  * Bringt Ansicht und HUD auf den Stand und zeichnet ein Bild. Auch von den Testhilfen benutzt.
- * @param {{ maus: {x:number,y:number}|null, mausPx: {x:number,y:number}|null, zieht: boolean }} [e]
+ * @param {{ maus: {x:number,y:number}|null, mausPx: {x:number,y:number}|null, zieht: boolean, strg?: boolean }} [e]
  */
-function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false }) {
+function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false, strg: false }) {
   const zelle = e.maus && !e.zieht ? zelleUnter(e.maus.x, e.maus.y) : -1;
   const ueber = zelle < 0 ? -1 : karte.region[zelle];
   const heerUeber = e.maus && !e.zieht ? heerUnter(e.maus.x, e.maus.y) : -1;
+  // Zielzelle nur mit gewähltem Heer suchen (Burg-Treffer kostet sonst umsonst).
+  const zielZelle = e.maus && !e.zieht && heerauswahl.gewaehlt >= 0 ? zielZelleUnter(e.maus.x, e.maus.y, heerUeber) : -1;
   ansicht.aktualisiere(zustand.besitz);
   // WARUM nur bei neuem Spieltag oder nach einem Befehl: kartenWerte und heereAnsicht legen Listen an; Bauten und
   // Märsche ändern sich an beliebigen Tagen. setzeWerte/setzeHeere kehren bei gleichen Daten schnell zurück.
@@ -167,12 +189,13 @@ function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false }) {
     ansichtTag = zustand.tag;
     ansicht.setzeWerte('einnahmen', kartenWerte(zustand, karte, 'einnahmen'), zustand.spieler);
     ansicht.setzeWerte('ausgaben', kartenWerte(zustand, karte, 'ausgaben'), zustand.spieler);
-    ansicht.setzeHeere(heereAnsicht(zustand, karte));
+    // tag: am selben Tag umgelenkt → die Figur gleitet vom alten Ort aus (Übergang, grafik/heeruebergang.js).
+    ansicht.setzeHeere(heereAnsicht(zustand, karte), zustand.tag);
     heerauswahl.pruefe();
   }
   ansicht.markiere(ueber);
   ansicht.waehle(lauf.auswahl);
-  const marsch = heerauswahl.aktualisiere(ueber, veraltet);
+  const marsch = heerauswahl.aktualisiere(zielZelle, Boolean(e.strg), veraltet, performance.now());
   Object.assign(anzeige, {
     auswahl: lauf.auswahl, ueber, zelle, tempo: lauf.tempo, pause: lauf.pause,
     modus: ansicht.modus(), mausPx: e.mausPx, zieht: e.zieht,
@@ -198,7 +221,7 @@ function bild(jetzt) {
   const e = eingabe.lese();
   for (const code of e.tasten) tasteAusfuehren(code);
   for (const k of e.klicks) linksklick(k.x, k.y);
-  for (const k of e.rechtsklicks) rechtsklick(k.x, k.y);
+  for (const k of e.rechtsklicks) rechtsklick(k.x, k.y, k.strg);
   kamera.update(Math.min(KAMERA_DT_MAX, dtRoh), e);
   uhr(Math.min(UHR_DT_MAX, dtRoh));
   anzeigeAktualisieren(e);
@@ -211,6 +234,6 @@ requestAnimationFrame(bild);
 document.getElementById('laden')?.remove();
 
 installiereTesthilfen({
-  karte, zustand, grafik, ansicht, kamera, hud, lauf, regionUnter, zelleUnter, heerUnter, tick, anzeigeAktualisieren,
-  spielerBefehl, heerauswahl, waehleHeer,
+  karte, zustand, grafik, ansicht, kamera, hud, lauf, regionUnter, zelleUnter, heerUnter, zielZelleUnter, tick,
+  anzeigeAktualisieren, spielerBefehl, heerauswahl, waehleHeer,
 });
