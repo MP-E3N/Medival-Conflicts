@@ -1,0 +1,152 @@
+# Bannerland — Echtzeit-Strategie im mittelalterlichen Europa
+
+Ein eigenes Strategiespiel im Genre von *Knights of Honor II*: Europa um 1200 auf einer 3D-Karte. Man erobert
+Regionen, baut in seinen Holdings, verdient Gold, bildet Heere aus und führt Kriege, alles in Echtzeit mit Pause.
+Das Spiel ist **kein Nachbau**: Mechaniken des Genres ja, aber eigener Name, eigene Grafik, eigene Regionen und
+eigene Zahlen (E-002). Gebaut von einem KI-Entwicklerteam (`.claude/team/TEAM.md`).
+
+> **Pflege dieser Datei:** Die Projektleitung aktualisiert sie am Ende jeder Runde: Meilenstein-Stand,
+> Schnittstellen, Aufbau und eine Zeile im Änderungsprotokoll unten. Der aktuelle Arbeitsstand steht in `HANDOFF.md`.
+
+## 1. Was das Spiel können soll (Nutzerwunsch 2026-11-28)
+| # | Wunsch | Meilenstein |
+|---|---|---|
+| W1 | Karte mit Regionen, die eingenommen werden können | M0 (Karte), M3 (Einnahme) |
+| W2 | Gebäude bauen | M1 |
+| W3 | Geldeinnahmen pro Holding | M1 |
+| W4 | Kriege erklären | M3 |
+| W5 | Armeen ausbilden | M2 |
+| W6 | Armeen auf der Karte verlegen und in Holdings stationieren | M2 |
+| W7 | Herrschaftsbereich aneignen (eroberte Regionen werden Teil des eigenen Reichs, Grenzen wandern) | M3 |
+| W8 | Filter für Kartenansichten: Gelände, Einnahmen, Ausgaben (dazu: Reiche) | M0 (Reiche, Gelände), M1 (Einnahmen, Ausgaben) |
+| W9 | Ein **simples HUD**, nicht so zugestopft wie bei KoH2 | ab M0, in jeder Runde geprüft |
+
+**Annahme zu W7** (bitte bestätigen oder korrigieren): Eine eingenommene Region gehört sofort dem Eroberer und
+färbt sich um. Sie bringt zunächst weniger Gold und wird über einige Monate voll eingegliedert.
+
+## 2. Was es bewusst NICHT hat (Nutzerwunsch)
+- keine komplizierte Diplomatie (nur Krieg erklären und Frieden schließen)
+- vorerst kein Handel
+- keine Glaubens- und Kulturmechaniken
+- keine aufwendigen Animationen (Heere gleiten als Figur über die Karte, Schlachten werden berechnet, nicht gezeigt)
+
+## 3. Spielidee in einem Absatz
+Jede **Region** hat genau eine **Holding** (Burg oder Stadt am Hauptort). Holdings bringen jeden Monat **Gold**.
+Mit Gold baut man in der Holding **Gebäude**: mehr Ertrag, Truppen, Mauern. Ihr Unterhalt ist eine Ausgabe. In
+Holdings bildet man **Heere** aus, zieht sie per Rechtsklick über die Karte und **stationiert** sie in eigenen
+Holdings als Garnison. Wer einem Nachbarn den **Krieg erklärt**, kann dessen Holdings belagern und einnehmen. Die
+Region wechselt dann den Besitzer, und der **Herrschaftsbereich** wächst. KI-Reiche tun dasselbe.
+
+## 4. Meilensteine
+| | Inhalt | Stand |
+|---|---|---|
+| **M0 Karte** | Europa um 1200, 80–100 Regionen, ~25 Reiche, Gelände + Relief, Grenzen, Holdings, Namen, Kamera, Auswahl, Filter Reiche/Gelände, schlichtes HUD | Runde 1 läuft |
+| M1 Wirtschaft | Reich wählen, Gold je Holding (monatlich), Gebäude bauen, Einnahmen/Ausgaben-Übersicht, Filter Einnahmen/Ausgaben | offen |
+| M2 Heere | Heere ausbilden, Unterhalt, per Rechtsklick verlegen (Wegfindung, Seewege), in Holdings stationieren | offen |
+| M3 Krieg | Krieg erklären, Schlacht berechnen, Belagerung, Einnahme → Herrschaftsbereich, Frieden | offen |
+| M4 KI-Reiche | KI baut, bildet aus, erklärt Kriege, verteidigt | offen |
+| M5 Rund machen | Siegbedingung, Speichern/Laden, Balance, Spieltest | offen |
+
+## 5. Starten
+```
+cd Bannerland
+npm install        # nur beim ersten Mal (three, vite)
+npm run dev        # → http://localhost:5181
+npm test           # Tests ohne Browser (Node)
+npm run regeln     # Regel-Prüfer des Lead-Programmierers (ab Runde 1)
+```
+In der Claude-App: Vorschau „bannerland“ (Port 5181).
+
+## 6. Steuerung
+| Eingabe | Wirkung |
+|---|---|
+| W A S D / Pfeile | Karte verschieben |
+| rechte Maustaste ziehen | Karte verschieben |
+| Mausrad | zoomen |
+| Linksklick | Region wählen (Regionsfenster) |
+| Esc | Auswahl aufheben |
+| Leertaste | Pause an/aus |
+| 1 / 2 / 3 | Tempo 1× / 2× / 4× |
+| P / G | Kartenfilter Reiche / Gelände |
+
+## 7. Technik
+| Baustein | Wahl | Warum |
+|---|---|---|
+| Darstellung | **Three.js r187** (WebGL) | wie Probefahrt/Schwarmfront; meistgenutzte Web-3D-Bibliothek → KI schreibt sie zuverlässig |
+| Werkzeug | **Vite 8** | Sekundenstart, Live-Neuladen, später `npm run build` → statische Seite |
+| Simulation | eigenes JS in `src/sim/`, ohne DOM | in Node testbar, deterministisch → später KI-Tests, Speichern, evtl. Mehrspieler |
+| Geodaten | Natural Earth 1:50 Mio. (Public Domain) | aus RomMapPainter übernommen, kein Download nötig (`data/geo/QUELLEN.md`) |
+| Grafik-Assets | im Code erzeugt (Geometrie, Texturen) | keine Lizenzfragen |
+
+Begründungen: `docs/ENTSCHEIDUNGEN.md`. Recherche zum Genre: `docs/RECHERCHE.md`. Codestil: `docs/CODESTIL.md`.
+
+## 8. Aufbau
+| Datei/Ordner | Inhalt | Besitzer |
+|---|---|---|
+| `index.html`, `src/main.js`, `src/eingabe.js`, `src/testhilfen.js` | Seite, Hauptschleife, Eingabe, `window.spiel` | Projektleitung |
+| `src/kern/`, `tools/`, `docs/CODESTIL.md` | gemeinsame Hilfsfunktionen, Regel-Prüfer, Codestil | Lead-Programmierer |
+| `src/sim/karte/`, `data/karte.js`, `data/regionen.js`, `data/reiche.js`, `data/gelaende.js`, `data/gebirge.js`, `data/geo/` | Europa-Raster, Regionen, Reiche, Gelände, Höhen | Kartenbauer |
+| `src/grafik/` | Renderer, 3D-Karte, Relief, Meer, Grenzen, Holdings, Beschriftung, Kamera | Grafiker |
+| `src/ui/`, `src/style.css` | HUD, Regionsfenster, Filterleiste, Hilfe | Oberfläche |
+| `src/sim/` (außer `karte/`, `ki/`), `data/zeit.js`, ab M1 `data/gebaeude.js`, `data/einheiten.js` | Spielstand, Tick, Kalender, Befehle, Wirtschaft, Heere, Krieg | Spielmechanik (ab M1; bis dahin Projektleitung) |
+| `src/sim/ki/` | KI-Reiche | KI (ab M4) |
+| `tests/` | Tests ohne Browser | Prüfer |
+
+## 9. Schnittstellen (nur nach Absprache im Meeting ändern, Lead-Programmierer zeichnet ab)
+
+### Karte — `erstelleKarte()` in `src/sim/karte/erzeugen.js`
+Unveränderlich, entsteht bei jedem Start gleich neu, steht **nicht** im Spielstand (E-003).
+```
+karte = {
+  breite, hoehe,                 // Rasterzellen (570 × 325 bei 0,1°), Zeile 0 = Norden
+  zellBreite, zellTiefe,         // km je Zelle
+  weltBreite, weltTiefe,         // km gesamt; Welt-Ursprung = Kartenmitte; Norden = −z, Osten = +x
+  land:      Uint8Array,         // 1 = Land
+  region:    Int16Array,         // Regions-ID je Zelle, −1 = Meer
+  gelaende:  Uint8Array,         // Kennzahl je Zelle = Index in data/gelaende.js (0 Meer … 7 Sumpf)
+  hoehenwert: Float32Array,      // 0..1 je Zelle (0 Küstenniveau, 1 Hochgebirge); Meer = 0
+  regionen: [{ id, name, ort, reich, lon, lat, zelle, x, z, flaeche, nachbarn[], gelaende }],
+                                 // gelaende = vorherrschende Geländeart der Region (ab Runde 1)
+  reiche:   [{ id, schluessel, name, farbe }],
+  zuWelt(lon, lat) → {x, z},  zelleZuWelt(zelle) → {x, z},  weltZuZelle(x, z) → zelle | −1
+}
+```
+
+### Spielstand — `neuerZustand(karte, spielerReich)` in `src/sim/zustand.js`
+Reines JSON, Verweise nur über IDs. Ändern dürfen ihn nur `tick()` und ab M1 `befehl()`.
+```
+zustand = { version, tag, spieler, besitz: Reichs-ID je Region }
+```
+
+### Grafik — `erstelleKartenansicht(scene, karte)` in `src/grafik/kartenansicht.js`
+```
+{ setzeModus('politisch'|'gelaende'), modus(), aktualisiere(besitz), markiere(regionId|−1),
+  waehle(regionId|−1), hoeheBei(x, z) → y in Welteinheiten }
+```
+`erstelleRenderer(canvas)` → `{ renderer, scene, camera, zeichnen() }` ·
+`erstelleKamera(camera, karte)` → `{ update(dt, eingabe), blickAuf(x, z, abstand?), ziel(), abstand() }`
+
+### Oberfläche — `erstelleHud(wurzel, karte, aktionen)` in `src/ui/hud.js`
+`aktionen = { pause(), tempo(t), modus(m), schliessen() }` → `{ aktualisiere(zustand, auswahl, tempo, pause, modus) }`.
+Das HUD ändert nie selbst den Spielstand.
+
+### Testhilfen — `window.spiel`
+`spiel.takt(n)` rechnet n Spieltage und zeichnet · `spiel.zeige('Paris')` Kamera auf Region + wählen ·
+`spiel.europa()` Gesamtansicht · `spiel.bildzeit(n)` → Median/Max ms, Draw-Calls, Dreiecke ·
+`spiel.karte`, `spiel.zustand`, `spiel.ansicht`, `spiel.kamera`.
+
+## 10. Zeit
+1 Simulationsschritt = 1 Spieltag. Jahr = 12 Monate × 30 Tage. Tempo 1× = 2 Tage/s (Jahr ≈ 3 min), dazu 2× und 4×,
+Start pausiert. Werte in `data/zeit.js`.
+
+## 11. Oberfläche — Leitlinie „schlicht“ (W9)
+- Immer sichtbar sind nur drei Dinge: die **Leiste oben** (Reich, Gold ab M1, Datum, Tempo), der **Kartenfilter
+  unten rechts** und höchstens **ein Fenster** (das zur Auswahl gehörende).
+- Kein neues Dauerfenster ohne Absprache mit dem Nutzer. Neues kommt als Teil eines vorhandenen Fensters, als Reiter
+  oder hinter „?“.
+- Zahlen nur, wenn man mit ihnen etwas entscheiden kann. Erklärungen stehen im Tooltip, nicht im Fenster.
+
+## 12. Änderungsprotokoll
+| Datum | Runde | Was |
+|---|---|---|
+| 2026-11-28 | Aufbau | Projekt angelegt, Recherche, Grundgerüst (Europa-Raster, 37 Roh-Regionen, flache Karte, Kamera, HUD), Team mit Lead-Programmierer, Kickoff Runde 1 |

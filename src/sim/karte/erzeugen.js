@@ -14,9 +14,7 @@ import { REGIONEN } from '../../../data/regionen.js';
 import { REICHE } from '../../../data/reiche.js';
 import { rasterisiereLand } from './raster.js';
 import { lasseRegionenWachsen, inselnAnhaengen, findeNachbarn } from './regionen.js';
-
-/** Geländearten je Zelle. 0 = Meer. Farben und Wirkung kommen später aus data/gelaende.js. */
-export const GELAENDE = { MEER: 0, EBENE: 1 };
+import { G } from '../../../data/gelaende.js';
 
 /**
  * @typedef {Object} Region
@@ -43,7 +41,7 @@ export const GELAENDE = { MEER: 0, EBENE: 1 };
  * @property {number} weltTiefe   km gesamt in z
  * @property {Uint8Array} land
  * @property {Int16Array} region  Regions-ID je Zelle, −1 = Meer
- * @property {Uint8Array} gelaende GELAENDE-Wert je Zelle
+ * @property {Uint8Array} gelaende Kennzahl je Zelle (Index in data/gelaende.js, 0 = Meer)
  * @property {Float32Array} hoehenwert 0..1 je Zelle (0 = Küstenniveau, 1 = Hochgebirge)
  * @property {Region[]} regionen
  * @property {{ id: number, schluessel: string, name: string, farbe: string }[]} reiche
@@ -96,7 +94,7 @@ export function erstelleKarte(ueberschreiben = {}) {
   const nachbarn = findeNachbarn(region, breite, hoehe, regionDefs.length);
 
   const gelaende = new Uint8Array(land.length);
-  for (let i = 0; i < land.length; i++) gelaende[i] = land[i] ? GELAENDE.EBENE : GELAENDE.MEER;
+  for (let i = 0; i < land.length; i++) gelaende[i] = land[i] ? G.EBENE : G.MEER;
 
   /** @type {Region[]} */
   const regionen = regionDefs.map((r, id) => {
