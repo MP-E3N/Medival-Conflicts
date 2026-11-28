@@ -15,3 +15,16 @@
 - **Änderung:** `src/ui/dom.js` (setzeText/setzeKlasse/setzeVerborgen nur bei Änderung, `knopfOhneFokus` per mousedown-preventDefault); Knoten einmal merken; HUD in hud/regionsfenster/zeiger/hilfe aufgeteilt; `nowrap` für Farbfeld+Name; Media-Query < 680 px rückt enger statt etwas auszublenden.
 - **Messung:** 9 dauerhaft sichtbare Teile; 0 DOM-Änderungen bei 60–120 Bildern Stillstand; je 10 Klicks bei 4× = 10 Wirkungen; Knoten nach 100 Takten identisch; echter Klick auf ⏸ + Leertaste = genau 2 Umschaltungen, Fokus bleibt auf BODY; Kontrast ≥ 8,1 : 1 über jeder Karten-/Reichsfarbe.
 - **Lehre:** Ein HUD prüft man auch im schmalen Fenster (Vorschau 558 px). Das Werkzeug-„computer“ erzeugte auf der Leinwand keine pointer-Ereignisse → Karten-Klicks/Hover mit `dispatchEvent(new PointerEvent(...))` auf `#leinwand` prüfen, Tasten gehen echt.
+
+### 2026-11-28 · Runde 2 · HUD Wirtschaft (M1)
+- **Beobachtung:** Die Abfragen (`bilanzReich`, `gebaeudeDerRegion`, `kartenWerte`) legen Listen an und dürfen nicht je Bild laufen. Im 520 px schmalen Vorschaufenster deckte das Regionsfenster die Filterleiste zu, und meine erste Abhilfe in der Media-Query wirkte nicht. Der Hafen zeigte „+12 Gold“ direkt neben „Nur an der Küste“. Am 1. Mai wich der Saldo in der Leiste (+72) von der Buchung (+79) ab.
+- **Ursache:** Die Media-Query stand vor der Grundregel und hatte dieselbe Spezifität, also gewann die spätere Regel. Wer nie bauen kann, braucht keine Wirkungszahl. Der Gutshof wurde am Buchungstag fertig; laut Tick-Reihenfolge (Entscheidung 8) wird er dann schon mitgebucht.
+- **Änderung:** Ein Zähler `stand` in hud.js steigt bei neuem Tag, anderem Spieler, geänderter Kasse oder nach einem eigenen Befehl. Gold, Fenster und Zeiger holen ihre Zahlen nur dann neu. Gebäudezeilen werden einmal je Typ gebaut. Ein dauerhaft unmöglicher Bau zeigt eine gedämpfte Zeile mit dem Grund in derselben Zeile. `#hud #regionsfenster` in der Media-Query hebt die Spezifität. `setzeStil` vergleicht mit einem eigenen Speicher, weil der Browser Farben als rgb() zurückgibt.
+- **Messung:**
+  - 12 dauerhafte Teile; Deckfläche bei 1920×1080 4,15 % ohne und 8,27 % mit Fenster.
+  - Fensterhöhe 284 px bei eigener, 180 px bei fremder Region.
+  - 10 Klicks bei 4× ergaben genau einen Bau (−300). Die übrigen wurden mit Grund abgelehnt, die Knoten blieben dieselben.
+  - 0 DOM-Änderungen im Stillstand, beim Laufen 1 pro Spieltag.
+  - Saldo gleich Goldänderung: im 2. und 3. Monat 79 = 79. Im 1. Monat 72 angezeigt gegenüber 79 gebucht, weil der Bau am Buchungstag fertig wurde.
+  - Reichswahl hin und zurück an Tag 0 funktioniert, an Tag 1 ist der Knopf weg.
+- **Lehre:** Media-Querys ans Dateiende stellen oder ihre Spezifität heben. Den Hover-Tooltip (:hover) kann das Browser-Werkzeug nicht auslösen, also nur seine Inhalte per DOM prüfen.

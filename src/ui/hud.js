@@ -3,18 +3,23 @@
  *          Mauszeiger und Hilfe-Klappe (je eigene Datei in src/ui/).
  *
  * ZWECK:   Nutzerwunsch „ein simples HUD, nicht so zugestopft“ (PROJEKT.md §11). Dauerhaft sichtbar sind nur
- *          9 Teile: Reich, Datum (+ „Pausiert“), ⏸ 1× 2× 4×, „?“ in der Leiste und Reiche | Gelände im Filter.
- * LIEST:   karte.reiche, zustand.tag/spieler/besitz, data/zeit.js, src/ui/tasten.js (Tastennamen in Titeln)
+ *          12 Teile: Reich, Gold, Datum (+ „Pausiert“), ⏸ 1× 2× 4×, „?“ in der Leiste und
+ *          Reiche | Gelände | Einnahmen | Ausgaben im Filter.
+ * LIEST:   karte.reiche, zustand.tag/spieler/reiche, data/zeit.js, src/ui/tasten.js (Tastennamen in Titeln)
  * LIEFERT: erstelleHud(wurzel, karte, aktionen) → { aktualisiere(zustand, anzeige), taste(code) → boolean }
  *          anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht } (PROJEKT.md §9)
  * REGEL:   Liest den Spielstand nur. Knöpfe rufen `aktionen.*` auf — sie ändern nie selbst den Zustand.
  *          Aufbauen + Aktualisieren: DOM einmal bauen, danach nur geänderte Texte/Klassen setzen (dom.js).
+ *          Abfragen (abfragen.js) nur, wenn sich der `stand` ändert — nie je Bild (sie legen Listen an).
  *          Tasten nur aus src/ui/tasten.js, nie als Text oder Code hier.
+ * WARUM `stand`: Ein Zähler, der bei neuem Tag, anderem Spieler, geänderter Kasse oder nach einem eigenen Befehl
+ *          steigt. Gold, Fenster und Zeiger holen ihre Zahlen nur dann neu → 0 Arbeit im Stillstand.
  * DEBUG:   Im Stillstand schreibt das HUD nichts in die Seite — prüfbar mit einem MutationObserver auf #hud.
  */
 import { datumText } from '../sim/kalender.js';
 import { TEMPI } from '../../data/zeit.js';
-import { setzeText, setzeKlasse, knopfOhneFokus } from './dom.js';
+import { setzeText, setzeKlasse, setzeStil, knopfOhneFokus } from './dom.js';
+import { erstelleGold } from './gold.js';
 import { erstelleRegionsfenster } from './regionsfenster.js';
 import { erstelleZeiger } from './zeiger.js';
 import { erstelleHilfe } from './hilfe.js';
@@ -24,12 +29,15 @@ import { TASTEN, TEMPO_TASTEN, trifft } from './tasten.js';
 const FILTER = [
   { modus: 'politisch', text: 'Reiche', taste: TASTEN.FILTER_REICHE },
   { modus: 'gelaende', text: 'Gelände', taste: TASTEN.FILTER_GELAENDE },
+  { modus: 'einnahmen', text: 'Einnahmen', taste: TASTEN.FILTER_EINNAHMEN },
+  { modus: 'ausgaben', text: 'Ausgaben', taste: TASTEN.FILTER_AUSGABEN },
 ];
 
 /**
  * @param {HTMLElement} wurzel
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
- * @param {{ pause: () => void, tempo: (t: number) => void, modus: (m: string) => void, schliessen: () => void }} aktionen
+ * @param {{ pause: () => void, tempo: (t: number) => void, modus: (m: string) => void, schliessen: () => void,
+ *   bauen: (region: number, gebaeude: string) => any, reichWaehlen: (reich: number) => any }} aktionen
  */
 export function erstelleHud(wurzel, karte, aktionen) {
   // ── Aufbau (einmal) ─────
@@ -62,12 +70,18 @@ export function erstelleHud(wurzel, karte, aktionen) {
   for (const k of tempoKnoepfe) k.el.onclick = () => aktionen.tempo(k.tempo);
   for (const k of filterKnoepfe) k.el.onclick = () => aktionen.modus(k.modus);
 
-  const fenster = erstelleRegionsfenster(wurzel, karte, aktionen.schliessen);
+  let befehlLief = false; // ein eigener Befehl seit dem letzten Bild → Zahlen neu holen
+  const nachBefehl = () => { befehlLief = true; };
+
+  const gold = erstelleGold($('#hud-reich'), karte);
+  const fenster = erstelleRegionsfenster(wurzel, karte, aktionen, nachBefehl);
   const zeiger = erstelleZeiger(wurzel, karte);
   const hilfe = erstelleHilfe(wurzel, $('#hud-hilfe'));
 
   let spieler = -1;  // Reich, das gerade in der Leiste steht
   let tag = -1;      // Spieltag, der gerade in der Leiste steht
+  let kasse = NaN;   // Gold des Spielers beim letzten Bild
+  let stand = 0;     // steigt, wenn sich der Spielstand für das HUD geändert hat (siehe WARUM oben)
 
   // ── Aktualisieren (jedes Bild, schreibt nur Änderungen) ─────
   return {
@@ -87,18 +101,21 @@ export function erstelleHud(wurzel, karte, aktionen) {
      *   mausPx: {x:number,y:number}|null, zieht: boolean }} anzeige
      */
     aktualisiere(z, anzeige) {
+      const neu = z.tag !== tag || z.spieler !== spieler || z.reiche[z.spieler].gold !== kasse || befehlLief;
+      if (neu) { stand++; befehlLief = false; kasse = z.reiche[z.spieler].gold; }
       if (z.spieler !== spieler) {
         spieler = z.spieler;
         setzeText(reichName, karte.reiche[spieler].name);
-        reichFeld.style.background = karte.reiche[spieler].farbe;
+        setzeStil(reichFeld, 'background-color', karte.reiche[spieler].farbe);
       }
       if (z.tag !== tag) { tag = z.tag; setzeText(datum, datumText(tag)); }
+      gold.aktualisiere(z, neu);
       setzeKlasse(pausiert, 'aus', !anzeige.pause);
       setzeKlasse(pauseKnopf, 'an', anzeige.pause);
       for (const k of tempoKnoepfe) setzeKlasse(k.el, 'an', !anzeige.pause && k.tempo === anzeige.tempo);
       for (const k of filterKnoepfe) setzeKlasse(k.el, 'an', k.modus === anzeige.modus);
-      fenster.aktualisiere(z, anzeige.auswahl);
-      zeiger.aktualisiere(z, anzeige);
+      fenster.aktualisiere(z, anzeige.auswahl, stand);
+      zeiger.aktualisiere(z, anzeige, stand);
     },
   };
 }

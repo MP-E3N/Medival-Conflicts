@@ -4,6 +4,7 @@
  * ZWECK:   Das HUD wird jedes Bild aufgerufen (60×/s). Ohne diese Hilfen schriebe es jedes Mal dieselben Texte
  *          neu in die Seite — unnötige Arbeit für den Browser, und ein ersetzter Knoten schluckt Klicks.
  * LIEFERT: baue(html) → Element · setzeText(el, text) · setzeKlasse(el, klasse, an) · setzeVerborgen(el, aus)
+ *          · setzeStil(el, eigenschaft, wert)
  *          · knopfOhneFokus(wurzel)
  * REGEL:   Nur in src/ui/ benutzen. Hier steht kein Spielstand und keine Spielregel.
  * DEBUG:   Im Stillstand (Pause, Maus ruhig) darf ein MutationObserver auf #hud nichts melden.
@@ -33,6 +34,22 @@ export function setzeKlasse(el, klasse, an) {
 /** @param {HTMLElement} el @param {boolean} aus true = verborgen */
 export function setzeVerborgen(el, aus) {
   if (el.hidden !== aus) el.hidden = aus;
+}
+
+/** Zuletzt gesetzte Stilwerte je Element. WARUM eigener Speicher: Der Browser liest Farben als „rgb(…)“ zurück,
+ *  ein Vergleich mit el.style hielte „#3b5ba5“ also immer für neu. */
+const letzterStil = new WeakMap();
+
+/**
+ * Setzt eine CSS-Eigenschaft nur, wenn sie sich gegenüber dem letzten Aufruf ändert.
+ * @param {HTMLElement} el @param {string} eigenschaft z. B. 'width', 'background-color' @param {string} wert
+ */
+export function setzeStil(el, eigenschaft, wert) {
+  let werte = letzterStil.get(el);
+  if (!werte) { werte = {}; letzterStil.set(el, werte); }
+  if (werte[eigenschaft] === wert) return;
+  werte[eigenschaft] = wert;
+  el.style.setProperty(eigenschaft, wert);
 }
 
 /**

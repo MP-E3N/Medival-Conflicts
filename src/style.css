@@ -45,6 +45,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
 #leiste .farbfeld { border-color: rgba(239, 230, 210, 0.7); }
 /* WARUM nowrap: in schmalen Fenstern brach das Farbfeld sonst über den Reichsnamen (Test 558 px). */
 #hud-reich { font-weight: bold; letter-spacing: 0.03em; white-space: nowrap; }
+/* Gold: Kasse fett, Saldo leiser; die Aufschlüsselung (.tipp) erscheint unter der Leiste. */
+#hud-gold { position: relative; white-space: nowrap; cursor: help; }
+#hud-gold .saldo { opacity: 0.8; }
+#hud-gold .tipp { top: 30px; left: -8px; }
 #leiste .rechts { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 #leiste .gruppe { display: flex; gap: 3px; }
 #hud-datum { display: flex; align-items: center; gap: 8px; }
@@ -57,10 +61,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
 #hud #hud-hilfe { width: 28px; padding: 2px 0; font-weight: bold; }
 /* Schmale Fenster (z. B. Vorschau-Bereich 558 px): enger rücken statt etwas wegzulassen — Bedienhilfen bleiben. */
 @media (max-width: 680px) {
-  #leiste { gap: 10px; padding: 0 8px; }
+  /* WARUM umbrechen: Mit Gold (M1) passen 12 Teile nicht mehr in 558 px — zweite Zeile statt etwas zu verstecken. */
+  #leiste { gap: 4px 10px; padding: 4px 8px; height: auto; min-height: 38px; flex-wrap: wrap; }
   #leiste .rechts { gap: 6px; }
   #hud-datum .text { min-width: 0; }
   #hud button { padding: 2px 6px; }
+  /* Fenster über die Filterleiste heben, sonst deckt es in schmalen Fenstern „Reiche | Gelände“ zu (Test 520 px). */
+  #hud #regionsfenster { bottom: 66px; }   /* #hud davor: schlägt die Grundregel weiter unten */
 }
 
 /* ── Kartenfilter unten rechts ───── */
@@ -83,11 +90,62 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
 #regionsfenster { left: 14px; bottom: 14px; width: 300px; }
 /* WARUM nowrap: Farbfeld und Reichsname gehören zusammen; umbrechen darf nur vor „· dein Reich“. */
 #regionsfenster .herr { white-space: nowrap; }
-#regionsfenster h2 { margin: 0 28px 8px 0; font-size: 19px; }
-#regionsfenster dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0; }
-#regionsfenster dt { color: var(--tinte-leise); font-size: 14px; }
-#regionsfenster dd { margin: 0; }
+#regionsfenster h2 { margin: 0 28px 0 0; font-size: 19px; }
+#regionsfenster .unterzeile { color: var(--tinte-leise); font-size: 14px; margin-bottom: 4px; }
+#regionsfenster .leise { color: var(--tinte-leise); font-size: 14px; }
+#regionsfenster .herrscher .leise { margin-right: 10px; }
 #regionsfenster .eigen { white-space: nowrap; font-size: 14px; font-style: italic; color: var(--tinte-leise); }
+/* Sehr niedrige Fenster: lieber scrollen als die Karte zudecken (Tooltips können dort abgeschnitten werden). */
+@media (max-height: 560px) { #regionsfenster { max-height: calc(100% - 60px); overflow-y: auto; } }
+
+/* ── Abschnitt Holding (holding.js) ───── */
+#regionsfenster .holding { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rand-dunkel); }
+#regionsfenster .ertrag { margin-bottom: 4px; }
+/* Gepunktet unterstrichen = „hier steht mehr beim Darüberfahren“ */
+#regionsfenster .tipp-anker { border-bottom: 1px dotted var(--tinte-leise); cursor: help; }
+#regionsfenster .gebaeude { list-style: none; margin: 0; padding: 0; }
+#regionsfenster .gebaeude li {
+  display: grid; grid-template-columns: 1fr auto 96px; align-items: center; column-gap: 10px; min-height: 30px;
+}
+#regionsfenster .gebaeude .name { cursor: help; }
+#regionsfenster .gebaeude li.unmoeglich { opacity: 0.6; }
+/* Nie baubar: Grund in derselben Zeile statt darunter (Wirkung und Knopf sind dort leer) → Fenster bleibt kurz. */
+#regionsfenster .gebaeude li.unmoeglich .grund { grid-column: 2 / -1; grid-row: 1; margin: 0; }
+#regionsfenster .gebaeude .wirkung { color: var(--tinte-leise); font-size: 14px; text-align: right; }
+#regionsfenster .gebaeude .tat { display: flex; justify-content: flex-end; align-items: center; }
+#regionsfenster .gebaeude .grund {
+  grid-column: 1 / -1; margin: -2px 0 4px; font-size: 14px; font-style: italic; color: var(--tinte-leise); text-align: right;
+}
+#hud #regionsfenster button.bauen, #hud #regionsfenster button.waehlen {
+  color: var(--tinte); background: rgba(255, 255, 255, 0.45); border-color: var(--rand-dunkel); white-space: nowrap;
+}
+#hud #regionsfenster button.bauen:hover, #hud #regionsfenster button.waehlen:hover { border-color: var(--tinte); }
+/* Gesperrt, aber klickbar (kein `disabled`): der Grund steht darunter in der Zeile. */
+#hud #regionsfenster button.bauen.gesperrt { opacity: 0.5; cursor: not-allowed; }
+#hud #regionsfenster button.waehlen { width: 100%; margin-top: 8px; font-weight: bold; }
+#regionsfenster .balken {
+  display: block; width: 72px; height: 7px; border-radius: 4px; overflow: hidden;
+  background: rgba(43, 36, 24, 0.15); border: 1px solid var(--rand-dunkel);
+}
+#regionsfenster .balken i { display: block; height: 100%; background: var(--tinte-leise); }
+#regionsfenster .haken { font-weight: bold; color: var(--tinte); }
+
+/* ── Tooltips beim Darüberfahren (Gold in der Leiste, Ertrag im Fenster): dunkel wie das Zeiger-Kästchen ───── */
+.tipp {
+  display: none; position: absolute; z-index: 2; min-width: 190px; padding: 8px 12px;
+  background: var(--kaestchen); color: var(--papier); border: 1px solid var(--rand-hell); border-radius: 4px;
+  box-shadow: var(--schatten); font-size: 14px; font-weight: normal; font-style: normal; line-height: 1.4;
+  white-space: nowrap; pointer-events: none;
+}
+#hud-gold:hover .tipp, .tipp-anker:hover .tipp { display: block; }
+.tipp .kopf { font-style: italic; opacity: 0.75; margin: 2px 0; }
+.tipp table { border-collapse: collapse; width: 100%; margin-bottom: 6px; }
+.tipp td { padding: 0; }
+.tipp td.zahl { text-align: right; padding-left: 18px; }
+.tipp .summe td { border-top: 1px solid var(--rand-hell); font-weight: bold; padding-top: 2px; }
+.tipp p { margin: 0; font-style: italic; opacity: 0.75; }
+/* Ertrag: rechts neben dem Fenster, damit nichts im Fenster verdeckt wird */
+#regionsfenster .holding .tipp { left: calc(100% + 8px); bottom: 0; }
 
 /* ── Hilfe-Klappe unter dem „?“ ───── */
 #hilfe { top: 46px; right: 14px; width: 340px; max-height: calc(100% - 120px); overflow-y: auto; font-size: 14px; }
