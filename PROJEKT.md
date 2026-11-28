@@ -113,13 +113,19 @@ karte = {
                                  // flaeche in Zellen · gelaende = Kennzahl der häufigsten Geländeart
                                  // (Gleichstand → kleinere Kennzahl) · IDs ab Runde 1 eingefroren
   reiche:   [{ id, schluessel, name, farbe }],
-  meerengen: [...],              // ab Runde 1, für Seewege in M2 (Format legt der Kartenbauer fest)
+  meerengen: [{ name, zellen: [a, b], regionen: [ra, rb], breiteKm }],
+                                 // 10 Engen (Dardanellen, Bosporus, Messina, Øresund, Großer/Kleiner Belt,
+                                 // Kertsch, Gibraltar, Bonifacio, Dover); zellen = Landzellen an beiden Ufern;
+                                 // Grundlage der Seewege in M2 — NICHT in `nachbarn` enthalten
   zuWelt(lon, lat) → {x, z},  zelleZuWelt(zelle) → {x, z},  weltZuZelle(x, z) → zelle | −1
 }
 ```
 Regeln: Regionen wachsen nur über Land; ein Diagonalschritt nur, wenn eine der beiden geraden Nachbarzellen Land
 ist (sonst springen Regionen über Meerengen). Namen/Farben der Geländearten nur aus `data/gelaende.js`.
 `erstelleKarte({ regionen, reiche })` bleibt für kleine Testkarten erhalten.
+Regionseintrag in `data/regionen.js`: `{ name, ort, lon, lat, reich, anker?: [[lon, lat], …] }` — `anker` hängt Inseln
+ohne eigenen Hauptort an diese Region (z. B. Korsika → Sardinien). Übrige Inselstücke gehen an die Region mit der
+nächsten Küste. Wachstumskosten je Geländeart: `data/gelaende.js` (`wachstum`, `GELAENDE_REGELN`).
 
 ### Kern — gemeinsame Hilfen in `src/kern/` (rein wie `src/sim/`, Besitz Lead-Programmierer)
 **Erst hier suchen, dann schreiben.**
