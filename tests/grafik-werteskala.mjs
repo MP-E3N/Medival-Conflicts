@@ -42,9 +42,8 @@ const hundert = Array.from({ length: 100 }, (_, i) => i + 1);
 const g = stufenGrenzen(hundert);
 const jeStufe = new Array(STUFEN).fill(0);
 for (const w of hundert) jeStufe[stufeVon(w, g)]++;
-// WARUM ±1: Die Schwelle ist der Wert AM Quintil-Platz und zählt zur unteren Stufe (heute 21/20/20/20/19).
-// Optisch belanglos; grobe Fehler (alles in einer Stufe, Stufe leer) fängt der Test trotzdem.
-pruefe('Quintile: 100 verschiedene Werte → 20 ± 1 je Stufe', jeStufe.every((n) => Math.abs(n - 20) <= 1), jeStufe.join('/'));
+// Regressionstest Testrunde 2: Früher war die Schwelle der Wert NACH dem Quintil-Platz → 21/20/20/20/19.
+pruefe('Quintile: 100 verschiedene Werte → genau 20 je Stufe', jeStufe.every((n) => n === 20), jeStufe.join('/'));
 pruefe('Stufe steigt nie, wenn der Wert steigt', hundert.every((w, i) => i === 0 || stufeVon(w, g) >= stufeVon(hundert[i - 1], g)));
 pruefe('kleinster Wert Stufe 0, größter Stufe 4', stufeVon(1, g) === 0 && stufeVon(100, g) === STUFEN - 1);
 pruefe('ohne Spreizung oder nur null → keine Grenzen', stufenGrenzen([5, 5, null]) === null && stufenGrenzen([null, null]) === null && stufenGrenzen([]) === null);

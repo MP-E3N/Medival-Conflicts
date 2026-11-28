@@ -125,11 +125,34 @@ function faelleLageUndBauplatz(karte, lage, z0, gesehen) {
   verboten('derselbe Bau noch einmal', bauZ, karte, bau(0, e, 'gutshof'), 'IM_BAU', gesehen);
   verboten('zweiter Bau in derselben Holding', bauZ, karte, bau(0, e, 'markt'), 'BAUPLATZ', gesehen);
   erlaubt('Markt in derselben Holding ohne laufenden Bau', reich, karte, bau(0, e, 'markt'));
+  faelleReihenfolge(karte, lage, z0, reich, gesehen);
   // WARUM Obergrenze: Endet ein Bau nie (Fehler in tick), soll der Test rot werden statt hängen.
   for (let t = 0; bauZ.holdings[e].bau && t <= GEBAEUDE.find((g) => g.schluessel === 'gutshof').bauTage; t++) tick(bauZ, karte);
   verboten('fertiges Gebäude noch einmal', bauZ, karte, bau(0, e, 'gutshof'), 'FERTIG', gesehen);
   buche(bauZ, 0, 'start', kosten('markt')); // MESSAUFBAU: Gold für den Markt, damit nur der Bauplatz zählt
   erlaubt('nach Bauende ein anderes Gebäude', bauZ, karte, bau(0, e, 'markt'));
+}
+
+/**
+ * Regressionstest Testrunde 2: Dauerhafte Gründe (KUESTE, BERGLAND) stehen vor vorübergehenden (BAUPLATZ, GOLD).
+ * WARUM: Früher meldete ein Hafen im Binnenland während eines anderen Baus „Anderer Bau läuft“ — der Spieler
+ *        wartete auf einen Bau, der nie möglich wird.
+ */
+function faelleReihenfolge(karte, lage, z0, reich, gesehen) {
+  const binnen = karte.regionen.find((r) => !lage[r.id].kueste);
+  const flach = karte.regionen.find((r) => lage[r.id].bergland < 0.25);
+  const mitBau = klon(reich);
+  for (const r of new Set([binnen, flach])) {
+    const ok = befehl(mitBau, karte, bau(mitBau.besitz[r.id], r.id, 'gutshof')).ok;
+    pruefe(`Vorbereitung: Gutshof im Bau in ${r.name}`, ok && mitBau.holdings[r.id].bau !== null);
+  }
+  const fall = (z, r, s) => bau(z.besitz[r.id], r.id, s);
+  verboten(`anderer Bau läuft, Hafen im Binnenland (${binnen.name}) → trotzdem KUESTE`, mitBau, karte, fall(mitBau, binnen, 'hafen'), 'KUESTE', gesehen);
+  verboten(`anderer Bau läuft, Bergwerk ohne Bergland (${flach.name}) → trotzdem BERGLAND`, mitBau, karte, fall(mitBau, flach, 'bergwerk'), 'BERGLAND', gesehen);
+  verboten(`anderer Bau läuft, Markt (${binnen.name}) → BAUPLATZ`, mitBau, karte, fall(mitBau, binnen, 'markt'), 'BAUPLATZ', gesehen);
+  const arm = z0.reiche[z0.besitz[binnen.id]].gold;
+  pruefe('Vorbereitung: an Tag 0 fehlt das Gold für den Hafen', arm < kosten('hafen'), `${arm} / ${kosten('hafen')}`);
+  verboten(`Gold fehlt und Küste fehlt (${binnen.name}) → KUESTE`, z0, karte, fall(z0, binnen, 'hafen'), 'KUESTE', gesehen);
 }
 
 /** Sicht des Spielers auf fremdes Land (Soll-Befund der Abnahme): jedes Gebäude FREMD. */
