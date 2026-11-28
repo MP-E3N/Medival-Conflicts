@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 
 const DATEIEN = [
   'tests/kern.mjs', 'tests/karte.mjs', 'tests/karte-form.mjs', 'tests/karte-gelaende.mjs', 'tests/tasten.mjs',
-  'tests/grafik-hoehe.mjs',
+  'tests/grafik-hoehe.mjs', 'tests/wirtschaft.mjs', 'tests/grafik-werteskala.mjs',
 ];
 
 let rot = 0;
