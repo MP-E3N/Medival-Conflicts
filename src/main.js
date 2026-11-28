@@ -14,6 +14,7 @@ import { erstelleKartenansicht } from './grafik/kartenansicht.js';
 import { erstelleKamera } from './grafik/kamera.js';
 import { erstelleEingabe } from './eingabe.js';
 import { erstelleHud } from './ui/hud.js';
+import { TASTEN, TEMPO_TASTEN, trifft } from './ui/tasten.js';
 import { TAGE_PRO_SEKUNDE, TEMPI, MAX_TAGE_PRO_BILD } from '../data/zeit.js';
 import { installiereTesthilfen } from './testhilfen.js';
 
@@ -61,16 +62,16 @@ function regionUnter(x, y) {
   return zelle < 0 ? -1 : karte.region[zelle];
 }
 
-// ── Tasten mit Einmal-Wirkung ─────
+// ── Tasten mit Einmal-Wirkung (Tabelle: src/ui/tasten.js) ─────
 function tasteAusfuehren(code) {
   if (hud.taste(code)) return; // das HUD verbraucht z. B. H (Hilfe) und Esc bei offener Hilfe
-  if (code === 'Space') lauf.pause = !lauf.pause;
-  else if (code === 'Escape') lauf.auswahl = -1;
-  else if (code === 'KeyP') ansicht.setzeModus('politisch');
-  else if (code === 'KeyG') ansicht.setzeModus('gelaende');
-  else if (code.startsWith('Digit')) {
-    const t = TEMPI[Number(code.slice(5)) - 1];
-    if (t) { lauf.tempo = t; lauf.pause = false; }
+  if (trifft(TASTEN.PAUSE, code)) lauf.pause = !lauf.pause;
+  else if (trifft(TASTEN.ESC, code)) lauf.auswahl = -1;
+  else if (trifft(TASTEN.FILTER_REICHE, code)) ansicht.setzeModus('politisch');
+  else if (trifft(TASTEN.FILTER_GELAENDE, code)) ansicht.setzeModus('gelaende');
+  else {
+    const stufe = TEMPO_TASTEN.findIndex((t) => trifft(t, code));
+    if (stufe >= 0) { lauf.tempo = TEMPI[stufe]; lauf.pause = false; }
   }
 }
 

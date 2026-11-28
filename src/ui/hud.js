@@ -4,11 +4,12 @@
  *
  * ZWECK:   Nutzerwunsch „ein simples HUD, nicht so zugestopft“ (PROJEKT.md §11). Dauerhaft sichtbar sind nur
  *          9 Teile: Reich, Datum (+ „Pausiert“), ⏸ 1× 2× 4×, „?“ in der Leiste und Reiche | Gelände im Filter.
- * LIEST:   karte.reiche, zustand.tag/spieler/besitz, data/zeit.js
+ * LIEST:   karte.reiche, zustand.tag/spieler/besitz, data/zeit.js, src/ui/tasten.js (Tastennamen in Titeln)
  * LIEFERT: erstelleHud(wurzel, karte, aktionen) → { aktualisiere(zustand, anzeige), taste(code) → boolean }
  *          anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht } (PROJEKT.md §9)
  * REGEL:   Liest den Spielstand nur. Knöpfe rufen `aktionen.*` auf — sie ändern nie selbst den Zustand.
  *          Aufbauen + Aktualisieren: DOM einmal bauen, danach nur geänderte Texte/Klassen setzen (dom.js).
+ *          Tasten nur aus src/ui/tasten.js, nie als Text oder Code hier.
  * DEBUG:   Im Stillstand schreibt das HUD nichts in die Seite — prüfbar mit einem MutationObserver auf #hud.
  */
 import { datumText } from '../sim/kalender.js';
@@ -17,11 +18,12 @@ import { setzeText, setzeKlasse, knopfOhneFokus } from './dom.js';
 import { erstelleRegionsfenster } from './regionsfenster.js';
 import { erstelleZeiger } from './zeiger.js';
 import { erstelleHilfe } from './hilfe.js';
+import { TASTEN, TEMPO_TASTEN, trifft } from './tasten.js';
 
-/** Filterknöpfe: Modus der Kartenansicht → Beschriftung und Taste (Tasten verdrahtet main.js) */
+/** Filterknöpfe: Modus der Kartenansicht → Beschriftung und Taste (ausgewertet in main.js) */
 const FILTER = [
-  { modus: 'politisch', text: 'Reiche', taste: 'P' },
-  { modus: 'gelaende', text: 'Gelände', taste: 'G' },
+  { modus: 'politisch', text: 'Reiche', taste: TASTEN.FILTER_REICHE },
+  { modus: 'gelaende', text: 'Gelände', taste: TASTEN.FILTER_GELAENDE },
 ];
 
 /**
@@ -35,16 +37,16 @@ export function erstelleHud(wurzel, karte, aktionen) {
     <header id="leiste">
       <span id="hud-reich" title="Dein Reich"><i class="farbfeld"></i><span class="name"></span></span>
       <span class="rechts">
-        <span id="hud-datum"><span class="pausiert" title="Weiter mit Leertaste oder ${TEMPI.map((_, i) => i + 1).join(' / ')}">Pausiert</span><span class="text"></span></span>
+        <span id="hud-datum"><span class="pausiert" title="Weiter mit ${TASTEN.PAUSE.anzeige} oder ${TEMPO_TASTEN.map((t) => t.anzeige).join(' / ')}">Pausiert</span><span class="text"></span></span>
         <span class="gruppe" role="group" aria-label="Tempo">
-          <button id="hud-pause" title="Pause (Leertaste)">⏸</button>
-          ${TEMPI.map((t, i) => `<button class="tempo" data-tempo="${t}" title="Tempo ${t}× (Taste ${i + 1})">${t}×</button>`).join('')}
+          <button id="hud-pause" title="Pause (${TASTEN.PAUSE.anzeige})">⏸</button>
+          ${TEMPI.map((t, i) => `<button class="tempo" data-tempo="${t}" title="${TEMPO_TASTEN[i].wirkung} (Taste ${TEMPO_TASTEN[i].anzeige})">${t}×</button>`).join('')}
         </span>
-        <button id="hud-hilfe" title="Hilfe (H)">?</button>
+        <button id="hud-hilfe" title="Hilfe (${TASTEN.HILFE.anzeige})">?</button>
       </span>
     </header>
     <nav id="filter" aria-label="Kartenfilter">
-      ${FILTER.map((f) => `<button data-modus="${f.modus}" title="Kartenfilter ${f.text} (${f.taste})">${f.text}</button>`).join('')}
+      ${FILTER.map((f) => `<button data-modus="${f.modus}" title="${f.taste.wirkung} (${f.taste.anzeige})">${f.text}</button>`).join('')}
     </nav>`;
   knopfOhneFokus(wurzel);
 
@@ -75,8 +77,8 @@ export function erstelleHud(wurzel, karte, aktionen) {
      * @returns {boolean} true = Taste verbraucht, main.js tut nichts weiter
      */
     taste(code) {
-      if (code === 'KeyH') { hilfe.umschalten(); return true; }
-      if (code === 'Escape' && hilfe.offen()) { hilfe.schliessen(); return true; }
+      if (trifft(TASTEN.HILFE, code)) { hilfe.umschalten(); return true; }
+      if (trifft(TASTEN.ESC, code) && hilfe.offen()) { hilfe.schliessen(); return true; }
       return false;
     },
     /**

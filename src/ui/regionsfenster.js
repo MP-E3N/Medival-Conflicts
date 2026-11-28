@@ -3,13 +3,14 @@
  *
  * ZWECK:   Vier Zeilen, die man zum Entscheiden braucht: Name, Herrscher (mit Farbfeld, „dein Reich“),
  *          Hauptort, Gelände. Fläche & Co. fehlen absichtlich (PROJEKT.md §11 „Zahlen nur, wenn …“).
- * LIEST:   karte.regionen, karte.reiche, karte.gelaende, zustand.besitz/spieler, data/gelaende.js
+ * LIEST:   karte.regionen, karte.reiche, karte.gelaende, zustand.besitz/spieler, data/gelaende.js, src/ui/tasten.js
  * LIEFERT: erstelleRegionsfenster(wurzel, karte, schliessen) → { aktualisiere(zustand, auswahl) }
  * REGEL:   Aufbauen + Aktualisieren — Texte nur bei Wechsel der Region oder des Herrschers setzen.
  *          Ab M1 kommen Holding/Gebäude als Abschnitt oder Reiter HIER hinein, nie als zweites Fenster.
  */
 import { GELAENDE_ARTEN } from '../../data/gelaende.js';
 import { baue, setzeText, setzeVerborgen } from './dom.js';
+import { TASTEN } from './tasten.js';
 
 /**
  * Name der Geländeart einer Region.
@@ -31,7 +32,7 @@ function gelaendeName(karte, r) {
 export function erstelleRegionsfenster(wurzel, karte, schliessen) {
   const el = baue(`
     <aside id="regionsfenster" hidden>
-      <button class="zu" title="Schließen (Esc)">×</button>
+      <button class="zu" title="Schließen (${TASTEN.ESC.anzeige})">×</button>
       <h2 class="name"></h2>
       <dl>
         <dt>Herrscher</dt>
