@@ -3,25 +3,15 @@
  *
  * ZWECK:   Vier Zeilen, die man zum Entscheiden braucht: Name, Herrscher (mit Farbfeld, „dein Reich“),
  *          Hauptort, Gelände. Fläche & Co. fehlen absichtlich (PROJEKT.md §11 „Zahlen nur, wenn …“).
- * LIEST:   karte.regionen, karte.reiche, karte.gelaende, zustand.besitz/spieler, data/gelaende.js
+ * LIEST:   karte.regionen (auch region.gelaende), karte.reiche, zustand.besitz/spieler, data/gelaende.js,
+ *          src/ui/tasten.js
  * LIEFERT: erstelleRegionsfenster(wurzel, karte, schliessen) → { aktualisiere(zustand, auswahl) }
  * REGEL:   Aufbauen + Aktualisieren — Texte nur bei Wechsel der Region oder des Herrschers setzen.
  *          Ab M1 kommen Holding/Gebäude als Abschnitt oder Reiter HIER hinein, nie als zweites Fenster.
  */
 import { GELAENDE_ARTEN } from '../../data/gelaende.js';
 import { baue, setzeText, setzeVerborgen } from './dom.js';
-
-/**
- * Name der Geländeart einer Region.
- * WARUM Ersatzwert: Die Roh-Karte hat noch kein `region.gelaende` (kommt vom Kartenbauer in Runde 1) —
- *       bis dahin gilt das Gelände der Hauptort-Zelle.
- * @param {import('../sim/karte/erzeugen.js').Karte} karte
- * @param {any} r Region
- */
-function gelaendeName(karte, r) {
-  const kennzahl = r.gelaende ?? karte.gelaende[r.zelle];
-  return GELAENDE_ARTEN[kennzahl]?.name ?? '—';
-}
+import { TASTEN } from './tasten.js';
 
 /**
  * @param {HTMLElement} wurzel
@@ -31,7 +21,7 @@ function gelaendeName(karte, r) {
 export function erstelleRegionsfenster(wurzel, karte, schliessen) {
   const el = baue(`
     <aside id="regionsfenster" hidden>
-      <button class="zu" title="Schließen (Esc)">×</button>
+      <button class="zu" title="Schließen (${TASTEN.ESC.anzeige})">×</button>
       <h2 class="name"></h2>
       <dl>
         <dt>Herrscher</dt>
@@ -63,7 +53,7 @@ export function erstelleRegionsfenster(wurzel, karte, schliessen) {
         const r = karte.regionen[auswahl];
         setzeText(name, r.name);
         setzeText(ort, r.ort);
-        setzeText(gelaende, gelaendeName(karte, r));
+        setzeText(gelaende, GELAENDE_ARTEN[r.gelaende].name); // region.gelaende = Kennzahl (PROJEKT.md §9)
       }
       const besitzer = z.besitz[auswahl];
       if (besitzer !== herr) {

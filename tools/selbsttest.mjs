@@ -38,6 +38,9 @@ const FAELLE = [
   ['nackte Zahl in sim', 'src/sim/s.js', `${KOPF}export const lang = (tage) => tage > 30;\n`, ['zahlen']],
   ['Geländekennzahl als Zahl', 'src/grafik/t.js', `${KOPF}export const berg = (karte, i) => karte.gelaende[i] === 4;\n`, ['kennzahl']],
   ['console.log in src', 'src/ui/u.js', `${KOPF}export const f = () => console.log('x');\n`, ['konsole']],
+  ['neues Objekt in aktualisiere()', 'src/grafik/ad.js',
+    `${KOPF}export function erstelleX(THREE) {\n  return {\n    aktualisiere(p) { const v = new THREE.Vector3(); v.copy(p); },\n  };\n}\n`, ['jeBild']],
+  ['innerHTML in vorBild()', 'src/ui/ae.js', `${KOPF}export function erstelleY(el) {\n  return { vorBild() { el.innerHTML = '<b>x</b>'; } };\n}\n`, ['jeBild']],
   // ── sauber: darf NICHT anschlagen (Fehlalarm-Schutz) ─────
   ['Verbotenes nur in Kommentar, Text, Vorlage, Regex', 'src/sim/v.js',
     `${KOPF}// kein document, kein window, kein Math.random\n/* Date und performance nur im Kommentar */\n`
@@ -53,6 +56,8 @@ const FAELLE = [
   ['Fabrik mit kurzen Methoden ist nicht zu lang', 'src/grafik/ab.js',
     `${KOPF}export function erstelleX() {\n  const a = 1;\n  return {\n${zeilen(60, (i) => `    m${i}() { return a + ${i % 2}; },`)}\n  };\n}\n`, []],
   ['Vorlage mit Objekt im ${…}', 'src/ui/ac.js', `${KOPF}export function f(n) {\n  return \`Wert \${ { a: n }.a } Ende\`;\n}\n`, []],
+  ['Vorlage beim Aufbau, Wiederverwendung je Bild, throw new Error', 'src/grafik/af.js',
+    `${KOPF}export function erstelleZ(THREE) {\n  const v = new THREE.Vector3();\n  return { update(x) { if (x < 0) throw new Error('x'); v.set(x, 0, 0); } };\n}\n`, []],
 ];
 
 /** @returns {{ name: string, ok: boolean, info: string }[]} */

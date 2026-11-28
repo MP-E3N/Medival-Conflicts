@@ -2,7 +2,7 @@
  * regelpruefer.mjs — prüft automatisch, was sich an den Projektregeln prüfen lässt (`npm run regeln`).
  *
  * ZWECK:   Vor jedem Merge: Schichten (sim/ und kern/ rein, grafik/ui nur lesend), Dateikopf, Größen,
- *          Funktionslänge, nackte Zahlen in sim/, Geländekennzahlen, console.log, BOM.
+ *          Funktionslänge, nackte Zahlen in sim/, Geländekennzahlen, console.log, BOM, neue Objekte je Bild.
  * LIEST:   src/, data/, tests/, tools/ und index.html, package.json (nur .js .mjs .css .html .json)
  * LIEFERT: Je Regel eine Zeile „ok“ / „WARNUNG“ / „FEHLER“ mit Datei:Zeile darunter, dann die Zusammenfassung.
  *          Exitcode 1 bei mindestens einem FEHLER oder rotem Selbsttest. WARNUNG blockiert nicht.

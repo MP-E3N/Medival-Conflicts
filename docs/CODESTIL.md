@@ -107,7 +107,12 @@ wartet (z. B. Grafiker auf das Relief), merged `main` erneut, sobald sie dort is
 - Liest nur Code: Kommentare, Texte und reguläre Ausdrücke werden vorher ausgeblendet; CRLF wird vertragen.
 - Läuft bei jedem Aufruf mit **Selbsttest** (absichtlich falsche Beispiele müssen anschlagen, saubere nicht);
   `node tools/regelpruefer.mjs --selbsttest` zeigt jeden Fall. Rot im Selbsttest = Ergebnis unbrauchbar.
+- **Je Bild** (Warnung, 2026-11-28, Anlass: in den Abnahmen von Oberfläche und Grafiker jedes Mal von Hand gesucht):
+  In Funktionen, die jedes Bild laufen — `bild`, `zeichnen`, `vorBild`, `aktualisiere`, `update`,
+  `anzeigeAktualisieren` — kein `new X(…)` (außer `throw new Error`), kein `querySelector(All)`, kein `innerHTML =`,
+  kein `createElement`. Wer eine neue Bild-Funktion anlegt, gibt ihr einen dieser Namen oder trägt ihn in
+  `tools/regeln.mjs` (`BILD_FUNKTIONEN`) ein.
 - Grenzen: Schreibzugriffe erkennt er nur über die Namen `zustand` und `karte` (nicht über Kurznamen wie `z`); das
-  bleibt Handarbeit in der Abnahme.
+  bleibt Handarbeit in der Abnahme. Objekt- und Listen-Literale (`{ … }`, `[ … ]`, `.map()`) je Bild findet er nicht.
 - Jede Regel, die zweimal von Hand gefunden wird, wandert in den Prüfer, immer mit einem falschen und einem sauberen
   Fall im Selbsttest.

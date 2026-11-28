@@ -33,7 +33,7 @@ const SUCHRADIUS_ZELLEN = 6;
 export function erstelleGitter(k) {
   const breite = Math.round((k.lonMax - k.lonMin) / k.schritt);
   const hoehe = Math.round((k.latMax - k.latMin) / k.schritt);
-  const kmX = k.kmProGrad * Math.cos((k.latMitte * Math.PI) / 180);
+  const kmX = k.kmProGrad * Math.cos((k.latMitte * Math.PI) / 180); // 180: Grad → Bogenmaß
   const lonZentrum = (k.lonMin + k.lonMax) / 2;
   const latZentrum = (k.latMin + k.latMax) / 2;
 

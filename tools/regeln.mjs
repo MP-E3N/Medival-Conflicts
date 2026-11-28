@@ -148,6 +148,10 @@ const ERLAUBTE_ZAHLEN = new Set([0, 1, 2, 0.5]);
 const BENANNTE_KONSTANTE = /^\s*(?:export\s+)?const\s+[A-Z][A-Z0-9_]*\s*=/;
 const KENNZAHL = /\bgelaende\s*(?:\[[^\]\n]*\])?\s*[!=]==?\s*-?\d|\d\s*[!=]==?\s*[\w$.]*\bgelaende\b/g;
 const KONSOLE = /(?<![\w$.])console\s*\.\s*(?:log|debug|info)\b/g;
+/** Funktionen, die jedes Bild laufen (Namen nach PROJEKT.md §9 und main.js) */
+const BILD_FUNKTIONEN = new Set(['bild', 'zeichnen', 'vorBild', 'aktualisiere', 'update', 'anzeigeAktualisieren']);
+/** Neues Objekt (außer `throw new Error`) oder DOM neu bauen/suchen */
+const JE_BILD_VERBOTEN = /(?<!throw\s+)\bnew\s+[A-Z][\w$.]*\s*\(|\.querySelector(?:All)?\s*\(|\.innerHTML\s*=(?!=)|\bcreateElement\s*\(/g;
 
 // ── Funktionslänge ─────
 const SCHLUESSELWOERTER = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'return', 'function']);
@@ -197,6 +201,18 @@ function befundeFunktionslaenge(datei) {
   datei.zeilenOhneKommentare.forEach((zeile, i) => { if (besitzer[i + 1] >= 0 && zeile.trim()) eigene[besitzer[i + 1]]++; });
   return funktionen.flatMap((f, i) => (eigene[i] > 50
     ? [{ zeile: f.start, text: `Funktion „${f.name}“ hat ${eigene[i]} eigene Codezeilen (Ziel < 50)` }] : []));
+}
+
+/**
+ * Neue Objekte oder DOM-Neubau in Funktionen, die jedes Bild laufen (CODESTIL §7/§8).
+ * WARUM automatisch (2026-11-28): in den Abnahmen von Oberfläche und Grafiker jedes Mal von Hand gesucht.
+ */
+function befundeJeBild(datei) {
+  return findeFunktionen(datei).filter((f) => BILD_FUNKTIONEN.has(f.name)).flatMap((f) => datei.zeilenCode
+    .slice(f.start - 1, f.ende)
+    .flatMap((zeile, i) => [...zeile.matchAll(JE_BILD_VERBOTEN)].map((m) => ({
+      zeile: f.start + i, text: `„${m[0].replace(/\s+/g, ' ').trim()}“ in ${f.name}() — läuft jedes Bild; Vorlage einmal anlegen`,
+    }))));
 }
 
 // ── Die Regeln ─────
@@ -260,6 +276,8 @@ export const REGELN = [
     gilt: (p) => istJs(p) && p.startsWith('src/sim/'), pruefe: befundeZahlen },
   { id: 'kennzahl', name: 'Geländekennzahl mit Namen (G.GEBIRGE statt 4)', stufe: 'WARNUNG', gilt: inSrc,
     pruefe: (d) => treffer(d, d.nurCode, KENNZAHL, (m) => `„${m[0].trim()}“ — G.… aus data/gelaende.js verwenden`) },
+  { id: 'jeBild', name: 'keine neuen Objekte / kein DOM-Neubau in Bild-Funktionen', stufe: 'WARNUNG',
+    gilt: (p) => inSrc(p) && !istRein(p), pruefe: befundeJeBild },
   { id: 'konsole', name: 'kein console.log in src/ (außer Testhilfen)', stufe: 'WARNUNG',
     gilt: (p) => inSrc(p) && p !== 'src/testhilfen.js',
     pruefe: (d) => treffer(d, d.nurCode, KONSOLE, (m) => `„${m[0].replace(/\s+/g, '')}“ im fertigen Code`) },

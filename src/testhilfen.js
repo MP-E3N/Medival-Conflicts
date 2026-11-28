@@ -30,14 +30,30 @@ export function installiereTesthilfen(teile) {
     europa() { kamera.blickAuf(0, 0, 5200); anzeigeAktualisieren(); },
     /** Kartenmodus setzen und zeichnen ('politisch' | 'gelaende') */
     modus(name) { ansicht.setzeModus(name); anzeigeAktualisieren(); return ansicht.modus(); },
-    /** Bildzeit messen: n Bilder zeichnen, Median/Max in ms und Draw-Calls */
-    bildzeit(n = 30) {
+    /**
+     * Bildzeit messen: n Bilder zeichnen, Median/Max in ms und Draw-Calls.
+     * `{ gpu: true }` liest nach jedem Bild 1 Pixel zurück (Ergebnis trägt dann `gpu: true`).
+     * WARUM: `render()` kehrt zurück, sobald die Befehle an die GPU übergeben sind. Erst das Zurücklesen wartet,
+     *        bis die GPU fertig gezeichnet hat — so misst man die ganze Bildzeit statt nur den CPU-Anteil.
+     * @param {number} [n=30] @param {{ gpu?: boolean }} [optionen]
+     */
+    bildzeit(n = 30, { gpu = false } = {}) {
+      const gl = gpu ? grafik.renderer.getContext() : null;
       const zeiten = [];
-      for (let i = 0; i < n; i++) { const t = performance.now(); grafik.zeichnen(); zeiten.push(performance.now() - t); }
+      for (let i = 0; i < n; i++) {
+        const t = performance.now();
+        grafik.zeichnen();
+        if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, PIXEL);
+        zeiten.push(performance.now() - t);
+      }
       zeiten.sort((a, b) => a - b);
       const info = grafik.renderer.info.render;
-      return { median: +zeiten[n >> 1].toFixed(2), max: +zeiten[n - 1].toFixed(2), drawCalls: info.calls, dreiecke: info.triangles };
+      const ergebnis = { median: +zeiten[n >> 1].toFixed(2), max: +zeiten[n - 1].toFixed(2), drawCalls: info.calls, dreiecke: info.triangles };
+      return gpu ? { ...ergebnis, gpu: true } : ergebnis;
     },
   };
   /** @type {any} */ (window).spiel = spiel;
 }
+
+/** Ziel für das Zurücklesen eines Pixels in bildzeit({ gpu: true }) — einmal angelegt. */
+const PIXEL = new Uint8Array(4);

@@ -50,9 +50,9 @@ export function lasseRegionenWachsen(land, breite, hoehe, quellen, kosten) {
     if (d > dist[zelle] || region[zelle] !== id) continue;
     const x = zelle % breite;
     const y = (zelle - x) / breite;
-    for (let k = 0; k < 8; k++) {
-      const diagonal = k >= 4;
-      const [dx, dy] = diagonal ? DIAGONAL[k - 4] : GERADE[k];
+    for (let k = 0; k < GERADE.length + DIAGONAL.length; k++) {
+      const diagonal = k >= GERADE.length;
+      const [dx, dy] = diagonal ? DIAGONAL[k - GERADE.length] : GERADE[k];
       const nx = x + dx;
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= breite || ny >= hoehe) continue;

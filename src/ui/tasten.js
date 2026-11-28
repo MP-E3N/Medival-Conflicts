@@ -1,0 +1,78 @@
+/**
+ * tasten.js — die EINE Tastentabelle: welche Taste was tut und wie sie in Hilfe und Tooltips heißt.
+ *
+ * ZWECK:   main.js (Auswertung), hud.js (Titel, Filterknöpfe), hilfe.js (Tabelle) und regionsfenster.js (Titel)
+ *          lesen nur von hier. Eine Taste ändern = eine Zeile hier ändern.
+ * LIEFERT: TASTEN (benannte Einträge) · TEMPO_TASTEN (je Tempostufe eine) · TASTEN_LISTE (Reihenfolge der Hilfe)
+ *          · trifft(taste, code) → boolean · hilfeZeilen() → [{ anzeige, wirkung }]
+ * LIEST:   data/zeit.js (Tempostufen)
+ * REGEL:   Eintrag = { codes, anzeige, wirkung, gruppe }. `codes` sind KeyboardEvent.code-Werte, leer für die Maus.
+ *          Einträge derselben `gruppe` stehen in der Hilfe in EINER Zeile („P / G“). Die Kamera-Tasten (W A S D,
+ *          Pfeile) wertet eingabe.js als gehaltene Tasten aus; tests/tasten.mjs prüft, dass sie dort stehen.
+ * DEBUG:   `node tests/tasten.mjs` (kein Code doppelt, jede Taste wird ausgewertet, Hilfe-Texte)
+ */
+import { TEMPI } from '../../data/zeit.js';
+
+/** @typedef {{ codes: readonly string[], anzeige: string, wirkung: string, gruppe: string }} Taste */
+
+/** @returns {Taste} */
+const taste = (codes, anzeige, wirkung, gruppe) => Object.freeze({ codes: Object.freeze(codes), anzeige, wirkung, gruppe });
+
+export const TASTEN = Object.freeze({
+  VERSCHIEBEN: taste(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'],
+    'W A S D / Pfeile', 'Karte verschieben', 'verschieben'),
+  ZIEHEN: taste([], 'Rechte / mittlere Maus ziehen', 'Karte verschieben', 'ziehen'),
+  ZOOM: taste([], 'Mausrad', 'Zoomen', 'zoom'),
+  WAEHLEN: taste([], 'Linksklick', 'Region wählen', 'waehlen'),
+  ESC: taste(['Escape'], 'Esc', 'Hilfe zu, sonst Auswahl weg', 'esc'),
+  PAUSE: taste(['Space'], 'Leertaste', 'Pause an/aus', 'pause'),
+  FILTER_REICHE: taste(['KeyP'], 'P', 'Kartenfilter Reiche', 'filter'),
+  FILTER_GELAENDE: taste(['KeyG'], 'G', 'Kartenfilter Gelände', 'filter'),
+  HILFE: taste(['KeyH'], 'H', 'Diese Hilfe an/aus', 'hilfe'),
+});
+
+/** Taste 1, 2, 3 … je Tempostufe aus data/zeit.js (Index = Index in TEMPI). */
+export const TEMPO_TASTEN = Object.freeze(TEMPI.map((t, i) => taste([`Digit${i + 1}`], String(i + 1), `Tempo ${t}×`, 'tempo')));
+
+/** Reihenfolge in der Hilfe (wie PROJEKT.md §6). */
+export const TASTEN_LISTE = Object.freeze([
+  TASTEN.VERSCHIEBEN, TASTEN.ZIEHEN, TASTEN.ZOOM, TASTEN.WAEHLEN, TASTEN.ESC, TASTEN.PAUSE,
+  ...TEMPO_TASTEN, TASTEN.FILTER_REICHE, TASTEN.FILTER_GELAENDE, TASTEN.HILFE,
+]);
+
+/**
+ * Gehört ein KeyboardEvent.code zu dieser Taste?
+ * @param {Taste} t
+ * @param {string} code
+ * @returns {boolean}
+ */
+export function trifft(t, code) {
+  return t.codes.includes(code);
+}
+
+/**
+ * Zeilen der Hilfe: je Gruppe eine Zeile. Gleicher Wortanfang der Wirkungen steht nur einmal:
+ * „Kartenfilter Reiche“ + „Kartenfilter Gelände“ → „Kartenfilter Reiche / Gelände“.
+ * @returns {{ anzeige: string, wirkung: string }[]}
+ */
+export function hilfeZeilen() {
+  /** @type {Taste[][]} */
+  const gruppen = [];
+  for (const t of TASTEN_LISTE) {
+    const letzte = gruppen[gruppen.length - 1];
+    if (letzte && letzte[0].gruppe === t.gruppe) letzte.push(t);
+    else gruppen.push([t]);
+  }
+  return gruppen.map((g) => ({ anzeige: g.map((t) => t.anzeige).join(' / '), wirkung: zusammenfassen(g.map((t) => t.wirkung)) }));
+}
+
+/** @param {string[]} texte @returns {string} gemeinsamer Wortanfang einmal, Rest mit „ / “ verbunden */
+function zusammenfassen(texte) {
+  if (texte.length === 1) return texte[0];
+  const woerter = texte.map((t) => t.split(' '));
+  let gleich = 0;
+  while (woerter.every((w) => gleich < w.length - 1 && w[gleich] === woerter[0][gleich])) gleich++;
+  const anfang = woerter[0].slice(0, gleich).join(' ');
+  const reste = woerter.map((w) => w.slice(gleich).join(' ')).join(' / ');
+  return anfang ? `${anfang} ${reste}` : reste;
+}

@@ -1,12 +1,17 @@
 /**
  * alle.mjs — startet alle Testdateien nacheinander (`npm test`).
  *
+ * ZWECK: Ein Befehl für alle Tests ohne Browser; rot, sobald eine Testdatei einen FEHLER meldet.
  * REGEL: Neue Testdatei → hier eintragen. Jede Datei läuft in einem eigenen Prozess, damit sich
  *        Zähler und Fehler nicht vermischen.
+ * DEBUG: einzelne Datei direkt starten, z. B. `node tests/grafik-hoehe.mjs`
  */
 import { spawnSync } from 'node:child_process';
 
-const DATEIEN = ['tests/kern.mjs', 'tests/karte.mjs', 'tests/karte-form.mjs', 'tests/karte-gelaende.mjs'];
+const DATEIEN = [
+  'tests/kern.mjs', 'tests/karte.mjs', 'tests/karte-form.mjs', 'tests/karte-gelaende.mjs', 'tests/tasten.mjs',
+  'tests/grafik-hoehe.mjs',
+];
 
 let rot = 0;
 for (const datei of DATEIEN) {
