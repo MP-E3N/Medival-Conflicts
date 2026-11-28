@@ -59,16 +59,12 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
 
   /** Treffer-Vorlage für zelleUnter (kein neues Objekt je Aufruf) */
   const treffer = { x: 0, y: 0, z: 0 };
-  /** Alias Runde 4 (`zeigeRoute(p, true)` = Vorschau wie in Runde 3): die Vorschau ersetzt dort den Marsch. */
-  let alteVorschau = false;
 
   function bildMessen(camera) {
     bild.breite = Math.max(1, leinwand ? leinwand.clientWidth : window.innerWidth);
     bild.hoehe = Math.max(1, leinwand ? leinwand.clientHeight : window.innerHeight);
     bild.kmJePx = (2 * Math.tan((camera.fov * Math.PI) / 360)) / bild.hoehe;
   }
-  /** @param {ArrayLike<number> | null} punkte */
-  function vorschauZeigen(punkte) { vorschau.zeige(punkte); marken.setzeVorschau(punkte); }
 
   return {
     // orte = Burg-Standort je Region (= holdingPunkt der Sim, mit Höhe y) — Debug und Testheere
@@ -110,25 +106,19 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
     /**
      * Marschroute zeigen (Weltpunkte x, z, … in km; das Ziel ist der letzte Punkt) oder mit null ausblenden —
      * nur bei Routenwechsel aufrufen. `wegpunkte` = Weltpunkte der Zwischenhalte (ohne Ziel) → kleine Marker.
-     * Alias eine Runde: zweites Argument `true` = Vorschau wie in Runde 3 (ersetzt dann die Marschlinie).
+     * Die Vorschau zeigt zeigeVorschau() daneben (der Alias `true` aus Runde 4 ist entfernt).
      * @param {ArrayLike<number> | null} punkte
-     * @param {{ wegpunkte?: ArrayLike<number> | null } | boolean} [optionen]
+     * @param {{ wegpunkte?: ArrayLike<number> | null }} [optionen]
      */
     zeigeRoute(punkte, optionen) {
-      if (optionen === true) {
-        route.zeige(null); marken.setzeRoute(null, null); vorschauZeigen(punkte);
-        alteVorschau = true;
-        return;
-      }
-      if (alteVorschau) { vorschauZeigen(null); alteVorschau = false; }
       route.zeige(punkte);
-      marken.setzeRoute(punkte, (optionen && optionen.wegpunkte) || null);
+      marken.setzeRoute(punkte, optionen?.wegpunkte ?? null);
     },
     /**
      * Vorschau am Mauszeiger (blass, gleichzeitig mit der Route) oder null — nur bei Wechsel aufrufen.
      * @param {ArrayLike<number> | null} punkte Weltpunkte x, z, … in km
      */
-    zeigeVorschau(punkte) { alteVorschau = false; vorschauZeigen(punkte); },
+    zeigeVorschau(punkte) { vorschau.zeige(punkte); marken.setzeVorschau(punkte); },
     /** Sichtbare Oberfläche (Land: Relief, sonst Meeresspiegel) in km — exakt wie das Bild. */
     hoeheBei: (x, z) => hoeheBei(feld, x, z),
     /**
