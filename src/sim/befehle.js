@@ -65,7 +65,13 @@ export function befehlPruefen(zustand, karte, b) {
   return grund('BEFEHL', 'Unbekannter Befehl');
 }
 
-/** Reihenfolge = was der Spieler zuerst wissen muss (fremd vor „schon gebaut“ vor Gold). @returns {Grund|null} */
+/**
+ * Reihenfolge: erst Gültigkeit (REICH, REGION, GEBAEUDE, FREMD), dann dauerhafte Gründe (FERTIG, KUESTE,
+ * BERGLAND), zuletzt vorübergehende (IM_BAU, BAUPLATZ, GOLD).
+ * WARUM dauerhaft vor vorübergehend: Der dauerhafte Grund sagt „hier nie“, der vorübergehende nur „jetzt nicht“.
+ * Sonst stand beim Hafen im Binnenland „Anderer Bau läuft“, und der Spieler hätte vergeblich gewartet (Testrunde 2).
+ * @returns {Grund|null}
+ */
 function pruefeBauen(zustand, karte, b) {
   if (!istId(b.reich, zustand.reiche.length)) return grund('REICH', 'Unbekanntes Reich');
   if (!istId(b.region, zustand.holdings.length)) return grund('REGION', 'Unbekannte Region');
@@ -74,12 +80,12 @@ function pruefeBauen(zustand, karte, b) {
   if (zustand.besitz[b.region] !== b.reich) return grund('FREMD', 'Nicht dein Land');
   const holding = zustand.holdings[b.region];
   if (holding.gebaeude.includes(def.schluessel)) return grund('FERTIG', 'Schon gebaut');
-  if (holding.bau && holding.bau.gebaeude === def.schluessel) return grund('IM_BAU', 'Wird gebaut');
-  if (holding.bau) return grund('BAUPLATZ', 'Anderer Bau läuft');
   const lage = lageDerKarte(karte).regionen[b.region];
   if (!bedingungErfuellt(def, lage)) {
     return def.bedingung?.art === 'kueste' ? grund('KUESTE', 'Nur an der Küste') : grund('BERGLAND', 'Zu wenig Bergland');
   }
+  if (holding.bau && holding.bau.gebaeude === def.schluessel) return grund('IM_BAU', 'Wird gebaut');
+  if (holding.bau) return grund('BAUPLATZ', 'Anderer Bau läuft');
   const fehlt = def.kosten - zustand.reiche[b.reich].gold;
   if (fehlt > 0) return grund('GOLD', `Es fehlen ${goldText(fehlt)} Gold`);
   return null;
