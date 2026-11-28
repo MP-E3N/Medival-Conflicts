@@ -43,14 +43,24 @@ function erlaubt(name, z, karte, b) {
   pruefe(`erlaubt: ${name}`, p === null && r.ok === true && summe(k) !== summe(z), p ? `${p.code} „${p.text}“` : '');
 }
 
+const bau = (reich, region, gebaeude) => ({ art: 'BAUEN', reich, region, gebaeude });
+const ersteEigene = (karte, z, r) => karte.regionen.find((reg) => z.besitz[reg.id] === r).id;
+const ersteFremde = (karte, z, r) => karte.regionen.find((reg) => z.besitz[reg.id] !== r).id;
+
+/** Alle Befehlsfälle; `gesehen` sammelt die geprüften Codes für den Abdeckungstest am Ende. */
 export function pruefeBefehle(karte, lage, quelle) {
   const gesehen = new Set();
   const z0 = neuerZustand(karte, 0);
-  const eigen = (z, r) => karte.regionen.filter((reg) => z.besitz[reg.id] === r);
-  const e0 = eigen(z0, 0)[0].id;
-  const fremd = karte.regionen.find((r) => z0.besitz[r.id] !== 0).id;
-  const bau = (reich, region, gebaeude) => ({ art: 'BAUEN', reich, region, gebaeude });
+  faelleTag0(karte, z0, gesehen);
+  faelleReichWaehlen(karte, z0, gesehen);
+  faelleLageUndBauplatz(karte, lage, z0, gesehen);
+  pruefeSicht(karte, z0);
+  pruefeAbdeckung(quelle, gesehen);
+}
 
+function faelleTag0(karte, z0, gesehen) {
+  const e0 = ersteEigene(karte, z0, 0);
+  const fremd = ersteFremde(karte, z0, 0);
   // Tag 0: Startgold = Gutshof-Preis → Gold = Preis erlaubt, Preis − 1 verboten.
   pruefe('Startgold reicht genau für einen Gutshof (Voraussetzung für den GOLD-Grenzfall)', z0.reiche[0].gold === kosten('gutshof'),
     `${z0.reiche[0].gold} / ${kosten('gutshof')}`);
@@ -73,8 +83,10 @@ export function pruefeBefehle(karte, lage, quelle) {
   verboten('Gebäude fehlt', z0, karte, bau(0, e0, undefined), 'GEBAEUDE', gesehen);
   verboten('fremde Region', z0, karte, bau(0, fremd, 'gutshof'), 'FREMD', gesehen);
   erlaubt('dieselbe Region für ihren Besitzer', z0, karte, bau(z0.besitz[fremd], fremd, 'gutshof'));
+}
 
-  // Reich wählen: nur Tag 0, nicht das eigene, nicht ohne Land.
+/** Reich wählen: nur Tag 0, nicht das eigene, nicht ohne Land. */
+function faelleReichWaehlen(karte, z0, gesehen) {
   erlaubt('Reich wählen an Tag 0', z0, karte, { art: 'REICH_WAEHLEN', reich: 1 });
   verboten('eigenes Reich wählen', z0, karte, { art: 'REICH_WAEHLEN', reich: 0 }, 'EIGEN', gesehen);
   verboten('Reich als Text wählen', z0, karte, { art: 'REICH_WAEHLEN', reich: '1' }, 'REICH', gesehen);
@@ -84,8 +96,10 @@ export function pruefeBefehle(karte, lage, quelle) {
   const tag1 = klon(z0);
   tick(tag1, karte);
   verboten('Reich wählen an Tag 1', tag1, karte, { art: 'REICH_WAEHLEN', reich: 1 }, 'NUR_TAG_0', gesehen);
+}
 
-  // Nach einigen Jahren ohne Bau hat jedes Reich genug Gold → Lage-Gründe allein prüfbar.
+/** Nach einigen Jahren ohne Bau hat jedes Reich genug Gold → Lage- und Bauplatz-Gründe allein prüfbar. */
+function faelleLageUndBauplatz(karte, lage, z0, gesehen) {
   const reich = klon(z0);
   for (let t = 0; t < VORLAUF_JAHRE * 12 * TAGE_PRO_MONAT; t++) tick(reich, karte);
   const teuerstes = Math.max(...GEBAEUDE.map((g) => g.kosten));
@@ -102,7 +116,7 @@ export function pruefeBefehle(karte, lage, quelle) {
   erlaubt(`Bergwerk im Bergland (${berg.name})`, reich, karte, fall(berg, 'bergwerk'));
 
   // Bauplatz: ein Bau je Holding; danach FERTIG.
-  const e = eigen(reich, 0)[0].id;
+  const e = ersteEigene(karte, reich, 0);
   const bauZ = klon(reich);
   const vorBau = bauZ.reiche[0].gold;
   const r = befehl(bauZ, karte, bau(0, e, 'gutshof'));
@@ -116,15 +130,20 @@ export function pruefeBefehle(karte, lage, quelle) {
   verboten('fertiges Gebäude noch einmal', bauZ, karte, bau(0, e, 'gutshof'), 'FERTIG', gesehen);
   buche(bauZ, 0, 'start', kosten('markt')); // MESSAUFBAU: Gold für den Markt, damit nur der Bauplatz zählt
   erlaubt('nach Bauende ein anderes Gebäude', bauZ, karte, bau(0, e, 'markt'));
+}
 
-  // Sicht des Spielers auf fremdes Land (Soll-Befund der Abnahme): jedes Gebäude FREMD.
+/** Sicht des Spielers auf fremdes Land (Soll-Befund der Abnahme): jedes Gebäude FREMD. */
+function pruefeSicht(karte, z0) {
+  const fremd = ersteFremde(karte, z0, z0.spieler);
   const sicht = gebaeudeDerRegion(z0, karte, fremd);
   pruefe('gebaeudeDerRegion aus Sicht des Spielers in fremdem Land: jedes Gebäude FREMD',
     sicht.length === GEBAEUDE.length && sicht.every((g) => g.grund?.code === 'FREMD'), sicht.map((g) => g.grund?.code).join(','));
   const besitzerSicht = gebaeudeDerRegion(z0, karte, fremd, z0.besitz[fremd]).find((g) => g.schluessel === 'gutshof');
   pruefe('… aus Sicht des Besitzers ist der Gutshof dort baubar', besitzerSicht?.grund === null, besitzerSicht?.grund?.code);
+}
 
-  // Jeder Code, der in befehle.js vorkommt, braucht hier einen verbotenen Fall.
+/** Jeder Code, der in befehle.js vorkommt, braucht hier einen verbotenen Fall. */
+function pruefeAbdeckung(quelle, gesehen) {
   const codes = [...quelle.matchAll(/grund\('([A-Z_0-9]+)'/g)].map((m) => m[1]);
   const ohneFall = [...new Set(codes)].filter((c) => !gesehen.has(c));
   pruefe('jeder Grund-Code aus befehle.js hat einen verbotenen Fall', codes.length > 0 && ohneFall.length === 0,
