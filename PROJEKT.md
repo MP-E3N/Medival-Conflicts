@@ -134,6 +134,9 @@ nächsten Küste. Wachstumskosten je Geländeart: `data/gelaende.js` (`wachstum`
 - `mathe.js`: `klemme(wert, min, max)` · `mische(a, b, t)` · `glatt(k0, k1, x)` · `abstandZuStrecke(px, py, ax, ay, bx, by)`
 - `format.js`: `zahlText(wert, nachkomma?)` („1.234.567“, echtes Minus) · `flaecheText(km2)` · `prozentText(anteil)`
   — Jahreszahlen nicht damit formatieren
+- `format.js` außerdem: `goldText(n)` („1.240“), `saldoText(n)` („+35“, „−12“, „±0“), `tageText(n)` („1 Tag“, „3 Tage“)
+- `haufen.js`: `new Haufen(kapazitaet?)` · `rein(kosten, rang, wert)` · `raus() → wert` (danach `letzteKosten`,
+  `letzterRang`) · `groesse` · `leeren()` — Min-Haufen mit Typed Arrays; Gleichstand → kleinerer Rang, dann kleinerer Wert
 - `farbe.js`: `hexZuRgb('#rrggbb') → [r, g, b]`
 - `pruefsumme.js`: `pruefsumme(...teile) → 0..2³²−1` (FNV-1a über Typed Arrays, Zahlen, Texte, Listen)
 
