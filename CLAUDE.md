@@ -53,7 +53,7 @@ nach der Team-Routine `Projekte/.claude/skills/bannerland-team/SKILL.md` (Trigge
 ## Git
 Deutsch, Präsens („Karte: Alpen als Gebirge“). Experten arbeiten in eigenen Worktrees
 (`../Bannerland-wt/<rolle>`, Branch `runde<N>/<rolle>`); die Projektleitung führt nach Abnahme durch den
-Lead-Programmierer zusammen. Lokale Runden-Commits sind erlaubt, **Push nur auf Wunsch des Nutzers** (noch kein Remote).
+Lead-Programmierer zusammen. Lokale Runden-Commits sind erlaubt, **Push nur auf Wunsch des Nutzers** (Remote: github.com/MP-E3N/Medival-Conflicts, Branch main).
 
 ## Gelernte Regeln
 (Neue Erkenntnis oder wiederholter Fehler → hier eine Regel mit Datum ergänzen.)
