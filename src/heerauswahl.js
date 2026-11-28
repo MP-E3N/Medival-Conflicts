@@ -63,7 +63,8 @@ export function erstelleHeerauswahl({ karte, zustand, ansicht }) {
         stand.marsch = { ziel: ueber, tage: v.tage, grund: v.grund };
         if (!v.grund && v.pfad) { ansicht.zeigeRoute(punkteAus(v.pfad), true); return stand.marsch; }
       }
-      ansicht.zeigeRoute(info.pfad.length > 1 ? punkteAus(info.pfad) : null);
+      // WARUM ab der zweiten Zelle: Die erste liegt schon hinter dem Heer — sonst bliebe ein Stummel nach hinten.
+      ansicht.zeigeRoute(info.pfad.length > 2 ? punkteAus(info.pfad.slice(1)) : null);
       return stand.marsch;
     },
     /**
