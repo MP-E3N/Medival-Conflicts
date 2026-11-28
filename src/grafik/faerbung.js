@@ -20,7 +20,7 @@ import { klemme, mische } from '../kern/mathe.js';
 import { SONNE, RAND_FARBE, RAND_KM } from './stil.js';
 import { KUESTEN_SCHWELLE } from './hoehe.js';
 import { RELIEF_VERTEX, RELIEF_FRAGMENT } from './reliefshader.js';
-import { WERTE_MODI, stufenGrenzen, brauchtNeueGrenzen, stufenFarben, schreibeFarbtabelle } from './werteskala.js';
+import { WERTE_MODI, TABELLE_GROESSE, TABELLE_LEER, stufenGrenzen, brauchtNeueGrenzen, stufenFarben, schreibeFarbtabelle } from './werteskala.js';
 
 /** Aufhellung zu Weiß (0..1, im linearen Farbraum — wirkt dort stärker als es klingt). */
 const HELL_GEWAEHLT = 0.24;
@@ -40,7 +40,7 @@ const ABSTAND_FERN = 3000;
 const ABSTAND_NAH = 300;
 /** Farbe für Land ohne Region (sollte nicht vorkommen; fällt dann als Grau auf). */
 const OHNE_REGION = hexZuRgb('#8e8c80');
-const KEINE_REGION = 255; // Wert im Rot-Kanal der Zell-Textur (Farbtabelle: Grau)
+const KEINE_REGION = TABELLE_LEER; // Wert im Rot-Kanal der Zell-Textur (Farbtabelle: Grau)
 
 const MODI = ['politisch', 'gelaende', ...WERTE_MODI];
 
@@ -50,7 +50,7 @@ const MODI = ['politisch', 'gelaende', ...WERTE_MODI];
  */
 export function erstelleFaerbung(karte, feld) {
   const zellen = zellTextur(karte, feld);
-  const regionFarben = datenTextur(new Uint8Array(256 * 4), 256, 1, true);
+  const regionFarben = datenTextur(new Uint8Array(TABELLE_GROESSE * 4), TABELLE_GROESSE, 1, true);
   const gelaendeFarben = datenTextur(new Uint8Array(16 * 4), 16, 1, true);
   GELAENDE_ARTEN.forEach((g, i) => schreibeFarbe(gelaendeFarben.image.data, i, hexZuRgb(g.farbe)));
   schreibeFarbe(regionFarben.image.data, KEINE_REGION, OHNE_REGION);
