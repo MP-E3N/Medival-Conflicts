@@ -87,7 +87,8 @@ auf PROJEKT.md oder eine Entscheidung; DEBUG nennt den schnellsten Weg zum Nachs
   Ausgaben mit Vorzeichen +/−, Hervorhebungen nicht in Gold/Gelb (PROJEKT.md §11, 2026-11-28).
 
 ## 9. Abnahme-Checkliste (vor jedem Merge, Lead-Programmierer)
-1. `npm test` und `npm run regeln` grün? (Regel-Prüfer-Warnungen lesen: sie blockieren nicht, sind aber oft Befunde.)
+1. `npm test` und `npm run regeln` grün? (Regel-Prüfer- und Laufzeit-Warnungen lesen: sie blockieren nicht, sind aber
+   oft Befunde.)
 2. Schichten eingehalten (sim und kern rein, grafik/ui nur lesend)?
 3. Schnittstellen aus PROJEKT.md unverändert oder im Protokoll abgesprochen?
 4. Dateikopf, WARUM-Zeilen, deutsche Kommentare vorhanden?
@@ -131,3 +132,8 @@ wartet (z. B. Grafiker auf das Relief), merged `main` erneut, sobald sie dort is
   Gold über `Object.assign(reich, { gold })` oder Destrukturierung findet er ebenfalls nicht.
 - Jede Regel, die zweimal von Hand gefunden wird, wandert in den Prüfer, immer mit einem falschen und einem sauberen
   Fall im Selbsttest.
+- **Laufzeit der Tests** (2026-11-28, Entscheidung 6 Runde 3, Anlass: Pflege-Liste nach M1): `npm test` misst jede
+  Testdatei (`tests/alle.mjs`, Grenzen in `tools/laufzeit.mjs`). **WARNUNG** über 1 s je Datei, **FEHLER** (macht
+  `npm test` rot) über 10 s für alle zusammen; genau an der Grenze ist erlaubt. WARUM: Schnelle Tests laufen vor
+  jedem Merge wirklich. Stand bei Einführung: 2,5–3,2 s gesamt, langsamste Datei `karte.mjs` 0,64–0,83 s.
+  Abhilfe bei einer Warnung: die Karte nur einmal je Datei bauen, Langläufe kürzen oder auf zwei Dateien teilen.

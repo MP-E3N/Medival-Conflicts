@@ -5,10 +5,12 @@
  * ZWECK:   Schutz gegen „falsch grün“ (Probefahrt R1) und gegen Fehlalarme (Kommentare, Texte, CRLF).
  *          Läuft bei jedem `npm run regeln` mit; `--selbsttest` zeigt jeden Fall einzeln.
  * LIEFERT: selbsttest() → [{ name, ok, info }]
- * REGEL:   Jede neue Regel in tools/regeln.mjs bekommt hier mindestens einen falschen und einen sauberen Fall.
+ * REGEL:   Jede neue Regel in tools/regeln.mjs bekommt hier mindestens einen falschen und einen sauberen Fall —
+ *          ebenso die Laufzeitgrenze der Tests (tools/laufzeit.mjs, Fälle LAUFZEIT_FAELLE).
  * DEBUG:   `node tools/regelpruefer.mjs --selbsttest`
  */
 import { REGELN, bereiteVor } from './regeln.mjs';
+import { laufzeitBefunde } from './laufzeit.mjs';
 
 const KOPF = '/**\n * beispiel.js — Fall für den Selbsttest.\n *\n * ZWECK: zeigt eine Regel.\n */\n';
 const zeilen = (n, inhalt = (i) => `export const W${i} = ${i};`) => Array.from({ length: n }, (_, i) => inhalt(i)).join('\n');
@@ -81,12 +83,27 @@ const FAELLE = [
     `${KOPF}export function erstelleZ(THREE) {\n  const v = new THREE.Vector3();\n  return { update(x) { if (x < 0) throw new Error('x'); v.set(x, 0, 0); } };\n}\n`, []],
 ];
 
+/** Laufzeitgrenze (tools/laufzeit.mjs): [Beschreibung, Zeiten je Datei in ms, erwartete Warnungen, erwartete Fehler] */
+const dateien = (...ms) => ms.map((wert, i) => ({ datei: `tests/t${i}.mjs`, ms: wert }));
+const LAUFZEIT_FAELLE = [
+  ['Laufzeit: eine Datei über 1 s → eine WARNUNG', dateien(1001, 200), 1, 0],
+  ['Laufzeit: gesamt über 10 s → FEHLER (keine Datei über 1 s)', dateien(...new Array(11).fill(950)), 0, 1],
+  ['Laufzeit: alles schnell → nichts', dateien(300, 999, 120), 0, 0],
+  ['Laufzeit: genau an den Grenzen (1 s je Datei, 10 s gesamt) → nichts', dateien(...new Array(10).fill(1000)), 0, 0],
+];
+
 /** @returns {{ name: string, ok: boolean, info: string }[]} */
 export function selbsttest() {
-  return FAELLE.map(([name, pfad, inhalt, erwartet]) => {
+  const regeln = FAELLE.map(([name, pfad, inhalt, erwartet]) => {
     const datei = bereiteVor(pfad, inhalt);
     const gefunden = REGELN.filter((r) => r.gilt(pfad) && r.pruefe(datei).length > 0).map((r) => r.id);
     const ok = gefunden.length === erwartet.length && erwartet.every((id) => gefunden.includes(id));
     return { name, ok, info: ok ? '' : `erwartet [${erwartet.join(', ')}], gefunden [${gefunden.join(', ')}]` };
   });
+  const laufzeit = LAUFZEIT_FAELLE.map(([name, zeiten, warnungen, fehler]) => {
+    const b = laufzeitBefunde(zeiten);
+    const ok = b.warnungen.length === warnungen && b.fehler.length === fehler;
+    return { name, ok, info: ok ? '' : `erwartet ${warnungen} Warnung(en) / ${fehler} Fehler, gefunden ${b.warnungen.length} / ${b.fehler.length}` };
+  });
+  return [...regeln, ...laufzeit];
 }
