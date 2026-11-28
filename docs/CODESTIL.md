@@ -51,8 +51,8 @@ auf PROJEKT.md oder eine Entscheidung; DEBUG nennt den schnellsten Weg zum Nachs
   mit kurzen Methoden ist deshalb nicht zu lang (2026-11-28, Anlass: Regel-Prüfer).
 - **Eine Rechnung, eine Stelle:** Was Simulation und Oberfläche beide brauchen, kommt als Lese-Funktion nach
   `src/sim/abfragen.js` (ab M1). Zahlen in Texten formatiert `src/kern/format.js` (`zahlText`, `flaecheText`,
-  `prozentText`, `goldText` für Beträge, `saldoText` für „+35“ / „−12“ / „±0“), nie `toLocaleString` oder
-  Selbstgebautes in der Oberfläche.
+  `prozentText`, `goldText` für Beträge, `saldoText` für „+35“ / „−12“ / „±0“, `tageText` für „1 Tag“ / „3 Tage“),
+  nie `toLocaleString` oder Selbstgebautes in der Oberfläche.
 - **Gold bucht nur `src/sim/kasse.js`** (2026-11-28, Runde 2 Entscheidung 7, Lehre Kronwege M4: Gold an der Buchung
   vorbei → Kassenbuch falsch). Alle anderen lesen `.gold` nur; Startwerte stehen als Literal (`{ gold: … }`).
 - **Erst suchen, dann schreiben:** vor neuen Hilfen `src/kern/` (Liste in PROJEKT.md §9 „Kern“) und das betroffene
@@ -61,6 +61,7 @@ auf PROJEKT.md oder eine Entscheidung; DEBUG nennt den schnellsten Weg zum Nachs
 
 ## 6. Schichten (CLAUDE.md, harte Regeln 1–3)
 - `src/sim/`: keine DOM-, `three`-, Zeit- oder Zufalls-APIs; importiert nur aus `src/sim/`, `src/kern/` und `data/`.
+  `src/sim/karte/` noch enger: nur aus sich selbst, `src/kern/` und den Kartendaten (§10, 2026-11-28).
 - **`src/kern/` ist rein wie `src/sim/`**, weil `sim/` ihn importiert. Er importiert nur aus `src/kern/` (unterste
   Schicht, kennt weder Spielregeln noch `data/`) (2026-11-28, Anlass: Kern-Hilfen Runde 1).
 - `src/grafik/` und `src/ui/` schreiben nie in Karte oder Spielstand. Den Spielstand ändern nur `tick()` und ab M1
@@ -86,7 +87,8 @@ auf PROJEKT.md oder eine Entscheidung; DEBUG nennt den schnellsten Weg zum Nachs
   Ausgaben mit Vorzeichen +/−, Hervorhebungen nicht in Gold/Gelb (PROJEKT.md §11, 2026-11-28).
 
 ## 9. Abnahme-Checkliste (vor jedem Merge, Lead-Programmierer)
-1. `npm test` und `npm run regeln` grün? (Regel-Prüfer-Warnungen lesen: sie blockieren nicht, sind aber oft Befunde.)
+1. `npm test` und `npm run regeln` grün? (Regel-Prüfer- und Laufzeit-Warnungen lesen: sie blockieren nicht, sind aber
+   oft Befunde.)
 2. Schichten eingehalten (sim und kern rein, grafik/ui nur lesend)?
 3. Schnittstellen aus PROJEKT.md unverändert oder im Protokoll abgesprochen?
 4. Dateikopf, WARUM-Zeilen, deutsche Kommentare vorhanden?
@@ -117,8 +119,21 @@ wartet (z. B. Grafiker auf das Relief), merged `main` erneut, sobald sie dort is
   `tools/regeln.mjs` (`BILD_FUNKTIONEN`) ein.
 - **Gold nur in der Kasse** (Fehler, 2026-11-28, Runde 2 Entscheidung 7): `.gold =`, `+=`, `-=` usw., `++`/`--` und
   `['gold'] =` sind in `src/` nur in `src/sim/kasse.js` erlaubt.
-- Grenzen: Schreibzugriffe erkennt er nur über die Namen `zustand` und `karte` (nicht über Kurznamen wie `z`); das
-  bleibt Handarbeit in der Abnahme. Objekt- und Listen-Literale (`{ … }`, `[ … ]`, `.map()`) je Bild findet er nicht.
+- **Importgrenze der Karte** (Fehler, Regel `karteImport`, 2026-11-28, Entscheidung 6b Runde 3): `src/sim/karte/`
+  importiert nur `src/sim/karte/`, `src/kern/` und die Kartendaten (`data/karte.js`, `data/geo/`, `data/regionen.js`,
+  `data/reiche.js`, `data/gelaende.js`, `data/gebirge.js`, `data/landschaft.js`). WARUM: Die Karte ist die unterste
+  Schicht; hinge sie an Spielwerten oder Spielregeln, änderte jede Balance-Änderung die Karten-Prüfsumme.
+- **Kurzname `z` in `src/ui/`** (Fehler, Regel `nurLesen`, 2026-11-28, Anlass: Frühwarnung Runde 3 — das HUD nennt
+  den Spielstand `z`): Schreiben über `z.…`, `z[…]`, verändernde Listen-Methoden oder `Object.assign(z, …)` ist in
+  `src/ui/` verboten. In `src/grafik/` gilt das nicht, weil `z` dort auch ein eigenes Datenfeld ist (`faerbung.js`).
+- Grenzen: Schreibzugriffe erkennt er nur über die Namen `zustand` und `karte` (in `src/ui/` auch `z`), nicht über
+  andere Kurznamen oder Zwischenvariablen (`const h = zustand.holdings[i]; h.bau = …`); das bleibt Handarbeit in der
+  Abnahme. Objekt- und Listen-Literale (`{ … }`, `[ … ]`, `.map()`) je Bild findet er nicht.
   Gold über `Object.assign(reich, { gold })` oder Destrukturierung findet er ebenfalls nicht.
 - Jede Regel, die zweimal von Hand gefunden wird, wandert in den Prüfer, immer mit einem falschen und einem sauberen
   Fall im Selbsttest.
+- **Laufzeit der Tests** (2026-11-28, Entscheidung 6 Runde 3, Anlass: Pflege-Liste nach M1): `npm test` misst jede
+  Testdatei (`tests/alle.mjs`, Grenzen in `tools/laufzeit.mjs`). **WARNUNG** über 1 s je Datei, **FEHLER** (macht
+  `npm test` rot) über 10 s für alle zusammen; genau an der Grenze ist erlaubt. WARUM: Schnelle Tests laufen vor
+  jedem Merge wirklich. Stand bei Einführung: 2,5–3,2 s gesamt, langsamste Datei `karte.mjs` 0,64–0,83 s.
+  Abhilfe bei einer Warnung: die Karte nur einmal je Datei bauen, Langläufe kürzen oder auf zwei Dateien teilen.

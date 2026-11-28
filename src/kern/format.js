@@ -3,7 +3,7 @@
  *
  * ZWECK:   Gleiches Zahlenbild überall („1.234.567“, „66 %“, „12.346 km²“), keine „12.5“ in Texten (Kronwege M3).
  * LIEFERT: zahlText(wert, nachkomma?) · flaecheText(km2) · prozentText(anteil, nachkomma?) · goldText(gold)
- *          · saldoText(betrag)
+ *          · saldoText(betrag) · tageText(tage)
  * REGEL:   Rein wie src/sim/ (CLAUDE.md Regel 2). Gold und Salden formatiert NUR diese Datei, nie die Oberfläche.
  *          Salden mit Vorzeichen statt rot/grün (PROJEKT.md §11).
  * WARUM selbst gesetzt statt toLocaleString: liefert in Node und in jedem Browser genau denselben Text →
@@ -62,6 +62,18 @@ export function prozentText(anteil, nachkomma = 0) {
  */
 export function goldText(gold) {
   return zahlText(gold);
+}
+
+/**
+ * Dauer in Tagen, ganzzahlig, mit Einzahl/Mehrzahl (Marschdauer, Ausbildung, Restzeit).
+ * WARUM gerundet vor der Wahl: „1 Tage“ darf nie erscheinen — die Einzahl richtet sich nach der angezeigten Zahl.
+ * @param {number} tage
+ * @returns {string} z. B. tageText(1) → „1 Tag“, tageText(3) → „3 Tage“, tageText(0) → „0 Tage“,
+ *          tageText(1500) → „1.500 Tage“
+ */
+export function tageText(tage) {
+  const einzahl = Number.isFinite(tage) && Math.round(Math.abs(tage)) === 1;
+  return `${zahlText(tage)} ${einzahl ? 'Tag' : 'Tage'}`;
 }
 
 /** Zeichen für „weder Gewinn noch Verlust“ */

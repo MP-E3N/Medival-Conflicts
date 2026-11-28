@@ -14,14 +14,13 @@ import { erstelleKarte } from '../src/sim/karte/erzeugen.js';
 import { neuerZustand } from '../src/sim/zustand.js';
 import { tick } from '../src/sim/tick.js';
 import { befehl, befehlPruefen } from '../src/sim/befehle.js';
-import { buche } from '../src/sim/kasse.js';
 import { gebaeudeDerRegion, bilanzReich, kartenWerte } from '../src/sim/abfragen.js';
 import { lageDerKarte, datenFehlerWirtschaft } from '../src/sim/lage.js';
 import { pruefsumme } from '../src/kern/pruefsumme.js';
 import { GEBAEUDE } from '../data/gebaeude.js';
 import { TAGE_PRO_MONAT } from '../data/zeit.js';
 import { pruefe, bericht } from './hilfen.mjs';
-import { lauf, klon, summeBuch, MAX_AMORT_MONATE } from './wirtschaftslauf.mjs';
+import { lauf, klon, summeBuch, messGold, MAX_AMORT_MONATE } from './wirtschaftslauf.mjs';
 import { pruefeBefehle } from './wirtschaft-befehle.mjs';
 
 const JAHRE = 10;
@@ -117,7 +116,7 @@ for (let id = 0; id < karte.regionen.length; id++) {
   for (const g of gebaeudeDerRegion(basis, karte, id, besitzer)) {
     if (g.grund && g.grund.code !== 'GOLD') continue; // Bauplatz nicht erlaubt (Küste, Bergland)
     const k = klon(basis);
-    buche(k, besitzer, 'start', g.kosten); // MESSAUFBAU: genug Gold für den Bau
+    messGold(k, besitzer, g.kosten); // genug Gold für den Bau
     const vorBau = k.reiche[besitzer].gold;
     befehl(k, karte, { art: 'BAUEN', reich: besitzer, region: id, gebaeude: g.schluessel });
     const kosten = vorBau - k.reiche[besitzer].gold;

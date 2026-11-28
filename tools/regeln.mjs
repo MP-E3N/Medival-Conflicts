@@ -1,5 +1,5 @@
 /**
- * regeln.mjs — die Regeln des Regel-Prüfers und der Zerleger, der Kommentare und Texte ausblendet.
+ * regeln.mjs — die Regeln des Regel-Prüfers (der Zerleger steht in tools/zerleger.mjs).
  *
  * ZWECK:   Jede Regel ist eine reine Funktion: Datei rein → Befunde (Zeile + Text) raus. Hier gibt es keinen
  *          Dateizugriff, damit der Selbsttest dieselben Regeln mit erfundenen Dateien prüfen kann.
@@ -8,96 +8,12 @@
  * WARUM Zerleger: „kein document“ in einem Kommentar oder 'window' in einem Text ist kein Verstoß. Die Regeln sehen
  *          zwei Fassungen jeder Datei: `ohneKommentare` (Texte bleiben, für Importe) und `nurCode` (auch Texte und
  *          reguläre Ausdrücke geleert). Zeilenumbrüche bleiben stehen, damit Zeilennummern stimmen.
+ * WARUM eigene Datei für den Zerleger (2026-11-28, Pflege 2): regeln.mjs blieb so unter 300 Zeilen, als die Regeln
+ *          `nurLesen` (Kurzname z) und `karteImport` dazukamen.
  * DEBUG:   `node tools/regelpruefer.mjs --selbsttest`
  */
 import { posix } from 'node:path';
-
-// ── Zerleger ─────
-
-/** Nach diesen Zeichen beginnt ein `/` einen regulären Ausdruck statt einer Division. */
-const VOR_REGEX = new Set([...'(,=:[!&|?{};+-*%<>~^']);
-
-/**
- * Blendet Kommentare (beide Fassungen) und Texte, Vorlagentexte, reguläre Ausdrücke (nur `nurCode`) aus.
- * @param {string} q Quelltext mit \n als Zeilenende
- * @returns {{ ohneKommentare: string, nurCode: string }}
- */
-export function zerlege(q) {
-  const ohne = q.split('');
-  const code = q.split('');
-  const leeren = (feld, von, bis) => { for (let k = von; k < bis; k++) if (feld[k] !== '\n') feld[k] = ' '; };
-  const vorlagen = []; // Klammertiefe, bei der ein ${…} in einem Vorlagentext begann
-  let tiefe = 0;
-  let letztes = '';
-  let i = 0;
-  while (i < q.length) {
-    const c = q[i];
-    const d = q[i + 1];
-    let ende = -1;
-    if (c === '/' && (d === '/' || d === '*')) {
-      const schluss = d === '/' ? q.indexOf('\n', i) : q.indexOf('*/', i + 2);
-      ende = schluss < 0 ? q.length : d === '/' ? schluss : schluss + 2;
-      leeren(ohne, i, ende);
-      leeren(code, i, ende);
-    } else if (c === '"' || c === "'") {
-      ende = textEnde(q, i, c);
-      leeren(code, i + 1, ende - 1);
-      letztes = 'a';
-    } else if (c === '`' || (c === '}' && vorlagen.length && vorlagen[vorlagen.length - 1] === tiefe)) {
-      if (c === '}') vorlagen.pop();
-      ende = vorlageLesen(q, i + 1, code, vorlagen, tiefe, leeren);
-      letztes = q[ende - 1] === '{' ? '{' : 'a';
-    } else if (c === '/' && (letztes === '' || VOR_REGEX.has(letztes))) {
-      ende = regexEnde(q, i);
-      if (ende > 0) { leeren(code, i + 1, ende); letztes = 'a'; }
-    }
-    if (ende > 0) { i = ende; continue; }
-    if (c === '{') tiefe++;
-    else if (c === '}') tiefe--;
-    if (c.trim()) letztes = c;
-    i++;
-  }
-  return { ohneKommentare: ohne.join(''), nurCode: code.join('') };
-}
-
-/** @returns {number} Index hinter dem schließenden Anführungszeichen (oder am Zeilenende) */
-function textEnde(q, i, zeichen) {
-  for (let k = i + 1; k < q.length; k++) {
-    if (q[k] === '\\') k++;
-    else if (q[k] === zeichen) return k + 1;
-    else if (q[k] === '\n') return k;
-  }
-  return q.length;
-}
-
-/** Liest Vorlagentext bis zum schließenden ` oder bis ${; leert den Text in `code`. @returns {number} Index danach */
-function vorlageLesen(q, start, code, vorlagen, tiefe, leeren) {
-  for (let k = start; k < q.length; k++) {
-    if (q[k] === '\\') { k++; continue; }
-    if (q[k] === '`') { leeren(code, start, k); return k + 1; }
-    if (q[k] === '$' && q[k + 1] === '{') { leeren(code, start, k); vorlagen.push(tiefe); return k + 2; }
-  }
-  leeren(code, start, q.length);
-  return q.length;
-}
-
-/** @returns {number} Index hinter dem regulären Ausdruck samt Flags, −1 = doch kein regulärer Ausdruck */
-function regexEnde(q, i) {
-  let klasse = false;
-  for (let k = i + 1; k < q.length; k++) {
-    const c = q[k];
-    if (c === '\n') return -1;
-    if (c === '\\') { k++; continue; }
-    if (c === '[') klasse = true;
-    else if (c === ']') klasse = false;
-    else if (c === '/' && !klasse) {
-      k++;
-      while (k < q.length && /[a-z]/i.test(q[k])) k++;
-      return k;
-    }
-  }
-  return -1;
-}
+import { zerlege } from './zerleger.mjs';
 
 // ── Datei vorbereiten ─────
 
@@ -137,11 +53,27 @@ const istJs = (p) => /\.m?js$/.test(p);
 const inSrc = (p) => istJs(p) && p.startsWith('src/');
 const istRein = (p) => istJs(p) && (p.startsWith('src/sim/') || p.startsWith('src/kern/'));
 const ohneGeo = (p) => istJs(p) && !p.startsWith('data/geo/');
+const istKarte = (p) => istJs(p) && p.startsWith('src/sim/karte/');
+/**
+ * Was die Kartenerzeugung importieren darf: sich selbst, kern/ und die Kartendaten (Besitz Kartenbauer, PROJEKT.md §8).
+ * WARUM (2026-11-28, Entscheidung 6b Runde 3): Hinge die Karte an Spielwerten (data/wirtschaft.js, data/heere.js)
+ * oder Spielregeln aus sim/, änderte jede Balance-Änderung die Karten-Prüfsumme — und die Karte ist die unterste Schicht.
+ */
+const KARTEN_IMPORTE = ['src/sim/karte/', 'src/kern/', 'data/geo/', 'data/karte.js', 'data/regionen.js', 'data/reiche.js',
+  'data/gelaende.js', 'data/gebirge.js', 'data/landschaft.js'];
 
 // ── Muster ─────
 const VERBOTENE_API = /(?<![\w$.])(document|window|globalThis|performance|Date|setTimeout|setInterval|requestAnimationFrame|localStorage|crypto)(?![\w$])|(?<![\w$.])Math\s*\.\s*random(?![\w$])/g;
 const IMPORT = /\b(?:import|export)\b[^;'"`]*?\bfrom\s*(['"])([^'"\n]+)\1|\bimport\s*\(?\s*(['"])([^'"\n]+)\3/g;
 const SCHREIBEN = /(?<![\w$.])(zustand|karte)((?:\s*\.\s*[\w$]+|\s*\[[^\]\n]*\])+)\s*(?:[-+*/%]?=(?!=)|\+\+|--)|(?<![\w$.])(zustand|karte)(?:\s*\.\s*[\w$]+|\s*\[[^\]\n]*\])*\s*\.\s*(?:push|pop|shift|unshift|splice|fill|set|sort|reverse|copyWithin)\s*\(|\bObject\s*\.\s*assign\s*\(\s*(zustand|karte)\b/g;
+/**
+ * Dasselbe Muster für den Kurznamen `z` des Spielstands — nur in src/ui/ (hud.js: `aktualisiere(z, anzeige)`).
+ * WARUM nicht in grafik/: Dort ist `z` auch ein Datenfeld (faerbung.js: `z[4 * i] = …`, 4 Fehltreffer gemessen);
+ * in ui/ gab es 0 Fehltreffer (Frühwarnung Runde 3).
+ */
+const SCHREIBEN_KURZ = new RegExp(SCHREIBEN.source.replaceAll('zustand|karte', 'z'), 'g');
+/** Wurzel eines Schreib-Treffers: zustand, karte oder z */
+const wurzel = (m) => m[1] ?? m[3] ?? m[4];
 const ZAHL = /(?<![\w$.])(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?![\w$])/g;
 /** 0, 1, 2 und 0,5 gelten als Geometrie (Nullpunkt, Einheit, Hälfte, Zellmitte) — CODESTIL §3. */
 const ERLAUBTE_ZAHLEN = new Set([0, 1, 2, 0.5]);
@@ -228,8 +160,7 @@ const kopfFehlt = (datei) => {
 };
 
 /** @returns {{ zeile: number, text: string }[]} */
-function befundeImporte(datei) {
-  const erlaubt = datei.pfad.startsWith('src/kern/') ? ['src/kern/'] : ['src/sim/', 'src/kern/', 'data/'];
+function befundeImporte(datei, erlaubt = datei.pfad.startsWith('src/kern/') ? ['src/kern/'] : ['src/sim/', 'src/kern/', 'data/']) {
   const befunde = [];
   for (const m of datei.ohneKommentare.matchAll(IMPORT)) {
     const ziel = m[2] ?? m[4];
@@ -255,9 +186,10 @@ function befundeZahlen(datei) {
 
 /** @returns {{ zeile: number, text: string }[]} */
 function befundeSchreiben(datei) {
-  return [...datei.nurCode.matchAll(SCHREIBEN)]
-    .filter((m) => ((m[1] ?? m[3] ?? m[4]) === 'zustand' ? !datei.pfad.startsWith('src/sim/') : !datei.pfad.startsWith('src/sim/karte/')))
-    .map((m) => ({ zeile: zeileVon(datei, m.index), text: `schreibt in ${m[1] ?? m[3] ?? m[4]}: „${m[0].trim()}“` }));
+  const kurz = datei.pfad.startsWith('src/ui/') ? [...datei.nurCode.matchAll(SCHREIBEN_KURZ)] : [];
+  return [...datei.nurCode.matchAll(SCHREIBEN), ...kurz]
+    .filter((m) => (wurzel(m) === 'karte' ? !datei.pfad.startsWith('src/sim/karte/') : !datei.pfad.startsWith('src/sim/')))
+    .map((m) => ({ zeile: zeileVon(datei, m.index), text: `schreibt in ${wurzel(m)}: „${m[0].trim()}“` }));
 }
 
 export const REGELN = [
@@ -275,8 +207,10 @@ export const REGELN = [
   { id: 'funktion', name: 'Funktion < 50 eigene Codezeilen', stufe: 'WARNUNG', gilt: ohneGeo, pruefe: befundeFunktionslaenge },
   { id: 'reinApi', name: 'sim/ und kern/ ohne DOM-, Zeit- und Zufalls-APIs', stufe: 'FEHLER', gilt: istRein,
     pruefe: (d) => treffer(d, d.nurCode, VERBOTENE_API, (m) => `verbotene API „${m[0].replace(/\s+/g, '')}“`) },
-  { id: 'reinImport', name: 'sim/ importiert nur sim/, kern/, data/ — kern/ nur kern/', stufe: 'FEHLER', gilt: istRein, pruefe: befundeImporte },
-  { id: 'nurLesen', name: 'Spielstand nur in sim/, Karte nur in sim/karte/ schreiben', stufe: 'FEHLER', gilt: inSrc, pruefe: befundeSchreiben },
+  { id: 'reinImport', name: 'sim/ importiert nur sim/, kern/, data/ — kern/ nur kern/', stufe: 'FEHLER', gilt: istRein, pruefe: (d) => befundeImporte(d) },
+  { id: 'karteImport', name: 'sim/karte/ importiert nur sim/karte/, kern/ und Kartendaten', stufe: 'FEHLER', gilt: istKarte,
+    pruefe: (d) => befundeImporte(d, KARTEN_IMPORTE) },
+  { id: 'nurLesen', name: 'Spielstand nur in sim/, Karte nur in sim/karte/ schreiben (ui/: auch Kurzname z)', stufe: 'FEHLER', gilt: inSrc, pruefe: befundeSchreiben },
   { id: 'zahlen', name: 'keine nackten Zahlen in sim/ (data/ und kern/ ausgenommen)', stufe: 'WARNUNG',
     gilt: (p) => istJs(p) && p.startsWith('src/sim/'), pruefe: befundeZahlen },
   { id: 'kennzahl', name: 'Geländekennzahl mit Namen (G.GEBIRGE statt 4)', stufe: 'WARNUNG', gilt: inSrc,
