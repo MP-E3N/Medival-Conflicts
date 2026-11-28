@@ -61,13 +61,17 @@ In der Claude-App: Vorschau „bannerland“ (Port 5181).
 | Eingabe | Wirkung |
 |---|---|
 | W A S D / Pfeile | Karte verschieben |
-| rechte Maustaste ziehen | Karte verschieben |
-| Mausrad | zoomen |
+| rechte oder mittlere Maustaste ziehen | Karte verschieben |
+| Mausrad | zoomen (zum Mauszeiger hin) |
 | Linksklick | Region wählen (Regionsfenster) |
-| Esc | Auswahl aufheben |
+| Esc | erst Hilfe schließen, dann Auswahl aufheben |
 | Leertaste | Pause an/aus |
 | 1 / 2 / 3 | Tempo 1× / 2× / 4× |
 | P / G | Kartenfilter Reiche / Gelände |
+| H oder „?“ | Hilfe ein/aus |
+
+Die Tastentabelle steht auch in `src/ui/hilfe.js` — bei jeder Tastenänderung beide anpassen (bis zur zentralen
+Tastentabelle im Pflege-Durchgang).
 
 ## 7. Technik
 | Baustein | Wahl | Warum |

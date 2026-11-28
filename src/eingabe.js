@@ -23,6 +23,9 @@ export function erstelleEingabe(canvas) {
 
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return;
+    // WARUM: Hat ein Knopf den Fokus (per Tab erreicht), löst der Browser ihn mit Leertaste/Enter selbst aus —
+    // würden wir die Taste zusätzlich auswerten, schaltete z. B. Pause doppelt (= gar nicht).
+    if ((e.code === 'Space' || e.code === 'Enter') && e.target instanceof HTMLButtonElement) return;
     if (!e.repeat) tasten.push(e.code);
     gedrueckt.add(e.code);
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
