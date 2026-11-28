@@ -33,3 +33,17 @@
 - **Messung:** 12 Regeln; jede Regel „stumm“ oder „immer an“ macht 1–28 Selbsttest-Fälle rot. Lauf auf main:
   34 Dateien, 0,11 s, 10 ok · 2 WARNUNG · 0 FEHLER.
 - **Lehre:** Ein Prüfer ohne Mutationsprobe ist nur eine Behauptung. Erst den Selbsttest rot sehen, dann ihm trauen.
+
+### 2026-11-28 · Pflege 1 nach M0
+- **Beobachtung:** Der erste Höhentest war dreimal rot: Landmitten mit `===` (35 769 falsch), ein Strahl 112 m neben
+  `hoeheBei`, der senkrechte Strahl 10 km „daneben“.
+- **Ursache:** Keiner davon war ein Fehler im Code. Gleitkomma an Zellgrenzen (6,9·10⁻¹³ km); die Küste ist eine
+  echte Stufe der sichtbaren Oberfläche (der Shader verwirft Relief unter der Küstenschwelle); der senkrechte Strahl
+  halbiert über die ganze Höhe (≈ 33 m), und die Kamera schaut nie senkrecht.
+- **Änderung:** Erst Diagnose-Skript (Küste/übersprungene Schnitte getrennt), dann der Test nach der echten Regel:
+  Toleranz für Gleitkomma, Treffer zwischen den Höhen kurz davor/danach, kein früherer Schnitt (fein abgetastet).
+  Mutationsprobe (Diagonale, Strahlschritt, Kettenenden) → jeweils rot.
+- **Messung:** Vorher/nachher gleich: 103 → 129 ok (26 neue Prüfungen), Prüfsumme 65ff27c1, Ecken 6,9·10⁻¹³ km,
+  Strahlen 5000/5000 ≤ 2,5 m, HUD-Texte per DOM-Attrappe: genau die eine gewollte Zeile anders. Regeln 0 Warnungen.
+- **Lehre:** Ein roter neuer Test ist zuerst eine Frage an den Test. Nie die Grenze lockern, bevor die Ursache
+  gemessen ist; und bei Texten hilft eine DOM-Attrappe in Node als Basislinie für „verhaltensneutral“.
