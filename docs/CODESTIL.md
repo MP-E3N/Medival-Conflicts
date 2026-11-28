@@ -117,8 +117,12 @@ wartet (z. B. Grafiker auf das Relief), merged `main` erneut, sobald sie dort is
   `tools/regeln.mjs` (`BILD_FUNKTIONEN`) ein.
 - **Gold nur in der Kasse** (Fehler, 2026-11-28, Runde 2 Entscheidung 7): `.gold =`, `+=`, `-=` usw., `++`/`--` und
   `['gold'] =` sind in `src/` nur in `src/sim/kasse.js` erlaubt.
-- Grenzen: Schreibzugriffe erkennt er nur über die Namen `zustand` und `karte` (nicht über Kurznamen wie `z`); das
-  bleibt Handarbeit in der Abnahme. Objekt- und Listen-Literale (`{ … }`, `[ … ]`, `.map()`) je Bild findet er nicht.
+- **Kurzname `z` in `src/ui/`** (Fehler, Regel `nurLesen`, 2026-11-28, Anlass: Frühwarnung Runde 3 — das HUD nennt
+  den Spielstand `z`): Schreiben über `z.…`, `z[…]`, verändernde Listen-Methoden oder `Object.assign(z, …)` ist in
+  `src/ui/` verboten. In `src/grafik/` gilt das nicht, weil `z` dort auch ein eigenes Datenfeld ist (`faerbung.js`).
+- Grenzen: Schreibzugriffe erkennt er nur über die Namen `zustand` und `karte` (in `src/ui/` auch `z`), nicht über
+  andere Kurznamen oder Zwischenvariablen (`const h = zustand.holdings[i]; h.bau = …`); das bleibt Handarbeit in der
+  Abnahme. Objekt- und Listen-Literale (`{ … }`, `[ … ]`, `.map()`) je Bild findet er nicht.
   Gold über `Object.assign(reich, { gold })` oder Destrukturierung findet er ebenfalls nicht.
 - Jede Regel, die zweimal von Hand gefunden wird, wandert in den Prüfer, immer mit einem falschen und einem sauberen
   Fall im Selbsttest.

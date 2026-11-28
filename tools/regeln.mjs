@@ -58,6 +58,14 @@ const ohneGeo = (p) => istJs(p) && !p.startsWith('data/geo/');
 const VERBOTENE_API = /(?<![\w$.])(document|window|globalThis|performance|Date|setTimeout|setInterval|requestAnimationFrame|localStorage|crypto)(?![\w$])|(?<![\w$.])Math\s*\.\s*random(?![\w$])/g;
 const IMPORT = /\b(?:import|export)\b[^;'"`]*?\bfrom\s*(['"])([^'"\n]+)\1|\bimport\s*\(?\s*(['"])([^'"\n]+)\3/g;
 const SCHREIBEN = /(?<![\w$.])(zustand|karte)((?:\s*\.\s*[\w$]+|\s*\[[^\]\n]*\])+)\s*(?:[-+*/%]?=(?!=)|\+\+|--)|(?<![\w$.])(zustand|karte)(?:\s*\.\s*[\w$]+|\s*\[[^\]\n]*\])*\s*\.\s*(?:push|pop|shift|unshift|splice|fill|set|sort|reverse|copyWithin)\s*\(|\bObject\s*\.\s*assign\s*\(\s*(zustand|karte)\b/g;
+/**
+ * Dasselbe Muster für den Kurznamen `z` des Spielstands — nur in src/ui/ (hud.js: `aktualisiere(z, anzeige)`).
+ * WARUM nicht in grafik/: Dort ist `z` auch ein Datenfeld (faerbung.js: `z[4 * i] = …`, 4 Fehltreffer gemessen);
+ * in ui/ gab es 0 Fehltreffer (Frühwarnung Runde 3).
+ */
+const SCHREIBEN_KURZ = new RegExp(SCHREIBEN.source.replaceAll('zustand|karte', 'z'), 'g');
+/** Wurzel eines Schreib-Treffers: zustand, karte oder z */
+const wurzel = (m) => m[1] ?? m[3] ?? m[4];
 const ZAHL = /(?<![\w$.])(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?![\w$])/g;
 /** 0, 1, 2 und 0,5 gelten als Geometrie (Nullpunkt, Einheit, Hälfte, Zellmitte) — CODESTIL §3. */
 const ERLAUBTE_ZAHLEN = new Set([0, 1, 2, 0.5]);
@@ -171,9 +179,10 @@ function befundeZahlen(datei) {
 
 /** @returns {{ zeile: number, text: string }[]} */
 function befundeSchreiben(datei) {
-  return [...datei.nurCode.matchAll(SCHREIBEN)]
-    .filter((m) => ((m[1] ?? m[3] ?? m[4]) === 'zustand' ? !datei.pfad.startsWith('src/sim/') : !datei.pfad.startsWith('src/sim/karte/')))
-    .map((m) => ({ zeile: zeileVon(datei, m.index), text: `schreibt in ${m[1] ?? m[3] ?? m[4]}: „${m[0].trim()}“` }));
+  const kurz = datei.pfad.startsWith('src/ui/') ? [...datei.nurCode.matchAll(SCHREIBEN_KURZ)] : [];
+  return [...datei.nurCode.matchAll(SCHREIBEN), ...kurz]
+    .filter((m) => (wurzel(m) === 'karte' ? !datei.pfad.startsWith('src/sim/karte/') : !datei.pfad.startsWith('src/sim/')))
+    .map((m) => ({ zeile: zeileVon(datei, m.index), text: `schreibt in ${wurzel(m)}: „${m[0].trim()}“` }));
 }
 
 export const REGELN = [
@@ -192,7 +201,7 @@ export const REGELN = [
   { id: 'reinApi', name: 'sim/ und kern/ ohne DOM-, Zeit- und Zufalls-APIs', stufe: 'FEHLER', gilt: istRein,
     pruefe: (d) => treffer(d, d.nurCode, VERBOTENE_API, (m) => `verbotene API „${m[0].replace(/\s+/g, '')}“`) },
   { id: 'reinImport', name: 'sim/ importiert nur sim/, kern/, data/ — kern/ nur kern/', stufe: 'FEHLER', gilt: istRein, pruefe: befundeImporte },
-  { id: 'nurLesen', name: 'Spielstand nur in sim/, Karte nur in sim/karte/ schreiben', stufe: 'FEHLER', gilt: inSrc, pruefe: befundeSchreiben },
+  { id: 'nurLesen', name: 'Spielstand nur in sim/, Karte nur in sim/karte/ schreiben (ui/: auch Kurzname z)', stufe: 'FEHLER', gilt: inSrc, pruefe: befundeSchreiben },
   { id: 'zahlen', name: 'keine nackten Zahlen in sim/ (data/ und kern/ ausgenommen)', stufe: 'WARNUNG',
     gilt: (p) => istJs(p) && p.startsWith('src/sim/'), pruefe: befundeZahlen },
   { id: 'kennzahl', name: 'Geländekennzahl mit Namen (G.GEBIRGE statt 4)', stufe: 'WARNUNG', gilt: inSrc,
