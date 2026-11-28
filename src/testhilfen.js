@@ -5,27 +5,51 @@
  * REGEL:  PROJEKT.md §9 „Testhilfen“. Nur lesen oder über die gleichen Wege wie das Spiel ändern.
  * WARUM:  Im verdeckten App-Fenster läuft requestAnimationFrame kaum — `spiel.takt()` zeichnet trotzdem.
  */
+import { heerInfo } from './sim/abfragen-heere.js';
 
 /** @param {Record<string, any>} teile */
 export function installiereTesthilfen(teile) {
   const { karte, zustand, grafik, ansicht, kamera, lauf, tick, anzeigeAktualisieren, spielerBefehl } = teile;
   /** Region per Name, Hauptort oder ID. */
   const regionVon = (r) => (typeof r === 'number' ? karte.regionen[r] : karte.regionen.find((x) => x.name === r || x.ort === r));
+  /** Zielzelle: Zahl = Zelle, Text = Hauptort-Zelle der Region (Burg → stationieren). */
+  const zelleVon = (ziel) => (typeof ziel === 'number' ? ziel : regionVon(ziel)?.zelle ?? -1);
   const spiel = {
     ...teile,
     /** Befehl wie ein Knopf ausführen (PROJEKT.md §9 „Befehle“) und zeichnen; gibt { ok, grund } zurück. */
     befehl(b) { const e = spielerBefehl(b); anzeigeAktualisieren(); return e; },
-    /** Heere des Spielers: [{ id, staerke, region, ziel }] (zum Nachsehen in der Konsole). */
+    /** Heere des Spielers: [{ id, staerke, lage, region, lager, zielZelle, wegpunkte }] (zum Nachsehen in der Konsole). */
     heere() {
-      return zustand.heere.filter((h) => h.reich === zustand.spieler)
-        .map((h) => ({ id: h.id, staerke: h.staerke, region: h.region, ziel: h.marsch ? h.marsch.ziel : -1 }));
+      return zustand.heere.filter((h) => h.reich === zustand.spieler).map((h) => {
+        const i = heerInfo(zustand, karte, h.id);
+        return { id: h.id, staerke: h.staerke, lage: i.lage, region: i.region, lager: i.lager, zielZelle: i.zielZelle, wegpunkte: i.wegpunkte.length };
+      });
     },
-    /** Heer wählen und zur Region (Name/Hauptort/ID) marschieren lassen: spiel.marsch(0, 'Rouen'). */
-    marsch(heer, region) {
-      const r = regionVon(region);
-      if (!r) return 'unbekannte Region';
+    /**
+     * Heer wählen und marschieren lassen: spiel.marsch(0, 'Rouen') (Burg → stationiert), spiel.marsch(0,
+     * spiel.feld('Champagne')) (Feld → Lager), spiel.marsch(0, 'Reims', { strg: true }) hängt einen Wegpunkt an.
+     */
+    marsch(heer, ziel, { strg = false } = {}) {
+      const zelle = zelleVon(ziel);
+      if (zelle < 0) return 'unbekanntes Ziel';
       teile.waehleHeer(heer);
-      return spiel.befehl({ art: 'MARSCHIEREN', reich: zustand.spieler, heer, ziel: r.id });
+      return spiel.befehl({ art: 'MARSCHIEREN', reich: zustand.spieler, heer, zelle, ...(strg ? { anhaengen: true } : {}) });
+    },
+    /**
+     * Eine Landzelle der Region, die NICHT der Hauptort ist (für Lager-Tests): die nächste mit mindestens
+     * `abstand` Zellen Luftlinie zum Hauptort. @returns {number} Zelle oder −1
+     */
+    feld(region, abstand = 3) {
+      const r = regionVon(region);
+      if (!r) return -1;
+      const hx = r.zelle % karte.breite, hy = Math.floor(r.zelle / karte.breite);
+      let beste = -1, besterAbstand = Infinity;
+      for (let c = 0; c < karte.region.length; c++) {
+        if (karte.region[c] !== r.id || c === r.zelle) continue;
+        const d = Math.hypot((c % karte.breite) - hx, Math.floor(c / karte.breite) - hy);
+        if (d >= abstand && d < besterAbstand) { beste = c; besterAbstand = d; }
+      }
+      return beste;
     },
     /** Kurzform: spiel.bauen('Paris', 'gutshof') baut für den Spieler. */
     bauen(region, gebaeude) {
