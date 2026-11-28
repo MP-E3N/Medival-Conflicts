@@ -3,8 +3,8 @@
  *
  * ZWECK:   Das HUD wird jedes Bild aufgerufen (60×/s). Ohne diese Hilfen schriebe es jedes Mal dieselben Texte
  *          neu in die Seite — unnötige Arbeit für den Browser, und ein ersetzter Knoten schluckt Klicks.
- * LIEFERT: baue(html) → Element · setzeText(el, text) · setzeKlasse(el, klasse, an) · setzeVerborgen(el, aus)
- *          · setzeStil(el, eigenschaft, wert)
+ * LIEFERT: baue(html) → Element · setzeText(el, text) · setzeTitel(el, text) · setzeKlasse(el, klasse, an)
+ *          · setzeVerborgen(el, aus) · setzeStil(el, eigenschaft, wert)
  *          · knopfOhneFokus(wurzel)
  * REGEL:   Nur in src/ui/ benutzen. Hier steht kein Spielstand und keine Spielregel.
  * DEBUG:   Im Stillstand (Pause, Maus ruhig) darf ein MutationObserver auf #hud nichts melden.
@@ -24,6 +24,11 @@ export function baue(html) {
 /** @param {HTMLElement} el @param {string} text */
 export function setzeText(el, text) {
   if (el.textContent !== text) el.textContent = text;
+}
+
+/** Tooltip (title) nur bei Änderung setzen. @param {HTMLElement} el @param {string} text */
+export function setzeTitel(el, text) {
+  if (el.title !== text) el.title = text;
 }
 
 /** @param {HTMLElement} el @param {string} klasse @param {boolean} an */

@@ -9,7 +9,7 @@
  *          Bedienhilfen nie selbst ausblenden (CLAUDE.md 8).
  */
 import { GELAENDE_ARTEN } from '../../data/gelaende.js';
-import { TASTEN, hilfeZeilen } from './tasten.js';
+import { TASTEN, STRG, hilfeZeilen } from './tasten.js';
 import { baue, setzeKlasse, setzeVerborgen } from './dom.js';
 
 /**
@@ -29,7 +29,8 @@ export function erstelleHilfe(wurzel, knopf) {
       <p class="hinweis">Am Mauszeiger steht die Region und ihr Wert im gewählten Kartenfilter.
         Über Gold, Ertrag und Gebäudenamen zeigt die Maus, woraus sich die Zahl ergibt.</p>
       <p class="hinweis">Heere: ${TASTEN.WAEHLEN.anzeige} auf die Figur oder auf „Heer“ im Regionsfenster wählt
-        es. Dann zeigt der Mauszeiger die Marschdauer, ${TASTEN.MARSCHIEREN.anzeige} auf eigenes Land schickt es los.</p>
+        es, der Mauszeiger zeigt dann die Marschdauer. ${TASTEN.MARSCHIEREN.anzeige} auf eigenes Land: Burg =
+        stationieren, Feld = lagern, mit ${STRG} = Wegpunkte anhängen.</p>
     </section>`);
   wurzel.append(el);
 
