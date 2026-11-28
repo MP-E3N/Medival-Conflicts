@@ -1,8 +1,9 @@
 /**
  * heerfigur.js — Form der Heer-Figur: Spielstein mit Fahnenstange, senkrechtes Banner mit dunklem Rahmen, Ring.
  *
- * ZWECK:   Geometrien aus Grundkörpern, einmal gebaut. heere.js zeichnet sie als InstancedMesh.
- * LIEFERT: figurGeometrie(), bannerGeometrie(), ringGeometrie(), MASSE (Maße in Figur-Einheiten)
+ * ZWECK:   Geometrien aus Grundkörpern und die Meshes dazu, einmal gebaut. heere.js setzt die Instanzen.
+ * LIEFERT: figurGeometrie(), bannerGeometrie(), ringGeometrie(), heerTeile(kapazitaet) → { gruppe, figuren, banner,
+ *          ring, entsorge() } (2 InstancedMesh + Ring = 3 Draw-Calls), MASSE (Maße in Figur-Einheiten)
  * REGEL:   1 Figur-Einheit = 1 Burgbreite (holdings.js) × FIGUR_ANTEIL. Fuß bei y = 0, Sockel reicht etwas tiefer
  *          (am Hang schwebt nichts). Das Banner hängt mit der Oberkante bei y = 0 und ist 1 Einheit hoch: heere.js
  *          setzt es auf die Stange und streckt es je Stärke-Stufe nur in y.
@@ -11,7 +12,11 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { teil } from './holdings.js';
+import { teil, REIHENFOLGE_MODELLE } from './holdings.js';
+
+/** Zeichenreihenfolge des Rings: nach Relief und Linien, vor Burgen und Figuren (ohne Tiefentest → nie im Hang). */
+const RING_REIHENFOLGE = 1.2;
+const RING_FARBE = '#ffffff';
 
 /** Maße in Figur-Einheiten. */
 export const MASSE = {
@@ -65,6 +70,44 @@ export function bannerGeometrie() {
 /** Flacher Ring um den Fuß (liegt in der x-z-Ebene). */
 export function ringGeometrie() {
   return new THREE.RingGeometry(MASSE.ringInnen, MASSE.ringAussen, 48).rotateX(-Math.PI / 2);
+}
+
+/**
+ * Meshes der Heere: Figuren und Banner (je `kapazitaet` Instanzen) und der Auswahl-Ring, in einer Gruppe.
+ * @param {number} kapazitaet @returns {{ gruppe: THREE.Group, figuren: THREE.InstancedMesh,
+ *   banner: THREE.InstancedMesh, ring: THREE.Mesh, entsorge: () => void }}
+ */
+export function heerTeile(kapazitaet) {
+  const figurGeo = figurGeometrie();
+  const bannerGeo = bannerGeometrie();
+  const ringGeo = ringGeometrie();
+  const figurMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // WARUM unbeleuchtet: Die Vorderseite zeigt nach Süden, die Sonne steht im Nordwesten → beleuchtet wäre das
+  // Banner immer im Schatten und die Reichsfarbe falsch.
+  const bannerMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const ringMaterial = new THREE.MeshBasicMaterial({ color: RING_FARBE, depthTest: false, depthWrite: false });
+  const figuren = new THREE.InstancedMesh(figurGeo, figurMaterial, kapazitaet);
+  const banner = new THREE.InstancedMesh(bannerGeo, bannerMaterial, kapazitaet);
+  const ring = new THREE.Mesh(ringGeo, ringMaterial);
+  for (const m of [figuren, banner]) {
+    m.frustumCulled = false; // WARUM: Hüllkugel der Instanzen ändert sich mit Lage und Maßstab
+    m.renderOrder = REIHENFOLGE_MODELLE;
+    m.count = 0;
+    m.visible = false;
+  }
+  ring.renderOrder = RING_REIHENFOLGE;
+  ring.visible = false;
+  const gruppe = new THREE.Group();
+  gruppe.name = 'heere';
+  gruppe.add(figuren, banner, ring);
+  return {
+    gruppe, figuren, banner, ring,
+    entsorge() {
+      figurGeo.dispose(); bannerGeo.dispose(); ringGeo.dispose();
+      figurMaterial.dispose(); bannerMaterial.dispose(); ringMaterial.dispose();
+      figuren.dispose(); banner.dispose();
+    },
+  };
 }
 
 /** Umriss eines Banners: oben gerade, unten ein V-Ausschnitt. */

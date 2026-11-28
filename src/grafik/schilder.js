@@ -5,7 +5,7 @@
  *          Je Bild wird ausgewählt, welche sichtbar sind: wichtigste zuerst (größte Fläche), keine
  *          Überlappung auf dem Bildschirm, höchstens MAX_SCHILDER zugleich.
  * LIEST:   karte (Regionen, Reiche, Raster), Höhenfeld, Burg-Standorte; besitz[] (nur lesen)
- * LIEFERT: erstelleSchilder(karte, feld, burgen) → { gruppe, setzeBesitz(besitz), vorBild(camera, abstand),
+ * LIEFERT: erstelleSchilder(karte, feld, burgen) → { gruppe, setzeBesitz(besitz), vorBild(camera, abstand, bild),
  *          sichtbar(), entsorge() }
  * REGEL:   Schilder nehmen keine Maus an (pointer-events: none, schilder.css) und liegen unter dem HUD.
  *          Keine neuen Objekte je Bild. Ein Reichsname, der breiter ist als sein Reich, wird ausgelassen.
@@ -130,13 +130,16 @@ export function erstelleSchilder(karte, feld, burgen) {
       });
       reichFolge = reiche.map((_, id) => id).filter((id) => anker.flaeche[id] > 0).sort((a, b) => anker.flaeche[b] - anker.flaeche[a]);
     },
-    /** Je Bild: sichtbare Schilder wählen. Kamera-Matrizen müssen aktuell sein (kamera.js sorgt dafür). */
-    vorBild(camera, abstand) {
+    /**
+     * Je Bild: sichtbare Schilder wählen. Kamera-Matrizen müssen aktuell sein (kamera.js sorgt dafür).
+     * @param {{ breite: number, hoehe: number }} bild Bildgröße in CSS-Pixeln (kartenansicht.js, je Bild gemessen)
+     */
+    vorBild(camera, abstand, bild) {
       for (const s of regionen) { if (s.objekt.visible) messen(s); s.objekt.visible = false; }
       for (const s of reiche) { if (s.objekt.visible) messen(s); s.objekt.visible = false; }
       gesetzt = 0;
-      const b = window.innerWidth;
-      const h = window.innerHeight;
+      const b = bild.breite;
+      const h = bild.hoehe;
       if (abstand >= REICH_AB) platziere(reichFolge, reiche, camera, b, h);
       if (abstand <= REGION_BIS) platziere(regionFolge, regionen, camera, b, h);
     },
