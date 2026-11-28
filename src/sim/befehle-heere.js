@@ -8,22 +8,24 @@
  *           planeMarsch(zustand, karte, b) → { grund, marsch, etappe } · marschiere(zustand, b, marsch)
  *           · ausbildungsKosten(anzahl)
  * REGEL:    Protokoll Runde 3, Entscheidung 3; Runde 4, Entscheidungen 1–5. Befehle:
- *             { art: 'AUSBILDEN', reich, region, anzahl }      — eigene Holding mit fertiger Kaserne
- *             { art: 'MARSCHIEREN', reich, heer, zelle, anzahl? } — zelle = Hauptort-Zelle einer eigenen Holding;
- *                                                                    anzahl teilt ab (nur im Stand, der Teil
- *                                                                    bekommt eine neue ID)
- *           Reihenfolge der Gründe wie bei BAUEN: Gültigkeit → „hier nie“ → „jetzt nicht“ → Suche (KEIN_WEG).
+ *             { art: 'AUSBILDEN', reich, region, anzahl }  — eigene Holding mit fertiger Kaserne
+ *             { art: 'MARSCHIEREN', reich, heer, zelle, anhaengen?, anzahl? }
+ *               zelle = jede eigene Landzelle (Hauptort-Zelle = zur Burg, dort stationiert; sonst Feldlager).
+ *               anhaengen = true hängt an einen laufenden Marsch einen Halt an (ohne / stehendes Heer: neuer Marsch).
+ *               anzahl teilt ab — nur wenn das Heer steht (Garnison oder Lager); der Teil bekommt eine neue ID.
+ *           Reihenfolge der Gründe wie bei BAUEN: Gültigkeit → „hier nie“ → „jetzt nicht“ → Suche (KEIN_WEG); die
+ *           billigen Prüfungen alle vor der Suche (eine Suche auf fremdes Land oder Meer kostet bis 18 ms).
  *           Codes hier: REICH, REGION, ANZAHL, FREMD, KASERNE, AUSBILDUNG, GOLD, HEER, ZELLE, MEER, SCHON_DA,
- *           KEIN_WEG.
+ *           WEGPUNKTE, KEIN_WEG.
  * WARUM planeMarsch liefert den fertigen Marsch: befehl() setzt genau ihn, marschVorschau rechnet die Tage aus genau
  *           ihm — eine Stelle, und die Suche läuft je Befehl nur einmal.
  * DEBUG:    `planeMarsch(spiel.zustand, spiel.karte, { art: 'MARSCHIEREN', reich: 1, heer: 1, zelle: 12345 })`
  */
-import { SCHAR_MANN, AUSBILDUNG } from '../../data/heere.js';
+import { SCHAR_MANN, AUSBILDUNG, MARSCH } from '../../data/heere.js';
 import { grund, istId } from './grund.js';
 import { buche } from './kasse.js';
 import { sucheWeg } from './wege.js';
-import { heerNachId, heerZelle, holdingAnZelle, neuesHeer, setzeOrt } from './heere.js';
+import { heerNachId, heerZelle, neuesHeer, setzeOrt } from './heere.js';
 import { goldText } from '../kern/format.js';
 
 /** Schlüssel der Kaserne in data/gebaeude.js. */
@@ -76,15 +78,42 @@ export function ausbilden(zustand, b) {
 
 /**
  * Prüft einen Marschbefehl, sucht den Weg und baut den fertigen Marsch. Ändert nichts am Spielstand.
+ * Ohne `anhaengen` (oder bei einem stehenden Heer): neuer Marsch ab der Zelle, auf der das Heer steht. Mit
+ * `anhaengen` bei einem Heer im Marsch: die bisherige Route bleibt, die neue Etappe beginnt an ihrem Ende.
  * @returns {Plan}
  */
 export function planeMarsch(zustand, karte, b) {
   const g = pruefeMarschOhneWeg(zustand, karte, b);
   if (g) return { grund: g, marsch: null, etappe: 0 };
   const heer = /** @type {import('./heere.js').Heer} */ (heerNachId(zustand, b.heer));
-  const pfad = sucheWeg(zustand, karte, b.reich, heerZelle(karte, heer), b.zelle);
+  const alt = b.anhaengen === true ? heer.marsch : null;
+  const start = alt ? alt.pfad[alt.pfad.length - 1] : heerZelle(karte, heer);
+  const pfad = sucheWeg(zustand, karte, b.reich, start, b.zelle);
   if (!pfad) return { grund: grund('KEIN_WEG', 'Kein Weg dorthin'), marsch: null, etappe: 0 };
-  return { grund: null, marsch: { pfad, schritt: 0, punkte: 0, wegpunkte: [] }, etappe: 0 };
+  if (!alt) return { grund: null, marsch: { pfad, schritt: 0, punkte: 0, wegpunkte: [] }, etappe: 0 };
+  return { grund: null, ...verlaengere(alt, pfad) };
+}
+
+/**
+ * Hängt eine Etappe an einen laufenden Marsch: Pfad ab `schritt` kürzen, Indizes verschieben, erreichte Halte
+ * streichen, das alte Ziel wird Zwischenhalt. `punkte` bleiben.
+ * WARUM kürzen und `punkte` behalten: Das Heer steht danach auf pfad[0] mit derselben angebrochenen Strecke wie
+ * vorher auf pfad[schritt] → kein Sprung auf der Karte, keine verlorene Strecke, gleicher Tagesweg; und der Pfad
+ * wächst nie über die offenen Halte hinaus (höchstens hoechstWegpunkte Etappen im Spielstand).
+ * @param {import('./heere.js').Marsch} alt @param {number[]} etappe Zellen vom alten Ziel bis zum neuen
+ * @returns {{ marsch: import('./heere.js').Marsch, etappe: number }}
+ */
+function verlaengere(alt, etappe) {
+  const kurz = alt.pfad.slice(alt.schritt);
+  const halte = alt.wegpunkte.filter((i) => i > alt.schritt).map((i) => i - alt.schritt);
+  if (kurz.length > 1) halte.push(kurz.length - 1); // steht das Heer schon auf dem alten Ziel, ist es kein Halt
+  const marsch = { pfad: kurz.concat(etappe.slice(1)), schritt: 0, punkte: alt.punkte, wegpunkte: halte };
+  return { marsch, etappe: kurz.length - 1 };
+}
+
+/** Offene Halte eines Marschs, das Ziel eingeschlossen (= Rechtsklicks des Spielers). @returns {number} */
+function offeneHalte(m) {
+  return m.wegpunkte.filter((i) => i > m.schritt).length + 1;
 }
 
 /** Alle Gründe außer KEIN_WEG (ohne Suche). @returns {import('./grund.js').Grund|null} */
@@ -97,17 +126,21 @@ function pruefeMarschOhneWeg(zustand, karte, b) {
   if (b.anzahl !== undefined && !istScharen(b.anzahl, heer.staerke)) return grund('ANZAHL', 'Ungültige Anzahl');
   if (!karte.land[b.zelle]) return grund('MEER', 'Nicht auf dem Meer');
   if (zustand.besitz[karte.region[b.zelle]] !== b.reich) return grund('FREMD', 'Nicht dein Land');
-  if (holdingAnZelle(karte, b.zelle) < 0) return grund('ZELLE', 'Nur Burgen als Ziel');
-  if (heer.marsch && b.anzahl !== undefined && b.anzahl < heer.staerke) return grund('ANZAHL', 'Im Marsch nicht teilbar');
-  if (!heer.marsch && heerZelle(karte, heer) === b.zelle) return grund('SCHON_DA', 'Steht schon dort');
-  if (heer.marsch && heer.marsch.pfad[heer.marsch.pfad.length - 1] === b.zelle) return grund('SCHON_DA', 'Zieht schon dorthin');
+  const m = heer.marsch;
+  if (m && b.anzahl !== undefined && b.anzahl < heer.staerke) return grund('ANZAHL', 'Im Marsch nicht teilbar');
+  if (!m && heerZelle(karte, heer) === b.zelle) return grund('SCHON_DA', 'Steht schon dort');
+  if (m && m.pfad[m.pfad.length - 1] === b.zelle) return grund('SCHON_DA', 'Zieht schon dorthin');
+  if (m && b.anhaengen === true && offeneHalte(m) >= MARSCH.hoechstWegpunkte) {
+    return grund('WEGPUNKTE', `Höchstens ${MARSCH.hoechstWegpunkte} Wegpunkte`);
+  }
   return null;
 }
 
 /**
- * Setzt das Heer (oder den abgeteilten Teil) auf den geplanten Marsch (nur nach planeMarsch ohne Grund).
- * WARUM die angebrochene Strecke beim Umlenken verfällt: Der neue Pfad muss nicht über die nächste Zelle des alten
- * führen; das kostet höchstens einen Schritt (≤ 14 km).
+ * Setzt das Heer (oder den abgeteilten Teil) auf den geplanten Marsch (nur nach planeMarsch ohne Grund). Beim
+ * Teilen bleibt der Rest, wo er steht (Garnison oder Lager).
+ * WARUM die angebrochene Strecke beim Umlenken (ohne anhaengen) verfällt: Der neue Pfad muss nicht über die nächste
+ * Zelle des alten führen; das kostet höchstens einen Schritt (≤ 14 km). Beim Anhängen bleibt sie (verlaengere).
  * @param {import('./heere.js').Marsch} marsch aus planeMarsch
  */
 export function marschiere(zustand, b, marsch) {

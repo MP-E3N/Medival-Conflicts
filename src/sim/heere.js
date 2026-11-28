@@ -6,14 +6,17 @@
  *           vorhersagt (gehe).
  * LIEST:    zustand.heere, zustand.holdings[].ausbildung, zustand.besitz, zustand.reiche[].gold, data/heere.js
  * SCHREIBT: zustand.heere, zustand.naechsteHeerId, zustand.holdings[].ausbildung (Gold nie — Sold bucht wirtschaft.js)
- * LIEFERT:  heerNachId · garnison · holdingAnZelle · heerZelle · setzeOrt · neuesHeer · soldHeer · soldReich
- *           · startheerStaerke · gehe · beendeAusbildungen(zustand) · bewegeHeere(zustand, karte) · desertiere(zustand)
+ * LIEFERT:  heerNachId · garnison · lagerHeer · holdingAnZelle · heerZelle · setzeOrt · neuesHeer · soldHeer
+ *           · soldReich · startheerStaerke · gehe · beendeAusbildungen(zustand) · bewegeHeere(zustand, karte)
+ *           · desertiere(zustand)
  * REGEL:    Protokoll Runde 4, Entscheidungen 2–4. Heer = { id, reich, staerke, region, lager, marsch }: genau eins
  *           ist gesetzt — region ≥ 0 (Garnison dieser Holding), lager ≥ 0 (Zelle auf freiem Feld) oder marsch.
  *           Nur setzeOrt() schreibt diese drei Felder. Die Zelle eines Heers steht nicht doppelt im Heer: heerZelle()
  *           ist die EINE Ortsregel. Eine Holding als Ort = ihre Hauptort-Zelle (holdingAnZelle, die EINE Regel dafür).
- *           Ankunft in einer Holding mit eigener Garnison → zusammengelegt (die Garnison behält ihre ID).
- *           IDs fest und fortlaufend (naechsteHeerId), nie wiederverwendet.
+ *           Ankunft (nur am Ende des Pfads; Zwischenhalte sind kein Halt): Hauptort-Zelle → Garnison, sonst Lager;
+ *           steht dort schon ein eigenes Heer → zusammengelegt (das stehende behält seine ID). Ausbildung landet nur
+ *           in der Garnison. Ein Lager liegt deshalb nie auf einer Hauptort-Zelle; Meer und fremdes Land verbietet der
+ *           Befehl. IDs fest und fortlaufend (naechsteHeerId), nie wiederverwendet.
  * DEBUG:    `spiel.zustand.heere` · `spiel.zustand.holdings.filter((h) => h.ausbildung)`
  */
 import { SCHAR_MANN, SOLD_JE_SCHAR, STARTHEER, DESERTION_PROZENT, MARSCH } from '../../data/heere.js';
@@ -159,19 +162,25 @@ function entferne(zustand, heer) {
   zustand.heere.splice(zustand.heere.indexOf(heer), 1);
 }
 
+/** Das Heer eines Reichs, das auf dieser Zelle im Feldlager steht. @returns {Heer|undefined} */
+export function lagerHeer(zustand, reich, zelle) {
+  return zustand.heere.find((h) => h.reich === reich && h.lager === zelle);
+}
+
 /**
- * Ankunft am Ende des Pfads: in der Holding stationiert bzw. mit der Garnison zusammengelegt.
+ * Ankunft am Ende des Pfads: Hauptort-Zelle → Garnison der Holding, sonst Feldlager. Steht dort schon ein eigenes
+ * Heer (Garnison bzw. Lager), wird zusammengelegt und das stehende Heer behält seine ID (Runde 4, Entscheidung 4).
  * @param {Heer} heer im Marsch, steht auf der letzten Zelle
  */
 function komme(zustand, karte, heer) {
   const ende = heer.marsch.pfad[heer.marsch.pfad.length - 1];
   const region = holdingAnZelle(karte, ende);
-  if (region < 0) throw new Error(`Ankunft: Heer ${heer.id} endet auf Zelle ${ende} ohne Holding`);
-  const da = garnison(zustand, heer.reich, region);
+  const da = region >= 0 ? garnison(zustand, heer.reich, region) : lagerHeer(zustand, heer.reich, ende);
   if (da) {
     da.staerke += heer.staerke;
     entferne(zustand, heer);
-  } else setzeOrt(heer, region, -1, null);
+  } else if (region >= 0) setzeOrt(heer, region, -1, null);
+  else setzeOrt(heer, -1, ende, null);
 }
 
 /**

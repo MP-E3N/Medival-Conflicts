@@ -15,7 +15,7 @@ import { befehl } from '../src/sim/befehle.js';
 import { ausbildungDerRegion } from '../src/sim/abfragen-heere.js';
 import { ausbildungsKosten } from '../src/sim/befehle-heere.js';
 import { GEBAEUDE } from '../data/gebaeude.js';
-import { AUSBILDUNG, SCHAR_MANN } from '../data/heere.js';
+import { AUSBILDUNG, SCHAR_MANN, MARSCH } from '../data/heere.js';
 import { pruefe } from './hilfen.mjs';
 import { klon, messGold } from './wirtschaftslauf.mjs';
 import { verboten, erlaubt } from './wirtschaft-befehle.mjs';
@@ -100,6 +100,16 @@ function faelleMarsch(karte, z, o, gesehen) {
   v('zieht schon nach Rouen', unterwegs, mar(ENGLAND, heer.id, c(o.rouen)), 'SCHON_DA');
   v('im Marsch teilen', unterwegs, mar(ENGLAND, heer.id, c(o.london), SCHAR_MANN), 'ANZAHL');
   erlaubt('im Marsch umkehren nach London', unterwegs, karte, mar(ENGLAND, heer.id, c(o.london)));
+  // Wegpunkte (Runde 4, Entscheidung 3): Marsch nach Rouen + angehängte Halte bis zur Grenze → der nächste ist verboten
+  const felder = [];
+  for (let i = 0; i < karte.land.length; i++) if (karte.land[i] && z.besitz[karte.region[i]] === ENGLAND) felder.push(i);
+  const abstand = Math.floor(felder.length / MARSCH.hoechstWegpunkte);
+  const halte = [c(o.rouen), ...Array.from({ length: MARSCH.hoechstWegpunkte - 1 }, (_, k) => felder[(k + 1) * abstand])];
+  const voll = klon(z);
+  const gesetzt = halte.filter((zelle, k) => befehl(voll, karte, { ...mar(ENGLAND, heer.id, zelle), anhaengen: k > 0 }).ok).length;
+  pruefe(`Vorbereitung: ${MARSCH.hoechstWegpunkte} offene Halte (1 Marsch + ${MARSCH.hoechstWegpunkte - 1} angehängt)`,
+    gesetzt === MARSCH.hoechstWegpunkte, `${gesetzt} gesetzt`);
+  v(`${MARSCH.hoechstWegpunkte + 1}. Wegpunkt`, voll, { ...mar(ENGLAND, heer.id, felder[1]), anhaengen: true }, 'WEGPUNKTE');
   // MESSAUFBAU: Burgund (Binnenland, nur französische Nachbarn) gehört England → kein Weg über eigenes Land oder Meer
   const insel = klon(z);
   insel.besitz[o.burgund] = ENGLAND;
