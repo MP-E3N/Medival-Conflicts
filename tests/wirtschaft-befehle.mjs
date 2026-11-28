@@ -11,13 +11,12 @@
 import { neuerZustand } from '../src/sim/zustand.js';
 import { tick } from '../src/sim/tick.js';
 import { befehl, befehlPruefen } from '../src/sim/befehle.js';
-import { buche } from '../src/sim/kasse.js';
 import { gebaeudeDerRegion } from '../src/sim/abfragen.js';
 import { pruefsumme } from '../src/kern/pruefsumme.js';
 import { GEBAEUDE } from '../data/gebaeude.js';
 import { TAGE_PRO_MONAT } from '../data/zeit.js';
 import { pruefe } from './hilfen.mjs';
-import { klon } from './wirtschaftslauf.mjs';
+import { klon, messGold } from './wirtschaftslauf.mjs';
 
 const MAX_TEXT = 25;
 const VORLAUF_JAHRE = 3;
@@ -66,7 +65,7 @@ function faelleTag0(karte, z0, gesehen) {
     `${z0.reiche[0].gold} / ${kosten('gutshof')}`);
   erlaubt('Gutshof mit Gold = Preis', z0, karte, bau(0, e0, 'gutshof'));
   const knapp = klon(z0);
-  buche(knapp, 0, 'bau', -1); // MESSAUFBAU: 1 Gold weniger
+  messGold(knapp, 0, -1); // 1 Gold weniger
   verboten('Gutshof mit Gold = Preis − 1', knapp, karte, bau(0, e0, 'gutshof'), 'GOLD', gesehen);
   verboten('Markt mit Startgold', z0, karte, bau(0, e0, 'markt'), 'GOLD', gesehen);
 
@@ -129,7 +128,7 @@ function faelleLageUndBauplatz(karte, lage, z0, gesehen) {
   // WARUM Obergrenze: Endet ein Bau nie (Fehler in tick), soll der Test rot werden statt hängen.
   for (let t = 0; bauZ.holdings[e].bau && t <= GEBAEUDE.find((g) => g.schluessel === 'gutshof').bauTage; t++) tick(bauZ, karte);
   verboten('fertiges Gebäude noch einmal', bauZ, karte, bau(0, e, 'gutshof'), 'FERTIG', gesehen);
-  buche(bauZ, 0, 'start', kosten('markt')); // MESSAUFBAU: Gold für den Markt, damit nur der Bauplatz zählt
+  messGold(bauZ, 0, kosten('markt')); // Gold für den Markt, damit nur der Bauplatz zählt
   erlaubt('nach Bauende ein anderes Gebäude', bauZ, karte, bau(0, e, 'markt'));
 }
 

@@ -4,7 +4,7 @@
  * ZWECK:   Langlauf mit der echten Simulation (neuerZustand → befehl → tick) und einem „gierigen Bauern“,
  *          der jeden Monat die Kasse gegen das Kassenbuch prüft.
  * LIEFERT: lauf(karte, optionen) → { z, verstoesse, ausbauMonat, fertig, ms } · klon(z) · summeBuch(teil) ·
- *          amortisation(g) · besterBau(...)
+ *          amortisation(g) · besterBau(...) · messGold(z, reich, betrag)
  * REGEL:   Ändert den Spielstand nur über befehl() und tick() — wie das Spiel selbst.
  * WARUM gieriger Bauer hier und nicht in src/sim/ki/: Er ist ein Messwerkzeug, keine KI. Er baut über befehl()
  *          das Gebäude mit der kürzesten Amortisation (≤ 120 Monate), sobald das Gold reicht, sonst spart er
@@ -16,6 +16,7 @@ import { neuerZustand } from '../src/sim/zustand.js';
 import { tick } from '../src/sim/tick.js';
 import { befehl } from '../src/sim/befehle.js';
 import { gebaeudeDerRegion } from '../src/sim/abfragen.js';
+import { buche } from '../src/sim/kasse.js';
 import { TAGE_PRO_MONAT } from '../data/zeit.js';
 
 /** Über so vielen Monaten Amortisation gilt ein Gebäude als „nicht lohnend“ (Protokoll Runde 2, Entscheidung 5). */
@@ -23,6 +24,17 @@ export const MAX_AMORT_MONATE = 120;
 
 /** Tiefe Kopie über JSON — zugleich die JSON-Rundreise des Spielstands. */
 export const klon = (z) => JSON.parse(JSON.stringify(z));
+
+/**
+ * MESSAUFBAU: gibt einem Reich Gold (betrag > 0) oder nimmt es (betrag < 0), damit ein Test genau die Lage
+ * herstellt, die er prüfen will (z. B. „Gold = Preis − 1“).
+ * WARUM über buche() und an einer Stelle: Die Kasse bleibt stimmig (gold = Σ Kassenbuch), und welche Buchungsart
+ *        Messgold trägt, steht nur hier — Plus als „start“, Minus als „bau“ (die Arten verlangen ihr Vorzeichen).
+ * @param {object} z Spielstand (wird verändert) @param {number} reich @param {number} betrag ganze Zahl
+ */
+export function messGold(z, reich, betrag) {
+  buche(z, reich, betrag >= 0 ? 'start' : 'bau', betrag);
+}
 
 /** Summe aller Buchungsarten eines Buchteils (monat, vormonat oder gesamt). */
 export const summeBuch = (teil) => Object.values(teil).reduce((a, b) => a + b, 0);
