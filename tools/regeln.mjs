@@ -53,6 +53,14 @@ const istJs = (p) => /\.m?js$/.test(p);
 const inSrc = (p) => istJs(p) && p.startsWith('src/');
 const istRein = (p) => istJs(p) && (p.startsWith('src/sim/') || p.startsWith('src/kern/'));
 const ohneGeo = (p) => istJs(p) && !p.startsWith('data/geo/');
+const istKarte = (p) => istJs(p) && p.startsWith('src/sim/karte/');
+/**
+ * Was die Kartenerzeugung importieren darf: sich selbst, kern/ und die Kartendaten (Besitz Kartenbauer, PROJEKT.md §8).
+ * WARUM (2026-11-28, Entscheidung 6b Runde 3): Hinge die Karte an Spielwerten (data/wirtschaft.js, data/heere.js)
+ * oder Spielregeln aus sim/, änderte jede Balance-Änderung die Karten-Prüfsumme — und die Karte ist die unterste Schicht.
+ */
+const KARTEN_IMPORTE = ['src/sim/karte/', 'src/kern/', 'data/geo/', 'data/karte.js', 'data/regionen.js', 'data/reiche.js',
+  'data/gelaende.js', 'data/gebirge.js', 'data/landschaft.js'];
 
 // ── Muster ─────
 const VERBOTENE_API = /(?<![\w$.])(document|window|globalThis|performance|Date|setTimeout|setInterval|requestAnimationFrame|localStorage|crypto)(?![\w$])|(?<![\w$.])Math\s*\.\s*random(?![\w$])/g;
@@ -152,8 +160,7 @@ const kopfFehlt = (datei) => {
 };
 
 /** @returns {{ zeile: number, text: string }[]} */
-function befundeImporte(datei) {
-  const erlaubt = datei.pfad.startsWith('src/kern/') ? ['src/kern/'] : ['src/sim/', 'src/kern/', 'data/'];
+function befundeImporte(datei, erlaubt = datei.pfad.startsWith('src/kern/') ? ['src/kern/'] : ['src/sim/', 'src/kern/', 'data/']) {
   const befunde = [];
   for (const m of datei.ohneKommentare.matchAll(IMPORT)) {
     const ziel = m[2] ?? m[4];
@@ -200,7 +207,9 @@ export const REGELN = [
   { id: 'funktion', name: 'Funktion < 50 eigene Codezeilen', stufe: 'WARNUNG', gilt: ohneGeo, pruefe: befundeFunktionslaenge },
   { id: 'reinApi', name: 'sim/ und kern/ ohne DOM-, Zeit- und Zufalls-APIs', stufe: 'FEHLER', gilt: istRein,
     pruefe: (d) => treffer(d, d.nurCode, VERBOTENE_API, (m) => `verbotene API „${m[0].replace(/\s+/g, '')}“`) },
-  { id: 'reinImport', name: 'sim/ importiert nur sim/, kern/, data/ — kern/ nur kern/', stufe: 'FEHLER', gilt: istRein, pruefe: befundeImporte },
+  { id: 'reinImport', name: 'sim/ importiert nur sim/, kern/, data/ — kern/ nur kern/', stufe: 'FEHLER', gilt: istRein, pruefe: (d) => befundeImporte(d) },
+  { id: 'karteImport', name: 'sim/karte/ importiert nur sim/karte/, kern/ und Kartendaten', stufe: 'FEHLER', gilt: istKarte,
+    pruefe: (d) => befundeImporte(d, KARTEN_IMPORTE) },
   { id: 'nurLesen', name: 'Spielstand nur in sim/, Karte nur in sim/karte/ schreiben (ui/: auch Kurzname z)', stufe: 'FEHLER', gilt: inSrc, pruefe: befundeSchreiben },
   { id: 'zahlen', name: 'keine nackten Zahlen in sim/ (data/ und kern/ ausgenommen)', stufe: 'WARNUNG',
     gilt: (p) => istJs(p) && p.startsWith('src/sim/'), pruefe: befundeZahlen },

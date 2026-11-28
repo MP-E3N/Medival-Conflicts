@@ -61,6 +61,7 @@ auf PROJEKT.md oder eine Entscheidung; DEBUG nennt den schnellsten Weg zum Nachs
 
 ## 6. Schichten (CLAUDE.md, harte Regeln 1–3)
 - `src/sim/`: keine DOM-, `three`-, Zeit- oder Zufalls-APIs; importiert nur aus `src/sim/`, `src/kern/` und `data/`.
+  `src/sim/karte/` noch enger: nur aus sich selbst, `src/kern/` und den Kartendaten (§10, 2026-11-28).
 - **`src/kern/` ist rein wie `src/sim/`**, weil `sim/` ihn importiert. Er importiert nur aus `src/kern/` (unterste
   Schicht, kennt weder Spielregeln noch `data/`) (2026-11-28, Anlass: Kern-Hilfen Runde 1).
 - `src/grafik/` und `src/ui/` schreiben nie in Karte oder Spielstand. Den Spielstand ändern nur `tick()` und ab M1
@@ -117,6 +118,10 @@ wartet (z. B. Grafiker auf das Relief), merged `main` erneut, sobald sie dort is
   `tools/regeln.mjs` (`BILD_FUNKTIONEN`) ein.
 - **Gold nur in der Kasse** (Fehler, 2026-11-28, Runde 2 Entscheidung 7): `.gold =`, `+=`, `-=` usw., `++`/`--` und
   `['gold'] =` sind in `src/` nur in `src/sim/kasse.js` erlaubt.
+- **Importgrenze der Karte** (Fehler, Regel `karteImport`, 2026-11-28, Entscheidung 6b Runde 3): `src/sim/karte/`
+  importiert nur `src/sim/karte/`, `src/kern/` und die Kartendaten (`data/karte.js`, `data/geo/`, `data/regionen.js`,
+  `data/reiche.js`, `data/gelaende.js`, `data/gebirge.js`, `data/landschaft.js`). WARUM: Die Karte ist die unterste
+  Schicht; hinge sie an Spielwerten oder Spielregeln, änderte jede Balance-Änderung die Karten-Prüfsumme.
 - **Kurzname `z` in `src/ui/`** (Fehler, Regel `nurLesen`, 2026-11-28, Anlass: Frühwarnung Runde 3 — das HUD nennt
   den Spielstand `z`): Schreiben über `z.…`, `z[…]`, verändernde Listen-Methoden oder `Object.assign(z, …)` ist in
   `src/ui/` verboten. In `src/grafik/` gilt das nicht, weil `z` dort auch ein eigenes Datenfeld ist (`faerbung.js`).
