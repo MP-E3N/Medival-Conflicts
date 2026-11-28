@@ -1,27 +1,114 @@
-/* style.css — Seite und HUD. ROHFASSUNG der Projektleitung; Gestaltung macht die Rolle Oberfläche.
-   Leitlinie: wenig, ruhig, lesbar. Die Karte ist der Star, das HUD rahmt sie nur. */
+/* style.css — Seite und HUD (Besitzer: Oberfläche).
+   Leitlinie (PROJEKT.md §11): wenig, ruhig, lesbar. Die Karte ist der Star, das HUD rahmt sie nur.
+   - dunkle halbtransparente Leisten, Pergament/Tinte für Fenster, EINE Akzentfarbe (aktive Knöpfe)
+   - Schrift ≥ 14 px; Farbfelder immer mit Rand (Kirchenstaat ≈ Pergament, Wüste ≈ hell)
+   - keine Bedeutungsfarben rot/grün; Gold nur für aktive Knöpfe in der dunklen Leiste, nie auf der Karte
+   - keine Animationen außer kurzen Übergängen */
 :root {
   --papier: #efe6d2;
   --tinte: #2b2418;
+  --tinte-leise: #5f5240;               /* Beschriftungen im Fenster */
   --leiste: rgba(28, 24, 18, 0.82);
+  --kaestchen: rgba(28, 24, 18, 0.9);   /* Zeiger: etwas dichter, steht frei auf der bunten Karte */
+  --rand-hell: rgba(239, 230, 210, 0.35);
+  --rand-dunkel: rgba(43, 36, 24, 0.55);
   --akzent: #c9a24a;
+  --schatten: 0 4px 18px rgba(0, 0, 0, 0.4);
   font-family: Georgia, 'Times New Roman', serif;
+  font-size: 15px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
 #leinwand { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #laden { position: fixed; inset: 0; display: grid; place-items: center; color: var(--papier); font-size: 20px; }
-#hud { position: fixed; inset: 0; pointer-events: none; color: var(--papier); }
-#hud button { pointer-events: auto; font: inherit; color: var(--papier); background: transparent; border: 1px solid rgba(239, 230, 210, 0.35); border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+
+/* ── HUD-Grundlage: nur eigene Teile fangen die Maus, der Rest gehört der Karte ───── */
+#hud { position: fixed; inset: 0; pointer-events: none; color: var(--papier); user-select: none; }
+#hud button {
+  pointer-events: auto; font: inherit; color: var(--papier); background: transparent;
+  border: 1px solid var(--rand-hell); border-radius: 4px; padding: 2px 9px; min-height: 26px; cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+#hud button:hover { border-color: rgba(239, 230, 210, 0.75); }
 #hud button.an { background: var(--akzent); color: var(--tinte); border-color: var(--akzent); }
+#hud [hidden] { display: none !important; }
+.farbfeld {
+  display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px;
+  border: 1px solid var(--rand-dunkel); border-radius: 2px;
+}
 
-#leiste { position: absolute; top: 0; left: 0; right: 0; height: 38px; display: flex; align-items: center; gap: 18px; padding: 0 14px; background: var(--leiste); pointer-events: auto; }
-#leiste .titel { font-weight: bold; letter-spacing: 0.08em; color: var(--akzent); }
-#leiste .rechts { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-#hud-datum { min-width: 150px; text-align: right; margin-right: 8px; }
+/* ── Leiste oben ───── */
+#leiste {
+  position: absolute; top: 0; left: 0; right: 0; height: 38px; padding: 0 14px;
+  display: flex; align-items: center; gap: 18px; background: var(--leiste); pointer-events: auto;
+}
+#leiste .farbfeld { border-color: rgba(239, 230, 210, 0.7); }
+/* WARUM nowrap: in schmalen Fenstern brach das Farbfeld sonst über den Reichsnamen (Test 558 px). */
+#hud-reich { font-weight: bold; letter-spacing: 0.03em; white-space: nowrap; }
+#leiste .rechts { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+#leiste .gruppe { display: flex; gap: 3px; }
+#hud-datum { display: flex; align-items: center; gap: 8px; }
+#hud-datum .text { min-width: 9.6em; text-align: right; }
+/* WARUM visibility statt display: „Pausiert“ behält seinen Platz, das Datum springt beim Umschalten nicht. */
+#hud-datum .pausiert {
+  font-size: 14px; font-style: italic; padding: 0 7px; border: 1px solid var(--rand-hell); border-radius: 9px;
+}
+#hud-datum .pausiert.aus { visibility: hidden; }
+#hud #hud-hilfe { width: 28px; padding: 2px 0; font-weight: bold; }
+/* Schmale Fenster (z. B. Vorschau-Bereich 558 px): enger rücken statt etwas wegzulassen — Bedienhilfen bleiben. */
+@media (max-width: 680px) {
+  #leiste { gap: 10px; padding: 0 8px; }
+  #leiste .rechts { gap: 6px; }
+  #hud-datum .text { min-width: 0; }
+  #hud button { padding: 2px 6px; }
+}
 
-#regionsfenster { position: absolute; left: 14px; bottom: 14px; width: 260px; padding: 12px 14px; background: var(--papier); color: var(--tinte); border-radius: 6px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4); pointer-events: auto; line-height: 1.5; }
-#regionsfenster h2 { margin: 0 0 4px; font-size: 18px; }
-#regionsfenster .zu { position: absolute; top: 6px; right: 8px; color: var(--tinte); border: none; font-size: 18px; }
+/* ── Kartenfilter unten rechts ───── */
+#filter {
+  position: absolute; right: 14px; bottom: 14px; display: flex; gap: 4px; padding: 6px;
+  background: var(--leiste); border-radius: 6px; pointer-events: auto;
+}
 
-#filter { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 4px; padding: 6px; background: var(--leiste); border-radius: 6px; pointer-events: auto; }
+/* ── Fenster aus Pergament (Regionsfenster, Hilfe) ───── */
+#regionsfenster, #hilfe {
+  position: absolute; padding: 12px 16px 14px; background: var(--papier); color: var(--tinte);
+  border: 1px solid var(--rand-dunkel); border-radius: 6px; box-shadow: var(--schatten);
+  pointer-events: auto; line-height: 1.45;
+}
+#hud #regionsfenster .zu, #hud #hilfe .zu {
+  position: absolute; top: 6px; right: 8px; color: var(--tinte); border: none; font-size: 20px; line-height: 1;
+}
+#hud #regionsfenster .zu:hover, #hud #hilfe .zu:hover { color: #000; }
+
+#regionsfenster { left: 14px; bottom: 14px; width: 300px; }
+/* WARUM nowrap: Farbfeld und Reichsname gehören zusammen; umbrechen darf nur vor „· dein Reich“. */
+#regionsfenster .herr { white-space: nowrap; }
+#regionsfenster h2 { margin: 0 28px 8px 0; font-size: 19px; }
+#regionsfenster dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0; }
+#regionsfenster dt { color: var(--tinte-leise); font-size: 14px; }
+#regionsfenster dd { margin: 0; }
+#regionsfenster .eigen { white-space: nowrap; font-size: 14px; font-style: italic; color: var(--tinte-leise); }
+
+/* ── Hilfe-Klappe unter dem „?“ ───── */
+#hilfe { top: 46px; right: 14px; width: 340px; max-height: calc(100% - 120px); overflow-y: auto; font-size: 14px; }
+#hilfe h3 { margin: 0 0 6px; font-size: 16px; }
+#hilfe h3 + table, #hilfe h3 + ul { margin-bottom: 12px; }
+#hilfe table { border-collapse: collapse; width: 100%; }
+#hilfe td { padding: 2px 0; vertical-align: top; }
+#hilfe td:first-child { padding-right: 12px; white-space: nowrap; }
+#hilfe kbd {
+  font: inherit; padding: 0 5px; border: 1px solid var(--rand-dunkel); border-radius: 3px;
+  background: rgba(255, 255, 255, 0.45);
+}
+#hilfe .legende { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; }
+#hilfe .hinweis { margin: 0; color: var(--tinte-leise); font-style: italic; }
+
+/* ── Kästchen am Mauszeiger (klickt nie) ───── */
+#zeiger {
+  position: absolute; left: 0; top: 0; max-width: 260px; padding: 4px 9px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+  background: var(--kaestchen); border: 1px solid var(--rand-hell); border-radius: 4px;
+  font-size: 14px; pointer-events: none; will-change: transform;
+}
+#zeiger .trenner { margin: 0 6px; opacity: 0.6; }
+#zeiger .farbfeld { border-color: rgba(239, 230, 210, 0.7); }
