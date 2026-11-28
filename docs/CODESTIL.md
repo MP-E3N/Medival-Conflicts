@@ -51,8 +51,8 @@ auf PROJEKT.md oder eine Entscheidung; DEBUG nennt den schnellsten Weg zum Nachs
   mit kurzen Methoden ist deshalb nicht zu lang (2026-11-28, Anlass: Regel-Prüfer).
 - **Eine Rechnung, eine Stelle:** Was Simulation und Oberfläche beide brauchen, kommt als Lese-Funktion nach
   `src/sim/abfragen.js` (ab M1). Zahlen in Texten formatiert `src/kern/format.js` (`zahlText`, `flaecheText`,
-  `prozentText`, `goldText` für Beträge, `saldoText` für „+35“ / „−12“ / „±0“), nie `toLocaleString` oder
-  Selbstgebautes in der Oberfläche.
+  `prozentText`, `goldText` für Beträge, `saldoText` für „+35“ / „−12“ / „±0“, `tageText` für „1 Tag“ / „3 Tage“),
+  nie `toLocaleString` oder Selbstgebautes in der Oberfläche.
 - **Gold bucht nur `src/sim/kasse.js`** (2026-11-28, Runde 2 Entscheidung 7, Lehre Kronwege M4: Gold an der Buchung
   vorbei → Kassenbuch falsch). Alle anderen lesen `.gold` nur; Startwerte stehen als Literal (`{ gold: … }`).
 - **Erst suchen, dann schreiben:** vor neuen Hilfen `src/kern/` (Liste in PROJEKT.md §9 „Kern“) und das betroffene

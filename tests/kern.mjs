@@ -9,7 +9,7 @@
  */
 import { erstelleZufall, zufallZahl, zufallGanz, rauschen2 } from '../src/kern/zufall.js';
 import { klemme, mische, glatt, abstandZuStrecke } from '../src/kern/mathe.js';
-import { zahlText, flaecheText, prozentText, goldText, saldoText } from '../src/kern/format.js';
+import { zahlText, flaecheText, prozentText, goldText, saldoText, tageText } from '../src/kern/format.js';
 import { hexZuRgb } from '../src/kern/farbe.js';
 import { pruefsumme } from '../src/kern/pruefsumme.js';
 import { Haufen } from '../src/kern/haufen.js';
@@ -152,6 +152,21 @@ const goldFalsch = goldFaelle.filter(([ist, soll]) => ist !== soll);
 pruefe(`goldText/saldoText: ${goldFaelle.length} Textfälle (Tausenderpunkt, Vorzeichen, ±0, Rundung)`, goldFalsch.length === 0,
   goldFalsch.map(([ist, soll]) => `„${ist}“ statt „${soll}“`).join(', '));
 pruefe('saldoText nutzt das echte Minus (U+2212), nie den Bindestrich', !saldoText(-7).includes('-') && saldoText(-7).startsWith('−'));
+const tageFaelle = [
+  [tageText(1), '1 Tag'],
+  [tageText(3), '3 Tage'],
+  [tageText(0), '0 Tage'],
+  [tageText(21), '21 Tage'],
+  [tageText(1500), '1.500 Tage'],
+  [tageText(0.6), '1 Tag'],
+  [tageText(1.4), '1 Tag'],
+  [tageText(1.5), '2 Tage'],
+  [tageText(-1), '−1 Tag'],
+  [tageText(NaN), '? Tage'],
+];
+const tageFalsch = tageFaelle.filter(([ist, soll]) => ist !== soll);
+pruefe(`tageText: ${tageFaelle.length} Textfälle (Einzahl nur bei angezeigter 1, Tausenderpunkt, Rundung)`, tageFalsch.length === 0,
+  tageFalsch.map(([ist, soll]) => `„${ist}“ statt „${soll}“`).join(', '));
 
 // ── Farbe ─────
 const rgb = hexZuRgb('#3b5ba5');
