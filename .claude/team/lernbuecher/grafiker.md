@@ -6,6 +6,31 @@
 - Raycast nur gegen wenige große Meshes, nie gegen zehntausende Instanzen (Probefahrt R3).
 - Bodenschichten brauchen eine gemeinsame Höhenregel, sonst liegt etwas unter der Oberfläche (Probefahrt R1: unsichtbare Spuren) → alles, was auf der Karte steht, über hoeheBei().
 - Verdecktes App-Fenster: requestAnimationFrame ~1/s, Screenshots hängen ein Bild nach → spiel.takt()/spiel.zeige() und zweimal aufnehmen.
+- Linien und Flächen aus derselben Funktion zeichnen; was durch fwidth geht, muss stetig sein; Rasterkonturen im Shader über ein weiches Feld schneiden (Bannerland R1).
+- spiel.bildzeit misst nur CPU; echte Bildzeit mit gl.readPixels(1 px) je Bild erzwingen (Bannerland R1).
 
 ## Einträge
 (Beobachtung → Ursache → Änderung → Messung → Lehre)
+
+### Runde 1 (2026-11-28) — 3D-Karte
+- **Küste treppig trotz Relief-Schnitt** → Dreiecke mit fester Diagonale schneiden die Meeresfläche nur in einer
+  Richtung schräg → Küste im Shader: geglättete Landmarke (2× [1 2 1], geklemmt Land ≥ 0,56 / Meer ≤ 0,44),
+  bilinear, discard + Alpha-to-Coverage → runde Küsten, Ein-Zellen-Inseln bleiben. Lehre: Konturen aus Rasterdaten
+  im Shader über ein weiches Feld schneiden, nicht über die Geometrie.
+- **LineSegments2-Grenzen lagen bis zu 1 Zelle neben der Farbgrenze** (Bild bei 140 km) → Linie und Füllung aus
+  verschiedenen Quellen → Abstandsfeld zur geglätteten Kette je Zelle, Region = größte vorzeichenbehaftete
+  Mischung; Linie dort, wo die Differenz null ist (Abstand in px über die Ableitung). Messung: deckungsgleich,
+  Draw-Calls 6 → 4. Lehre: Linie und Fläche aus DERSELBEN Funktion zeichnen.
+- **Falsche Linienstücke entlang Zellkanten** → Differenz sprang auf 1e9, wo nur eine Region im Viereck lag →
+  Ableitung riesig → zweite Region = −eigene Mitgliedschaft (stetig). Lehre: Was durch fwidth/dFdx geht, muss
+  über Zellkanten stetig sein.
+- **Palermo bei nahem Zoom nicht wählbar** → Strahlschritt ½ Zelle sprang über einen schmalen Küstenstreifen →
+  Schritt ⅛ Zelle. Messung: Picking 37/37 Hauptorte bei 150/700/2500 km, Zellmitten 3138/3139 (eine am Kartenrand).
+- **Echte Karte: Gelände-Filter in Klötzchen** (Wald-Flecken als Zellblöcke bei 450 km) → Mischung aus nur
+  4 Zellen → kubische B-Spline über 4×4 Zellen (nur im Gelände-Modus, gleichförmige Verzweigung). Lehre: Für
+  Flächen ohne harte Grenze (Gelände) weich über 4×4 mischen, für Besitz scharf über das Abstandsfeld.
+- **Picking-Fehltreffer auf Graten** waren keine Fehler: Ziel liegt genau auf der Silhouette, der Strahl streift
+  darüber und trifft dahinter — das zeigt auch das Bild. Lehre: Fehltreffer nach „verdeckt / Silhouette / Rand“
+  sortieren, bevor man den Strahl verdächtigt.
+- **Sonst:** Hover = 1 Uniform (0,05 µs), Besitzwechsel = Farbtabelle + Schilder (~15 ms), Speicher nach
+  10 Wechseln gleich (8 Geometrien/8 Texturen), Bildzeit mit GPU-Sync Median ≈ 0,6 ms bei 1280×760.
