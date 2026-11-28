@@ -4,19 +4,20 @@
  * ZWECK:   Burg aus Grundkörpern (Sockel, Mauer, Bergfried, vier Ecktürme, Dächer), zu EINER Geometrie
  *          verschmolzen und als InstancedMesh gezeichnet; das Banner ist ein zweites InstancedMesh, dessen
  *          Instanzfarbe den Besitzer zeigt. Zusammen 2 Draw-Calls für alle Holdings.
- * LIEST:   karte.regionen (x, z, zelle), karte.reiche[].farbe, Höhenfeld; besitz[] (nur lesen)
+ * LIEST:   karte.regionen, karte.reiche[].farbe, Höhenfeld, holdingPunkt (sim/abfragen-heere.js); besitz[] (nur lesen)
  * LIEFERT: erstelleHoldings(karte, feld) → { gruppe, setzeBesitz(besitz), vorBild(abstand), orte, entsorge() } ·
  *          massstabBei(abstand) → Burgbreite in km (dieselbe Zoomregel gilt für die Heer-Figuren, heere.js) ·
  *          teil(geometrie, farbe, x, y, z) (Modellbaustein) · REIHENFOLGE_MODELLE
  * REGEL:   Größe folgt dem Zoom (ungefähr gleich viele Bildpunkte bei jedem Abstand); Matrizen werden nur neu
  *          geschrieben, wenn sich der Maßstab merklich ändert. Höhe nur über hoeheBei (eine Höhenregel).
  *          Zeichenreihenfolge 2: nach Route und Auswahl-Ring (1, ohne Tiefentest), damit Burgen sie überdecken.
- * WARUM Standort-Prüfung: region.x/z ist das rohe lon/lat des Hauptorts; Küstenstädte (Venedig,
- *          Konstantinopel) liegen damit im Wasser → dann gilt die Mitte der Landzelle region.zelle.
+ * WARUM holdingPunkt: EINE Regel (Sim, Runde 3 Entscheidung 5) für Burg, stationiertes Heer und Marschziel —
+ *          mit eigener Regel lagen 88 von 100 Burgen bis 6,8 km daneben, die Heer-Figur sprang bei Ab- und Ankunft.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hoeheBei, landAnteil } from './hoehe.js';
+import { hoeheBei } from './hoehe.js';
+import { holdingPunkt } from '../sim/abfragen-heere.js';
 import { klemme, mische } from '../kern/mathe.js';
 
 /** Burgbreite in km je km Kameraabstand → nah etwa 16, fern etwa 10 Bildpunkte breit. */
@@ -29,8 +30,6 @@ const BREITE_MIN = 1.2;
 const BREITE_MAX = 70;
 /** Erst ab dieser relativen Änderung werden die Matrizen neu geschrieben. */
 const MASSSTAB_SCHWELLE = 0.01;
-/** Landanteil, ab dem die Burg am rohen Hauptort stehen darf (darunter: Mitte der Landzelle). */
-const FESTES_LAND = 0.75;
 const FARBEN = { sockel: '#6e5c43', mauer: '#d8cdb4', turm: '#e8dfca', dach: '#7a3b2e', stange: '#3a2f24' };
 /** Zeichenreihenfolge der Modelle auf der Karte (Burgen, Heere); Route und Ring liegen mit 1 darunter. */
 export const REIHENFOLGE_MODELLE = 2;
@@ -50,7 +49,10 @@ export function massstabBei(abstand) {
  */
 export function erstelleHoldings(karte, feld) {
   const anzahl = karte.regionen.length;
-  const orte = karte.regionen.map((r) => standort(karte, feld, r));
+  const orte = karte.regionen.map((r) => {
+    const p = holdingPunkt(karte, r.id);
+    return { x: p.x, y: hoeheBei(feld, p.x, p.z), z: p.z };
+  });
   const burgGeo = burgGeometrie();
   const bannerGeo = bannerGeometrie();
   const burgMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -101,13 +103,6 @@ export function erstelleHoldings(karte, feld) {
     },
     entsorge() { burgGeo.dispose(); bannerGeo.dispose(); burgMaterial.dispose(); bannerMaterial.dispose(); burgen.dispose(); banner.dispose(); },
   };
-}
-
-/** Weltposition der Burg: Hauptort, oder die Landzelle des Hauptorts, wenn er im Wasser oder auf der Küste liegt. */
-function standort(karte, feld, r) {
-  let { x, z } = r;
-  if (landAnteil(feld, x, z) < FESTES_LAND && r.zelle >= 0) ({ x, z } = karte.zelleZuWelt(r.zelle));
-  return { x, y: hoeheBei(feld, x, z), z };
 }
 
 /**

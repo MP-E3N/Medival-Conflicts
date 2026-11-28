@@ -5,7 +5,8 @@
  * ZWECK:   heere.js zeichnet, hier wird gerechnet. Alles schreibt in ein übergebenes `ziel` (keine neuen Objekte),
  *          weil es jedes Bild für bis zu 256 Heere läuft.
  * LIEFERT: STAERKE_SCHWELLEN, STELLPLAETZE, staerkeStufe(staerke), stellplatz(rang, ziel), wegLaenge(puffer, anfang, anzahl),
- *          punktAufWeg(puffer, anfang, anzahl, laenge, anteil, ziel), strahlZuSaeule(o, d, x, y, z, hoehe, ziel)
+ *          punktAufWeg(puffer, anfang, anzahl, laenge, anteil, ziel), strahlZuSaeule(o, d, x, y, z, hoehe, ziel),
+ *          holdingAm(orte, x, z), stellplatzBei(feld, orte, region, rang, s, ziel)
  * REGEL:   Kein three, kein DOM → in Node testbar. Wege sind flache Listen [x0, z0, x1, z1, …] in km
  *          (PROJEKT.md §9 „Grafik“, Runde 3 Entscheidung 4: `weg` aus heereAnsicht, Tagesbeginn → Tagesende).
  * WARUM Lage nach Streckenlänge: Die Sim liefert je Tag die erreichten Zellmitten; gleichmäßig entlang dieser
@@ -13,6 +14,10 @@
  *          (Ende Tag t = Anfang Tag t+1, sichert die Sim).
  */
 import { klemme } from '../kern/mathe.js';
+import { landAnteil, KUESTEN_SCHWELLE } from './hoehe.js';
+
+/** km: so nah am Holding-Punkt gilt ein Weg-Ende als „in der Holding“. */
+export const HOLDING_TOLERANZ = 0.5;
 
 /** Stärke-Schwellen (Mann) für die Bannerhöhe: darunter Stufe 0, ab der ersten Stufe 1, ab der zweiten Stufe 2. */
 export const STAERKE_SCHWELLEN = [500, 1000];
@@ -116,4 +121,37 @@ export function strahlZuSaeule(o, d, x, y, z, hoehe, ziel) {
   ziel.t = t;
   ziel.abstand = Math.sqrt(px * px + py * py + pz * pz);
   return ziel;
+}
+
+/**
+ * Region, deren Holding-Punkt höchstens HOLDING_TOLERANZ entfernt ist, sonst −1 (täglich, ≤ 100 Vergleiche).
+ * @param {{ x: number, z: number }[]} orte Holding-Punkt je Region @param {number} x @param {number} z
+ * @returns {number}
+ */
+export function holdingAm(orte, x, z) {
+  for (let r = 0; r < orte.length; r++) {
+    const dx = orte[r].x - x;
+    const dz = orte[r].z - z;
+    if (dx * dx + dz * dz <= HOLDING_TOLERANZ * HOLDING_TOLERANZ) return r;
+  }
+  return -1;
+}
+
+/**
+ * Stellplatz `rang` der Holding `region` bei Maßstab s (Burgbreite in km) → ziel in Burgbreiten; bevorzugt Plätze
+ * an Land (Landanteil am Platz ≥ Küstenschwelle). Region −1 → Versatz 0.
+ * @param {import('./hoehe.js').Hoehenfeld} feld @param {{ x: number, z: number }[]} orte
+ * @param {number} region @param {number} rang @param {number} s @param {{ x: number, z: number }} ziel
+ * @returns {{ x: number, z: number }} ziel
+ */
+export function stellplatzBei(feld, orte, region, rang, s, ziel) {
+  if (region < 0) { ziel.x = 0; ziel.z = 0; return ziel; }
+  const o = orte[region];
+  let anLand = 0;
+  for (let k = 0; k < STELLPLAETZE.length; k++) {
+    stellplatz(k, ziel);
+    if (landAnteil(feld, o.x + ziel.x * s, o.z + ziel.z * s) >= KUESTEN_SCHWELLE && anLand++ === rang) return ziel;
+  }
+  // WARUM Rückfall: An Küsten und kleinen Inseln liegen nicht genug Plätze an Land → Reihenfolge wie gewohnt.
+  return stellplatz(rang, ziel);
 }
