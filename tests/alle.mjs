@@ -12,7 +12,8 @@ import { laufzeitBefunde, sekundenText } from '../tools/laufzeit.mjs';
 
 const DATEIEN = [
   'tests/kern.mjs', 'tests/karte.mjs', 'tests/karte-form.mjs', 'tests/karte-gelaende.mjs', 'tests/tasten.mjs',
-  'tests/grafik-hoehe.mjs', 'tests/wirtschaft.mjs', 'tests/grafik-werteskala.mjs',
+  'tests/grafik-hoehe.mjs', 'tests/wirtschaft.mjs', 'tests/grafik-werteskala.mjs', 'tests/heere.mjs',
+  'tests/grafik-heerweg.mjs',
 ];
 
 let rot = 0;
