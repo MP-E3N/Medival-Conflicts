@@ -1,11 +1,12 @@
 /**
  * heerweg.js — Rechnungen für die Heer-Figuren ohne three: Lage auf der Tagesstrecke, Stellplätze neben der Burg,
- *              Stärke-Stufe, Strahl gegen eine Figur.
+ *              Stärke-Stufe, Strahl gegen eine Figur (oder Burg), Übergang beim Umlenken.
  *
  * ZWECK:   heere.js zeichnet, hier wird gerechnet. Alles schreibt in ein übergebenes `ziel` (keine neuen Objekte),
  *          weil es jedes Bild für bis zu 256 Heere läuft.
  * LIEFERT: STAERKE_SCHWELLEN, STELLPLAETZE, staerkeStufe(staerke), stellplatz(rang, ziel), wegLaenge(puffer, anfang, anzahl),
  *          punktAufWeg(puffer, anfang, anzahl, laenge, anteil, ziel), strahlZuSaeule(o, d, x, y, z, hoehe, ziel),
+ *          UEBERGANG, uebergangsArt(tagAlt, tag, gleicherWeg, stetig), uebergangsFaktor(a, a0),
  *          holdingAm(orte, x, z), stellplatzBei(feld, orte, region, rang, s, ziel)
  * REGEL:   Kein three, kein DOM → in Node testbar. Wege sind flache Listen [x0, z0, x1, z1, …] in km
  *          (PROJEKT.md §9 „Grafik“, Runde 3 Entscheidung 4: `weg` aus heereAnsicht, Tagesbeginn → Tagesende).
@@ -111,7 +112,9 @@ export function strahlZuSaeule(o, d, x, y, z, hoehe, ziel) {
   const wz = o.z - z;
   const dw = d.x * wx + d.y * wy + d.z * wz;
   const nenner = 1 - d.y * d.y; // 0, wenn der Strahl senkrecht fällt
-  let s = nenner > 1e-9 ? (wy - d.y * dw) / nenner : y - o.y;
+  // WARUM o.y − y im Sonderfall: Das ist der Grenzwert der allgemeinen Formel (Säulenpunkt auf Höhe des Ursprungs) →
+  // t bleibt stetig, wenn der Strahl senkrecht wird (Befund Prüfer Runde 3: mit y − o.y sprang t vom Fuß zur Spitze).
+  let s = nenner > 1e-9 ? (wy - d.y * dw) / nenner : o.y - y;
   s = klemme(s, 0, hoehe);
   // Strahlpunkt, der dem Säulenpunkt (x, y + s, z) am nächsten liegt
   const t = d.x * (x - o.x) + d.y * (y + s - o.y) + d.z * (z - o.z);
@@ -121,6 +124,35 @@ export function strahlZuSaeule(o, d, x, y, z, hoehe, ziel) {
   ziel.t = t;
   ziel.abstand = Math.sqrt(px * px + py * py + pz * pz);
   return ziel;
+}
+
+/** Was setze() mit dem Übergang eines Heers tut (uebergangsArt). */
+export const UEBERGANG = Object.freeze({ KEINER: 0, BEHALTEN: 1, NEU: 2 });
+
+/**
+ * Übergang beim Umlenken: Bekommt ein Heer mitten am Tag einen neuen Tagesweg (Befehl), gleitet die Figur von der
+ * zuletzt gezeichneten Lage bis Tagesende auf den neuen Weg, statt zu springen.
+ * WARUM der Spieltag entscheidet: Am Tageswechsel ist der Weg stetig (Ende Tag t = Anfang Tag t+1, sichert die Sim)
+ * → kein Übergang. Nach mehreren Tagen auf einmal (spiel.takt(n), Ruckler) soll die Figur sofort am neuen Ort stehen.
+ * @param {number} tagAlt Spieltag der vorigen Liste (−1 = unbekannt) @param {number} tag Spieltag der neuen Liste
+ * @param {boolean} gleicherWeg Tagesweg unverändert (Anzahl, Anfang, Ende, Länge gleich)
+ * @param {boolean} stetig neuer Anfang = altes Ende (bitgenau)
+ * @returns {number} UEBERGANG.KEINER | BEHALTEN (laufenden Übergang weiterführen) | NEU
+ */
+export function uebergangsArt(tagAlt, tag, gleicherWeg, stetig) {
+  if (!(tag >= 0) || !(tagAlt >= 0)) return UEBERGANG.KEINER;
+  if (tag === tagAlt) return gleicherWeg ? UEBERGANG.BEHALTEN : UEBERGANG.NEU;
+  if (tag === tagAlt + 1) return stetig ? UEBERGANG.KEINER : UEBERGANG.NEU; // Befehl im Bild des Tageswechsels
+  return UEBERGANG.KEINER;
+}
+
+/**
+ * Anteil des Übergangs-Versatzes, der beim Tagesanteil a noch wirkt: 1 beim Start a0, linear 0 bei Tagesende.
+ * @param {number} a Tagesanteil jetzt @param {number} a0 Tagesanteil beim Start des Übergangs @returns {number} 0..1
+ */
+export function uebergangsFaktor(a, a0) {
+  if (!(a0 < 1)) return 0;
+  return klemme((1 - a) / (1 - a0), 0, 1);
 }
 
 /**

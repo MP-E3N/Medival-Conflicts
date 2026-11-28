@@ -8,6 +8,10 @@
 - Verdecktes App-Fenster: requestAnimationFrame ~1/s, Screenshots hängen ein Bild nach → spiel.takt()/spiel.zeige() und zweimal aufnehmen.
 - Linien und Flächen aus derselben Funktion zeichnen; was durch fwidth geht, muss stetig sein; Rasterkonturen im Shader über ein weiches Feld schneiden (Bannerland R1).
 - spiel.bildzeit misst nur CPU; echte Bildzeit mit gl.readPixels(1 px) je Bild erzwingen (Bannerland R1).
+- Eine Linie, auf der eine Figur läuft, nur mit derselben Regel für Figur und Linie verformen (glätten) — sonst steht
+  die Figur neben der Linie (Bannerland R4: Median 2,6 km = 18 px nah).
+- Übergänge (Gleiten statt Springen) am Spieltag entscheiden, nicht am Tagesanteil; die erste GPU-Messung nach
+  einer Pause ist 5× zu langsam (Aufwärmen) → mehrmals abwechselnd messen (Bannerland R4).
 
 ## Einträge
 (Beobachtung → Ursache → Änderung → Messung → Lehre)
@@ -60,3 +64,21 @@
 - **Sonst:** Picking analytisch gegen Säulen 80/80 bei 150/700/2500 km, 3–6 µs; vorBild der Heere ~18 µs für 80
   gleitende (ohne Änderung: frühe Rückkehr); Route mit festem Puffer (LineSegments2, `setPositions` nur einmal) →
   Speicher nach 12× gleich (7 Geometrien); 8 Draw-Calls, GPU-Median 1,0 ms wie ohne Heere.
+
+### Runde 4 (2026-11-28) — M2b: Wegmarken, Vorschau, Burg unter Maus, Übergang beim Umlenken
+- **Frühwarnung gemessen statt geschätzt:** Route glätten ist nicht „nur Grafik“ — die Figur läuft auf Zellmitten,
+  nach 1× [1 2 1] stünde sie Median 2,6 km / max 9,6 km neben der Linie (18–67 px nah) → verschoben, braucht eine
+  gemeinsame Regel Tagesweg/Route. Lehre: Vor einem „reinen Grafik“-Umbau prüfen, wer sonst auf derselben Geometrie läuft.
+- **Umlenken sprang schon in M2** (bis 31,5 km = 219 px bei 150 km) → Übergang in `heeruebergang.js`: Startlage =
+  zuletzt gezeichnet, Versatz läuft bis Tagesende aus. Entscheidung je Heer über Spieltag (gleicher Tag → neu;
+  Folgetag + stetig → keiner; mehrere Tage/`spiel.takt` → keiner) statt über den Tagesanteil — mit dem Anteil hätte
+  jeder Tageswechsel einen Ein-Bild-Halt erzeugt und `takt(n)` die Figur am alten Ort gelassen. Messung: Sprung 0 km,
+  Tagesende genau auf dem neuen Weg, Naht am Tageswechsel 0, vorBild 8,5 µs für 80 Heere, Heap gleich.
+- **Wegmarken zu klein:** Ø 0,9 Burgbreiten (nah ≈ 12 px) las sich im Bild nur als weißer Knick → 1,4 / Ziel 1,9,
+  Rand 30 %. Wieder: Größe am Bild festlegen (R3-Lehre gilt auch für Marker).
+- **Burg unter Maus:** Säule wie beim Heer, Radius max(0,55 Burgbreiten, 6 px), bei Überlappung nach Abstand/Radius
+  statt t. Messung: 300/300 bei 150/700/2500/5000 km im Browser (Node 1599/1600, eine verdeckt), Lagerzellen 2 Zellen
+  neben der Burg bei 150/700 km 0/800 als Burg.
+- **Sonst:** 10 Draw-Calls mit Route + Vorschau + Marken + Ring (6 ohne), GPU-Median 0,8–0,9 ms (erste Messung
+  nach Pause 4,6 ms — auch ohne Route, Aufwärmen), Speicher nach 20 Routenwechseln gleich (10 Geometrien,
+  4 Texturen), Schrittweite der Linie adaptiv (8 Etappen passen in 4096 Stücke), `kmJePx`/Bildgröße an einer Stelle.
