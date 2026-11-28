@@ -70,8 +70,8 @@ In der Claude-App: Vorschau „bannerland“ (Port 5181).
 | P / G | Kartenfilter Reiche / Gelände |
 | H oder „?“ | Hilfe ein/aus |
 
-Die Tastentabelle steht auch in `src/ui/hilfe.js` — bei jeder Tastenänderung beide anpassen (bis zur zentralen
-Tastentabelle im Pflege-Durchgang).
+Die verbindliche Tastentabelle ist `src/ui/tasten.js` (seit Pflege nach M0): `main.js`, HUD, Hilfe und Tooltips
+lesen nur von dort, `tests/tasten.mjs` prüft das. Diese Tabelle hier ist die Übersicht für Menschen.
 
 ## 7. Technik
 | Baustein | Wahl | Warum |
@@ -176,7 +176,7 @@ Hilfe). Das HUD ändert nie selbst den Spielstand.
 ### Testhilfen — `window.spiel`
 `spiel.takt(n)` rechnet n Spieltage und zeichnet · `spiel.zeige('Paris')` Kamera auf Region + wählen ·
 `spiel.europa()` Gesamtansicht · `spiel.modus('gelaende')` · `spiel.bildzeit(n)` → Median/Max ms, Draw-Calls,
-Dreiecke · `spiel.zelleUnter(x, y)` / `spiel.regionUnter(x, y)` (Gerätekoordinaten) · `spiel.karte`,
+Dreiecke (nur CPU); `spiel.bildzeit(n, { gpu: true })` wartet je Bild auf die GPU (ganze Bildzeit) · `spiel.zelleUnter(x, y)` / `spiel.regionUnter(x, y)` (Gerätekoordinaten) · `spiel.karte`,
 `spiel.zustand`, `spiel.ansicht`, `spiel.kamera`.
 
 ## 10. Zeit
