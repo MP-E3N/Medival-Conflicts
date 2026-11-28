@@ -79,6 +79,10 @@ const FAELLE = [
   ['Gold lesen, vergleichen, als Startwert im Literal', 'src/sim/zustand.js',
     `${KOPF}export const neu = (g) => ({ gold: g, goldZiel: 0 });\nexport const genug = (r, k) => r.gold >= k && r.gold !== 0 && r.gold <= k;\n`, []],
   ['Oberfläche zeigt Gold an', 'src/ui/ag.js', `${KOPF}export const t = (r, goldText) => goldText(r.gold) + r['gold'];\n`, []],
+  ['neues Objekt im Bild-Helfer lagenSchreiben()', 'src/grafik/ap.js',
+    `${KOPF}export function erstelleH(THREE, n) {\n  function lagenSchreiben() { for (let i = 0; i < n; i++) { const m = new THREE.Matrix4(); m.identity(); } }\n  return { vorBild() { lagenSchreiben(); } };\n}\n`, ['jeBild']],
+  ['Bild-Helfer punktAufWeg() schreibt ins übergebene ziel', 'src/grafik/aq.js',
+    `${KOPF}export function punktAufWeg(puffer, ziel) {\n  ziel.x = puffer[0];\n  ziel.z = puffer[1];\n  return ziel;\n}\n`, []],
   ['Vorlage beim Aufbau, Wiederverwendung je Bild, throw new Error', 'src/grafik/af.js',
     `${KOPF}export function erstelleZ(THREE) {\n  const v = new THREE.Vector3();\n  return { update(x) { if (x < 0) throw new Error('x'); v.set(x, 0, 0); } };\n}\n`, []],
 ];

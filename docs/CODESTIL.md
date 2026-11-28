@@ -116,7 +116,8 @@ wartet (z. B. Grafiker auf das Relief), merged `main` erneut, sobald sie dort is
   In Funktionen, die jedes Bild laufen — `bild`, `zeichnen`, `vorBild`, `aktualisiere`, `update`,
   `anzeigeAktualisieren` — kein `new X(…)` (außer `throw new Error`), kein `querySelector(All)`, kein `innerHTML =`,
   kein `createElement`. Wer eine neue Bild-Funktion anlegt, gibt ihr einen dieser Namen oder trägt ihn in
-  `tools/regeln.mjs` (`BILD_FUNKTIONEN`) ein.
+  `tools/regeln.mjs` (`BILD_FUNKTIONEN`) ein. Das gilt auch für Helfer, die eine Bild-Funktion jedes Bild aufruft
+  (2026-11-28, Abnahme Grafiker Runde 3: `lagenSchreiben`, `punktAufWeg`).
 - **Gold nur in der Kasse** (Fehler, 2026-11-28, Runde 2 Entscheidung 7): `.gold =`, `+=`, `-=` usw., `++`/`--` und
   `['gold'] =` sind in `src/` nur in `src/sim/kasse.js` erlaubt.
 - **Importgrenze der Karte** (Fehler, Regel `karteImport`, 2026-11-28, Entscheidung 6b Runde 3): `src/sim/karte/`
