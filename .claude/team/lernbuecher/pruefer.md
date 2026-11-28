@@ -7,6 +7,7 @@
 - Abdeckungstests lesen ihre Quellen per Verzeichnis (alle Dateien mit dem Muster), nie über eine feste Liste — dazu ein Partner-Test, der die erwarteten Dateien in der Liste verlangt (Runde 3).
 - Zu jeder Invariante eine Mutationsprobe; bleibt sie grün, fehlt ein Partner-Test („mindestens 1 X“). Mutationen nur in Kopien im Scratchpad (Runde 2 + 3).
 - Langläufe mit Pflichtprogramm (bauen, ausbilden, marschieren), sonst sind Sold-, Desertions- und Stetigkeitstests trivial grün; Kosten je Befehl messen, bevor das Programm wächst (Runde 3).
+- Seltene Ereignisse im Lauf (Zusammenlegen, volle Routen) erzwingen: Ziele aus wenigen festen Plätzen; Index-Rechnungen auch nach schritt > 0 prüfen (Runde 4).
 
 ## Einträge
 (Beobachtung → Ursache → Änderung → Messung → Lehre)
@@ -53,3 +54,21 @@
   Heer-Fall fehlt 1, Abdeckung alter Stand 1. Kassen-Invariante blieb bei „Sold fehlt“ grün (wie Runde 2).
 - **Lehre:** Eine Abdeckungsprüfung braucht selbst einen Partner („liest Datei X“). Märsche alle zur selben Zeit
   lassen Lücken ohne Bewegung — für Stetigkeitstests die Befehle über die Tage verteilen.
+
+### 2026-11-28 · Runde 4 · Feldlager und Wegpunkte (M2b)
+- **Beobachtung:** Die Vorlage der Spielmechanik (zufällige Ziele im ganzen Reich) kostete 120 Tage 270 + 230 ms und
+  hatte trotzdem 0 Zusammenlegungen im Lager und 0 angekommene Märsche mit 8 Halten — die Invarianten dazu wären
+  grün gewesen, ohne je geprüft zu werden. Die Mutation „Wegpunkt-Indizes beim Anhängen nicht verschoben“ fing nur
+  die Lauf-Invariante, kein Szenario.
+- **Ursache:** Zufällige Ziele treffen sich nie, und weite Märsche werden vor der Ankunft ersetzt. Die Szenarien
+  hängten alle Halte bei schritt 0 an (Verschiebung um 0 fällt nicht auf).
+- **Änderung:** `tests/feldlauf.mjs` mit wenigen festen Plätzen je Reich (Hauptstadt-Burg + 3 Felder nahe) und nur 6
+  Reichen; „voll“ bleibt beim Anhängen am Heer haften. Szenario „Halt erreicht, dann anhängen“ prüft die
+  Zwischenhalte als Zellen. Neu: `heere-feld.mjs` (50), `heere-bausteine.mjs` (29), `grafik-uebergang.mjs` (16),
+  `heerauswahl.mjs` (22, Zusatzauftrag Lead).
+- **Messung:** Lauf 360 Tage 44 + 24 ms, 24 Zusammenlegungen im Lager, 5 volle Märsche am Vorschau-Tag. 18
+  Mutationsproben, alle rot (u. a. punkte zurückgesetzt 3, Zusammenlegen im Lager aus 8, Grenze 8 → 9 4 + 1,
+  Übergang weg 8, Übergang nach Index statt ID 2, Drossel aus 4). `npm test` 2,7 → 3,6 s, jede neue Datei ≤ 0,3 s.
+- **Lehre:** Für Treffer-Ereignisse (Zusammenlegen, volle Routen) die Ziele aus einer kleinen festen Menge ziehen —
+  das macht den Lauf billiger UND die Partner-Zähler groß. Szenarien mit Index-Rechnung immer nach einem echten
+  Fortschritt (schritt > 0) wiederholen.
