@@ -3,7 +3,7 @@
  *
  * ZWECK:   Einziger Einstieg der Grafik für main.js. Die Teile stehen in eigenen Dateien; hier werden sie
  *          gebaut, in die Szene gehängt und hinter der Schnittstelle aus PROJEKT.md §9 „Grafik“ verbunden.
- * LIEFERT: erstelleKartenansicht(scene, karte) → { setzeModus, modus, aktualisiere, markiere, waehle,
+ * LIEFERT: erstelleKartenansicht(scene, karte) → { setzeModus, modus, setzeWerte, aktualisiere, markiere, waehle,
  *          hoeheBei, punktUnter, zelleUnter, vorBild } (+ Debug: teile, info(), entsorge())
  * LIEST:   karte (unveränderlich), besitz[] aus dem Spielstand (nur lesen)
  * REGEL:   Schreibt nie in Karte oder Spielstand. Hover/Auswahl ändern nur Uniforms, ein Besitzwechsel nur
@@ -46,9 +46,14 @@ export function erstelleKartenansicht(scene, karte) {
 
   return {
     teile: { relief, meer: meer.mesh, holdings: holdings.gruppe, schilder: schilder.gruppe },
-    /** @param {'politisch'|'gelaende'} name */
+    /** @param {'politisch'|'gelaende'|'einnahmen'|'ausgaben'} name */
     setzeModus: (name) => faerbung.setzeModus(name),
     modus: () => faerbung.modus(),
+    /**
+     * Werte für einen Wertefilter (Gold/Monat je Region oder null) — monatlich und nach Befehlen setzen, nicht je Bild.
+     * @param {'einnahmen'|'ausgaben'} modus @param {(number|null)[]} werte @param {number} spielerReich
+     */
+    setzeWerte: (modus, werte, spielerReich) => faerbung.setzeWerte(modus, werte, spielerReich),
     /** @param {number[]} neuerBesitz Reichs-ID je Region aus dem Spielstand — wird jedes Bild aufgerufen */
     aktualisiere(neuerBesitz) {
       let anders = neuerBesitz.length !== besitz.length;

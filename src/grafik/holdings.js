@@ -17,7 +17,7 @@ import { hoeheBei, landAnteil } from './hoehe.js';
 import { klemme, mische } from '../kern/mathe.js';
 
 /** Burgbreite in km je km Kameraabstand → nah etwa 16, fern etwa 10 Bildpunkte breit. */
-const BREITE_JE_ABSTAND = { nah: 0.013, fern: 0.008 };
+const BREITE_JE_ABSTAND = { nah: 0.013, fern: 0.0065 };
 /** km Kameraabstand für „nah“ und „fern“ (dazwischen logarithmisch). WARUM fern kleiner: 100 Burgen sollen
  * ganz Europa nicht zustellen. */
 const ABSTAND_NAH = 150;

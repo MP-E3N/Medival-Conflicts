@@ -34,3 +34,14 @@
   sortieren, bevor man den Strahl verdächtigt.
 - **Sonst:** Hover = 1 Uniform (0,05 µs), Besitzwechsel = Farbtabelle + Schilder (~15 ms), Speicher nach
   10 Wechseln gleich (8 Geometrien/8 Texturen), Bildzeit mit GPU-Sync Median ≈ 0,6 ms bei 1280×760.
+
+### Runde 2 (2026-11-28) — Filter Einnahmen/Ausgaben
+- **Wertefilter ohne Shader-Änderung:** Sie laufen über die scharfe Regionsfüllung mit anderer Farbtabelle.
+  Eine Funktion (`werteskala.js schreibeFarbtabelle`) baut die Tabelle aus Modus, Besitz, Werten und Spieler.
+  Messung: setzeWerte 10 µs, setzeModus 2,6 µs, Speicher nach 12 Monaten gleich, 4 Draw-Calls.
+- **Hellgrau für „kein Wert“ verschwamm mit der hellsten Stufe (ΔE 8,5)** → kühler, etwas dunkler (#c4c2bd,
+  ΔE 15). Lehre: die hellste Stufe einer Skala gegen „kein Wert“ messen, nicht nur Stufe gegen Stufe.
+- **Strenge Breitenprüfung ließ in der Gesamtansicht nur 7 von 20 Reichsnamen übrig** (Frankreich, England fehlten)
+  → Name erst auf die waagerechte Strecke durch den Anker mittig setzen, dann auf die Breite verkleinern, erst
+  unter 10 px weglassen; 25 % Überstand erlaubt → 20 Namen, „Lombardischer Bund“ über Burgund fällt weg.
+  Lehre: Erst verkleinern, dann weglassen; eine Regel gegen ein Einzelbild prüfen, bevor sie gilt.
