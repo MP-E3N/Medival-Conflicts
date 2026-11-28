@@ -1,156 +1,93 @@
 /**
- * kartenansicht.js — zeichnet die Europakarte: Land/Meer, Regionen, Reichsfarben, Holdings.
+ * kartenansicht.js — setzt die Europakarte zusammen: Relief (mit Färbung und Grenzen), Meer, Holdings, Namen.
  *
- * ZWECK:   Die Karte als eine Fläche mit einer Farbtextur (1 Texel = 1 Rasterzelle). Kartenmodi und
- *          Hervorhebungen färben nur die Textur neu — keine neuen Meshes.
- * LIEFERT: erstelleKartenansicht(scene, karte) → siehe PROJEKT.md „Schnittstellen → Grafik“
+ * ZWECK:   Einziger Einstieg der Grafik für main.js. Die Teile stehen in eigenen Dateien; hier werden sie
+ *          gebaut, in die Szene gehängt und hinter der Schnittstelle aus PROJEKT.md §9 „Grafik“ verbunden.
+ * LIEFERT: erstelleKartenansicht(scene, karte) → { setzeModus, modus, aktualisiere, markiere, waehle,
+ *          hoeheBei, punktUnter, zelleUnter, vorBild } (+ Debug: teile, info(), entsorge())
  * LIEST:   karte (unveränderlich), besitz[] aus dem Spielstand (nur lesen)
- * REGEL:   Schreibt nie in den Spielstand. Farben der Modi stehen in FARBEN unten bzw. data/reiche.js.
- * STAND:   ROHFASSUNG der Projektleitung (flach, Grenzen als dunkle Zellen). Relief, Meer, Grenzlinien
- *          und Holding-Modelle baut der Grafiker.
+ * REGEL:   Schreibt nie in Karte oder Spielstand. Hover/Auswahl ändern nur Uniforms, ein Besitzwechsel nur
+ *          die Farbtabelle (256 Texel), Bannerfarben und Reichsschilder — nie das Relief.
+ *          Draw-Calls der Karte: Meer, Relief, Burgen, Banner = 4 (Grenzen zeichnet der Relief-Shader mit).
+ * DEBUG:   spiel.ansicht.info() → sichtbare Schilder, Höhe; spiel.ansicht.entsorge() gibt alles frei.
  */
-import * as THREE from 'three';
-
-const FARBEN = {
-  meer: [38, 74, 98],
-  kueste: [64, 108, 132],
-  ebene: [156, 176, 108],
-};
+import { erstelleHoehenfeld, hoeheBei, strahlTreffer, zelleAmPunkt } from './hoehe.js';
+import { erstelleFaerbung } from './faerbung.js';
+import { erstelleRelief } from './relief.js';
+import { erstelleMeer } from './meer.js';
+import { erstelleHoldings } from './holdings.js';
+import { erstelleSchilder } from './schilder.js';
 
 /**
- * @param {THREE.Scene} scene
+ * @param {import('three').Scene} scene
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
  */
 export function erstelleKartenansicht(scene, karte) {
-  const { breite, hoehe } = karte;
-  const daten = new Uint8Array(breite * hoehe * 4);
-  const textur = new THREE.DataTexture(daten, breite, hoehe, THREE.RGBAFormat);
-  textur.colorSpace = THREE.SRGBColorSpace;
-  textur.magFilter = THREE.NearestFilter;
-  textur.minFilter = THREE.LinearFilter;
-  textur.generateMipmaps = false;
+  const feld = erstelleHoehenfeld(karte);
+  const faerbung = erstelleFaerbung(karte, feld);
+  const relief = erstelleRelief(feld, faerbung.material);
+  const meer = erstelleMeer(karte);
+  const holdings = erstelleHoldings(karte, feld);
+  const schilder = erstelleSchilder(karte, feld, holdings.orte);
+  scene.add(meer.mesh, relief, holdings.gruppe, schilder.gruppe);
 
-  const flaeche = new THREE.Mesh(
-    new THREE.PlaneGeometry(karte.weltBreite, karte.weltTiefe).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: textur }),
-  );
-  scene.add(flaeche);
-
-  // Holdings: ein einfacher Turm je Region (Instanzen → ein Draw-Call für alle).
-  const turm = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(5, 7, 18, 8).translate(0, 9, 0),
-    new THREE.MeshLambertMaterial({ color: '#e9e2cf' }),
-    karte.regionen.length,
-  );
-  const m = new THREE.Matrix4();
-  karte.regionen.forEach((r, i) => { m.makeTranslation(r.x, 0, r.z); turm.setMatrixAt(i, m); });
-  scene.add(turm);
-
-  const reichRgb = karte.reiche.map((r) => hexZuRgb(r.farbe));
-  const kuestenZelle = berechneKueste(karte);
-  const grenzZelle = berechneGrenzen(karte);
-
-  let modus = 'politisch';
-  /** @type {number[]} */
-  let besitz = karte.regionen.map((r) => r.reich);
-  let markiert = -1;
-  let gewaehlt = -1;
-
-  function neuFaerben() {
-    for (let zelle = 0; zelle < karte.land.length; zelle++) {
-      const sx = zelle % breite;
-      const sy = (zelle - sx) / breite;
-      const t = ((hoehe - 1 - sy) * breite + sx) * 4; // Texturzeile 0 = Süden, Rasterzeile 0 = Norden
-      let rgb;
-      const reg = karte.region[zelle];
-      if (reg < 0) rgb = kuestenZelle[zelle] ? FARBEN.kueste : FARBEN.meer;
-      else if (modus === 'gelaende') rgb = FARBEN.ebene;
-      else rgb = reichRgb[besitz[reg]];
-      let f = 1;
-      if (reg >= 0) {
-        if (modus === 'politisch') f *= 0.92 + ((reg * 37) % 17) / 100; // Regionen eines Reichs leicht unterscheidbar
-        if (grenzZelle[zelle]) f *= 0.62;
-      }
-      let weiss = 0;
-      if (reg >= 0 && reg === gewaehlt) weiss = 0.45;
-      else if (reg >= 0 && reg === markiert) weiss = 0.22;
-      for (let k = 0; k < 3; k++) daten[t + k] = Math.min(255, rgb[k] * f * (1 - weiss) + 255 * weiss);
-      daten[t + 3] = 255;
-    }
-    textur.needsUpdate = true;
+  /** @type {number[]} zuletzt gezeichneter Besitz (Reichs-ID je Region) */
+  let besitz = [];
+  function besitzSetzen(neu) {
+    besitz = neu.slice();
+    faerbung.setzeBesitz(besitz);
+    holdings.setzeBesitz(besitz);
+    schilder.setzeBesitz(besitz);
   }
-  neuFaerben();
+  besitzSetzen(karte.regionen.map((r) => r.reich));
+
+  /** Treffer-Vorlage für zelleUnter (kein neues Objekt je Aufruf) */
+  const treffer = { x: 0, y: 0, z: 0 };
 
   return {
-    flaeche,
+    teile: { relief, meer: meer.mesh, holdings: holdings.gruppe, schilder: schilder.gruppe },
     /** @param {'politisch'|'gelaende'} name */
-    setzeModus(name) { if (name !== modus) { modus = name; neuFaerben(); } },
-    modus: () => modus,
-    /** @param {number[]} neuerBesitz Reichs-ID je Region aus dem Spielstand */
+    setzeModus: (name) => faerbung.setzeModus(name),
+    modus: () => faerbung.modus(),
+    /** @param {number[]} neuerBesitz Reichs-ID je Region aus dem Spielstand — wird jedes Bild aufgerufen */
     aktualisiere(neuerBesitz) {
-      if (neuerBesitz.some((v, i) => v !== besitz[i])) { besitz = neuerBesitz.slice(); neuFaerben(); }
+      let anders = neuerBesitz.length !== besitz.length;
+      for (let i = 0; !anders && i < besitz.length; i++) anders = neuerBesitz[i] !== besitz[i];
+      if (anders) besitzSetzen(neuerBesitz);
     },
-    /** @param {number} id −1 = keine */
-    markiere(id) { if (id !== markiert) { markiert = id; neuFaerben(); } },
-    /** @param {number} id −1 = keine */
-    waehle(id) { if (id !== gewaehlt) { gewaehlt = id; neuFaerben(); } },
-    /** Sichtbare Oberfläche an einer Weltposition in km (Rohfassung: flach). */
-    hoeheBei: (_x, _z) => 0,
+    /** @param {number} id Region unter der Maus, −1 = keine */
+    markiere: (id) => faerbung.markiere(id),
+    /** @param {number} id gewählte Region, −1 = keine */
+    waehle: (id) => faerbung.waehle(id),
+    /** Sichtbare Oberfläche (Land: Relief, sonst Meeresspiegel) in km — exakt wie das Bild. */
+    hoeheBei: (x, z) => hoeheBei(feld, x, z),
     /**
-     * Schnittpunkt eines Strahls mit der sichtbaren Kartenoberfläche (Meer zählt auf Meereshöhe).
-     * Rohfassung: Ebene y = 0. Kein neues Objekt pro Aufruf — Ergebnis landet in `ziel`.
-     * @param {THREE.Ray} strahl @param {THREE.Vector3} ziel @returns {THREE.Vector3|null}
+     * Schnittpunkt eines Strahls mit Relief oder Meer (Meer zählt auf Meereshöhe, auch außerhalb der Karte).
+     * @param {import('three').Ray} strahl @param {import('three').Vector3} ziel
+     * @returns {import('three').Vector3|null} ziel, oder null, wenn der Strahl nicht nach unten zeigt
      */
-    punktUnter(strahl, ziel) { return strahl.intersectPlane(BODEN, ziel); },
+    punktUnter: (strahl, ziel) => (strahlTreffer(feld, strahl.origin, strahl.direction, ziel) ? ziel : null),
     /**
-     * Rasterzelle unter einem Strahl; berücksichtigt, wo die sichtbare Küste von der Zelle abweicht.
-     * @param {THREE.Ray} strahl @returns {number} Zelle oder −1 außerhalb der Karte
+     * Rasterzelle unter einem Strahl — die, die das Bild dort zeigt (geglättete Küste und Regionsgrenzen).
+     * @param {import('three').Ray} strahl @returns {number} Zelle oder −1 außerhalb der Karte
      */
     zelleUnter(strahl) {
-      if (!this.punktUnter(strahl, trefferVorlage)) return -1;
-      return karte.weltZuZelle(trefferVorlage.x, trefferVorlage.z);
+      if (!strahlTreffer(feld, strahl.origin, strahl.direction, treffer)) return -1;
+      return zelleAmPunkt(feld, karte, treffer.x, treffer.z);
     },
-    /** Einmal je Bild vor dem Zeichnen (Schilder, Burggröße je Zoom). Rohfassung: nichts zu tun. */
-    vorBild(_camera, _abstand) {},
+    /** Einmal je Bild vor dem Zeichnen: Linienbreite, Burggröße und Schilder an den Zoom anpassen. */
+    vorBild(camera, abstand) {
+      faerbung.setzeZoom(abstand);
+      holdings.vorBild(abstand);
+      schilder.vorBild(camera, abstand);
+    },
+    /** Debug: Kennzahlen der Darstellung */
+    info: () => ({ schilder: schilder.sichtbar(), holdings: holdings.orte.length, reliefMax: +feld.max.toFixed(2) }),
+    /** Debug/Ersetzen: alles aus der Szene nehmen und GPU-Speicher freigeben. */
+    entsorge() {
+      scene.remove(meer.mesh, relief, holdings.gruppe, schilder.gruppe);
+      relief.geometry.dispose();
+      faerbung.entsorge(); meer.entsorge(); holdings.entsorge(); schilder.entsorge();
+    },
   };
-}
-
-const BODEN = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-const trefferVorlage = new THREE.Vector3();
-
-/** @returns {Uint8Array} 1 = Meerzelle direkt neben Land (heller Küstensaum) */
-function berechneKueste(karte) {
-  const { breite, hoehe, land } = karte;
-  const k = new Uint8Array(land.length);
-  for (let y = 0; y < hoehe; y++) {
-    for (let x = 0; x < breite; x++) {
-      const i = y * breite + x;
-      if (land[i]) continue;
-      if ((x > 0 && land[i - 1]) || (x + 1 < breite && land[i + 1]) || (y > 0 && land[i - breite]) || (y + 1 < hoehe && land[i + breite])) k[i] = 1;
-    }
-  }
-  return k;
-}
-
-/** @returns {Uint8Array} 1 = Landzelle, deren rechter oder unterer Nachbar zu einer anderen Region gehört */
-function berechneGrenzen(karte) {
-  const { breite, hoehe, region } = karte;
-  const g = new Uint8Array(region.length);
-  for (let y = 0; y < hoehe; y++) {
-    for (let x = 0; x < breite; x++) {
-      const i = y * breite + x;
-      const a = region[i];
-      if (a < 0) continue;
-      const r = x + 1 < breite ? region[i + 1] : a;
-      const u = y + 1 < hoehe ? region[i + breite] : a;
-      if ((r >= 0 && r !== a) || (u >= 0 && u !== a)) g[i] = 1;
-    }
-  }
-  return g;
-}
-
-/** @param {string} hex '#rrggbb' @returns {number[]} */
-function hexZuRgb(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }

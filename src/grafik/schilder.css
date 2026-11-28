@@ -1,0 +1,27 @@
+/* schilder.css — Namen auf der Karte (Regionen, Reiche). Gehört dem Grafiker (Entscheidung 5, Runde 1).
+   Regel: Schilder nehmen nie die Maus an und liegen unter dem HUD (die Ebene steht im DOM vor #hud).
+   Lesbarkeit: dunkle Schrift mit hellem Hof — wie auf einer gemalten Landkarte, auf jeder Reichsfarbe lesbar. */
+.schild-ebene {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.schild {
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1.25;
+  color: #2b2418;
+  text-shadow: 0 0 2px rgba(246, 239, 222, 0.95), 0 0 5px rgba(246, 239, 222, 0.7);
+}
+.schild-region {
+  font-style: italic;
+}
+.schild-reich {
+  font-weight: bold;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(38, 29, 18, 0.88);
+}
