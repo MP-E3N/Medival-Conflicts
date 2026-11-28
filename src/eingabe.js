@@ -35,17 +35,23 @@ export function erstelleEingabe(canvas) {
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button === 2 || e.button === 1) { zieht = true; canvas.setPointerCapture(e.pointerId); }
   });
-  canvas.addEventListener('pointerup', (e) => {
-    if (e.button === 0) klicks.push({ x: maus.x, y: maus.y });
-    if (e.button === 2 || e.button === 1) zieht = false;
-  });
-  canvas.addEventListener('pointermove', (e) => {
+  /** Übernimmt die Zeigerposition eines Ereignisses in `maus`. */
+  function mausSetzen(e) {
     const r = canvas.getBoundingClientRect();
     maus.px = e.clientX - r.left;
     maus.py = e.clientY - r.top;
     maus.x = (maus.px / r.width) * 2 - 1;
     maus.y = -(maus.py / r.height) * 2 + 1;
     maus.ueberKarte = true;
+  }
+  canvas.addEventListener('pointerup', (e) => {
+    // WARUM Position aus dem Ereignis selbst: Ohne vorheriges pointermove (Touch, Tablet) wäre `maus` veraltet.
+    mausSetzen(e);
+    if (e.button === 0) klicks.push({ x: maus.x, y: maus.y });
+    if (e.button === 2 || e.button === 1) zieht = false;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    mausSetzen(e);
     if (zieht) {
       // WARUM Anteil der Bildhöhe: dann bewegt sich die Karte bei jeder Fenstergröße gleich weit mit.
       ziehenX += e.movementX / r.height;
