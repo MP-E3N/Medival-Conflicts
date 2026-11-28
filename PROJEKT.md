@@ -40,7 +40,7 @@ Region wechselt dann den Besitzer, und der **Herrschaftsbereich** wächst. KI-Re
 ## 4. Meilensteine
 | | Inhalt | Stand |
 |---|---|---|
-| **M0 Karte** | Europa um 1200, 80–100 Regionen, ~25 Reiche, Gelände + Relief, Grenzen, Holdings, Namen, Kamera, Auswahl, Filter Reiche/Gelände, schlichtes HUD | Runde 1 läuft |
+| **M0 Karte** | Europa um 1200: 100 Regionen, 33 Reiche, Gelände + Relief, Grenzen, Holdings, Namen, Kamera, Auswahl, Filter Reiche/Gelände, schlichtes HUD | **gebaut in Runde 1** (2026-11-28), Abnahme durch den Nutzer offen; danach Pflege-Durchgang |
 | M1 Wirtschaft | Reich wählen, Gold je Holding (monatlich), Gebäude bauen, Einnahmen/Ausgaben-Übersicht, Filter Einnahmen/Ausgaben | offen |
 | M2 Heere | Heere ausbilden, Unterhalt, per Rechtsklick verlegen (Wegfindung, Seewege), in Holdings stationieren | offen |
 | M3 Krieg | Krieg erklären, Schlacht berechnen, Belagerung, Einnahme → Herrschaftsbereich, Frieden | offen |
@@ -198,3 +198,4 @@ Start pausiert. Werte in `data/zeit.js`.
 | Datum | Runde | Was |
 |---|---|---|
 | 2026-11-28 | Aufbau | Projekt angelegt, Recherche, Grundgerüst (Europa-Raster, 37 Roh-Regionen, flache Karte, Kamera, HUD), Team mit Lead-Programmierer, Kickoff Runde 1 |
+| 2026-11-28 | Runde 1 | M0 gebaut: Lead geschult (bestanden) + `src/kern/` + Regel-Prüfer; Kartenbauer 100 Regionen/33 Reiche/Gelände/Höhen/Meerengen; Grafiker Relief, Shader-Grenzen, Burgen, Schilder, Kamera; Oberfläche schlichtes HUD (9 Teile); Prüfer 103 Tests. Schnittstellen §9 erweitert (punktUnter, zelleUnter, vorBild, HUD-Anzeigeobjekt, meerengen, anker, Kern) |

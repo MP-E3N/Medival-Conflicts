@@ -10,3 +10,10 @@
 
 ## Einträge
 (Beobachtung → Ursache → Änderung → Messung → Lehre)
+
+### 2026-11-28 · Runde 1
+- Beobachtung: Kein Experte musste main.js anfassen, null echte Merge-Konflikte. → Ursache: Ich habe die in der Frühwarnung gewünschten Schnittstellen VOR der Bauphase selbst verdrahtet (Platzhalter in Ansicht/Kamera/HUD). → Lehre: Schnittstellen-Gerüst zuerst, dann parallel bauen.
+- Beobachtung: Beim Umbau von eingabe.js blieb eine lokale Variable (r) im pointermove zurück → ReferenceError beim Ziehen, nur durch Lesen bemerkt. → Änderung: sofort behoben (b8b7546). → Lehre: Nach jedem Umbau eigener Dateien npm run regeln + Browser-Check vor dem Commit.
+- Beobachtung: Spieluhr lief im verdeckten Fenster 6× zu langsam. → Ursache: dt-Kappe 0,1 s galt für Uhr und Kamera; Vorschau hat ~1,5 Bilder/s. → Änderung: getrennte Kappen (Uhr 1 s, Kamera 0,1 s). → Messung: 12/12 Tage in 3 s bei 2×. → Lehre: Zeitmessungen im verdeckten Fenster immer gegen die erwartete Zahl prüfen.
+- Lehre: Kern-Hilfen des Leads zuerst mergen und alle per Nachricht informieren → keine doppelten Hilfen.
+- Lehre: Bau-Experten mit Browserbedarf bekommen je eine eigene Vorschau (bannerland-grafiker 5191, bannerland-oberflaeche 5192).
