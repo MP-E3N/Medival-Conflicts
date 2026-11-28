@@ -11,6 +11,8 @@ import { neuerZustand } from './sim/zustand.js';
 import { tick } from './sim/tick.js';
 import { befehl } from './sim/befehle.js';
 import { kartenWerte } from './sim/abfragen.js';
+import { heereAnsicht } from './sim/abfragen-heere.js';
+import { erstelleHeerauswahl } from './heerauswahl.js';
 import { erstelleRenderer } from './grafik/renderer.js';
 import { erstelleKartenansicht } from './grafik/kartenansicht.js';
 import { erstelleKamera } from './grafik/kamera.js';
@@ -33,23 +35,36 @@ const eingabe = erstelleEingabe(canvas);
 /** Laufzustand der Sitzung — gehört NICHT zum Spielstand (Tempo/Pause/Auswahl sind Bedienung, keine Regel). */
 const lauf = { pause: true, tempo: 1, auswahl: -1, rest: 0 };
 
-/** Was das HUD je Bild anzeigen soll (PROJEKT.md §9 „Oberfläche“). Ein Objekt, wird wiederverwendet. */
-const anzeige = { auswahl: -1, ueber: -1, zelle: -1, tempo: 1, pause: true, modus: 'politisch', mausPx: null, zieht: false };
+/**
+ * Was das HUD je Bild anzeigen soll (PROJEKT.md §9 „Oberfläche“). Ein Objekt, wird wiederverwendet.
+ * heer = gewähltes Heer, heerUeber = Heer unter der Maus, marsch = Marsch-Hinweis zur Region unter der Maus,
+ * befehle = Zähler erfolgreicher Spielerbefehle (auch per Rechtsklick) → das HUD holt dann seine Zahlen neu.
+ */
+const anzeige = {
+  auswahl: -1, ueber: -1, zelle: -1, tempo: 1, pause: true, modus: 'politisch', mausPx: null, zieht: false,
+  heer: -1, heerUeber: -1, marsch: null, befehle: 0,
+};
 
-/** Spieltag, für den die Kartenfilter-Werte zuletzt gesetzt wurden (−1 = neu setzen). */
-let werteTag = -1;
+/** Spieltag, für den Kartenwerte und Heere zuletzt an die Ansicht gingen (−1 = neu setzen). */
+let ansichtTag = -1;
+
+const heerauswahl = erstelleHeerauswahl({ karte, zustand, ansicht });
 
 /**
- * Führt einen Spielerbefehl aus (der EINZIGE Weg, wie Knöpfe den Spielstand ändern) und markiert die
- * Kartenfilter-Werte als veraltet.
+ * Führt einen Spielerbefehl aus (der EINZIGE Weg, wie Knöpfe und Rechtsklicks den Spielstand ändern) und markiert
+ * Kartenwerte, Heere und Route als veraltet.
  * @param {object} b Befehl laut PROJEKT.md §9 „Befehle“
  * @returns {{ ok: boolean, grund?: { code: string, text: string } }}
  */
 function spielerBefehl(b) {
   const ergebnis = befehl(zustand, karte, b);
-  if (ergebnis.ok) werteTag = -1;
+  if (ergebnis.ok) { ansichtTag = -1; anzeige.befehle++; }
   return ergebnis;
 }
+
+/** Genau eine Auswahl: Region ODER Heer (−1 = keine). */
+function waehleRegion(id) { lauf.auswahl = id; if (id >= 0) heerauswahl.waehle(-1); }
+function waehleHeer(id) { heerauswahl.waehle(id); if (id >= 0) lauf.auswahl = -1; }
 
 /** Kamera auf die Hauptstadt des Spielers (Startansicht, nach der Reichswahl). */
 function zurHauptstadt(abstand = 1400) {
@@ -62,8 +77,10 @@ const hud = erstelleHud(/** @type {HTMLElement} */ (document.getElementById('hud
   pause: () => { lauf.pause = !lauf.pause; },
   tempo: (t) => { lauf.tempo = t; lauf.pause = false; },
   modus: (m) => ansicht.setzeModus(/** @type {any} */ (m)),
-  schliessen: () => { lauf.auswahl = -1; },
+  schliessen: () => { waehleRegion(-1); waehleHeer(-1); },
   bauen: (region, gebaeude) => spielerBefehl({ art: 'BAUEN', reich: zustand.spieler, region, gebaeude }),
+  ausbilden: (region, anzahl) => spielerBefehl({ art: 'AUSBILDEN', reich: zustand.spieler, region, anzahl }),
+  waehleHeer: (id) => waehleHeer(id),
   reichWaehlen: (reich) => {
     const ergebnis = spielerBefehl({ art: 'REICH_WAEHLEN', reich });
     if (ergebnis.ok) zurHauptstadt();
@@ -90,11 +107,31 @@ function regionUnter(x, y) {
   return zelle < 0 ? -1 : karte.region[zelle];
 }
 
+/** @returns {number} Heer-ID unter dem Bildpunkt oder −1. WARUM vor der Region: Figuren stehen auf der Karte. */
+function heerUnter(x, y) {
+  mausVektor.set(x, y);
+  strahl.setFromCamera(mausVektor, grafik.camera);
+  return ansicht.heerUnter(strahl.ray);
+}
+
+/** Linksklick: zuerst ein Heer, sonst die Region. */
+function linksklick(x, y) {
+  const heer = heerUnter(x, y);
+  if (heer >= 0) waehleHeer(heer);
+  else waehleRegion(regionUnter(x, y));
+}
+
+/** Rechtsklick ohne Ziehen: Marschbefehl für das gewählte Heer zur Region unter der Maus. */
+function rechtsklick(x, y) {
+  const b = heerauswahl.zielFuer(regionUnter(x, y));
+  if (b) spielerBefehl(b);
+}
+
 // ── Tasten mit Einmal-Wirkung (Tabelle: src/ui/tasten.js) ─────
 function tasteAusfuehren(code) {
   if (hud.taste(code)) return; // das HUD verbraucht z. B. H (Hilfe) und Esc bei offener Hilfe
   if (trifft(TASTEN.PAUSE, code)) lauf.pause = !lauf.pause;
-  else if (trifft(TASTEN.ESC, code)) lauf.auswahl = -1;
+  else if (trifft(TASTEN.ESC, code)) { waehleRegion(-1); waehleHeer(-1); }
   else if (trifft(TASTEN.FILTER_REICHE, code)) ansicht.setzeModus('politisch');
   else if (trifft(TASTEN.FILTER_GELAENDE, code)) ansicht.setzeModus('gelaende');
   else if (trifft(TASTEN.FILTER_EINNAHMEN, code)) ansicht.setzeModus('einnahmen');
@@ -121,22 +158,29 @@ function uhr(dt) {
 function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false }) {
   const zelle = e.maus && !e.zieht ? zelleUnter(e.maus.x, e.maus.y) : -1;
   const ueber = zelle < 0 ? -1 : karte.region[zelle];
+  const heerUeber = e.maus && !e.zieht ? heerUnter(e.maus.x, e.maus.y) : -1;
   ansicht.aktualisiere(zustand.besitz);
-  // WARUM nur bei neuem Spieltag oder nach einem Befehl: kartenWerte legt Listen an; Bauten werden an beliebigen
-  // Tagen fertig, deshalb je Tag statt je Monat. setzeWerte selbst kehrt bei gleichen Werten sofort zurück.
-  if (zustand.tag !== werteTag) {
-    werteTag = zustand.tag;
+  // WARUM nur bei neuem Spieltag oder nach einem Befehl: kartenWerte und heereAnsicht legen Listen an; Bauten und
+  // Märsche ändern sich an beliebigen Tagen. setzeWerte/setzeHeere kehren bei gleichen Daten schnell zurück.
+  const veraltet = zustand.tag !== ansichtTag;
+  if (veraltet) {
+    ansichtTag = zustand.tag;
     ansicht.setzeWerte('einnahmen', kartenWerte(zustand, karte, 'einnahmen'), zustand.spieler);
     ansicht.setzeWerte('ausgaben', kartenWerte(zustand, karte, 'ausgaben'), zustand.spieler);
+    ansicht.setzeHeere(heereAnsicht(zustand, karte));
+    heerauswahl.pruefe();
   }
   ansicht.markiere(ueber);
   ansicht.waehle(lauf.auswahl);
+  const marsch = heerauswahl.aktualisiere(ueber, veraltet);
   Object.assign(anzeige, {
     auswahl: lauf.auswahl, ueber, zelle, tempo: lauf.tempo, pause: lauf.pause,
     modus: ansicht.modus(), mausPx: e.mausPx, zieht: e.zieht,
+    heer: heerauswahl.gewaehlt, heerUeber, marsch,
   });
   hud.aktualisiere(zustand, anzeige);
-  ansicht.vorBild(grafik.camera, kamera.abstand());
+  // tagesAnteil = lauf.rest (0..1): wie weit der laufende Spieltag fortgeschritten ist → Heere gleiten.
+  ansicht.vorBild(grafik.camera, kamera.abstand(), lauf.rest);
   grafik.zeichnen();
 }
 
@@ -153,7 +197,8 @@ function bild(jetzt) {
   letzteZeit = jetzt;
   const e = eingabe.lese();
   for (const code of e.tasten) tasteAusfuehren(code);
-  for (const k of e.klicks) lauf.auswahl = regionUnter(k.x, k.y);
+  for (const k of e.klicks) linksklick(k.x, k.y);
+  for (const k of e.rechtsklicks) rechtsklick(k.x, k.y);
   kamera.update(Math.min(KAMERA_DT_MAX, dtRoh), e);
   uhr(Math.min(UHR_DT_MAX, dtRoh));
   anzeigeAktualisieren(e);
@@ -165,4 +210,7 @@ anzeigeAktualisieren();
 requestAnimationFrame(bild);
 document.getElementById('laden')?.remove();
 
-installiereTesthilfen({ karte, zustand, grafik, ansicht, kamera, hud, lauf, regionUnter, zelleUnter, tick, anzeigeAktualisieren, spielerBefehl });
+installiereTesthilfen({
+  karte, zustand, grafik, ansicht, kamera, hud, lauf, regionUnter, zelleUnter, heerUnter, tick, anzeigeAktualisieren,
+  spielerBefehl, heerauswahl, waehleHeer,
+});

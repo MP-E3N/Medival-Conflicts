@@ -15,6 +15,18 @@ export function installiereTesthilfen(teile) {
     ...teile,
     /** Befehl wie ein Knopf ausführen (PROJEKT.md §9 „Befehle“) und zeichnen; gibt { ok, grund } zurück. */
     befehl(b) { const e = spielerBefehl(b); anzeigeAktualisieren(); return e; },
+    /** Heere des Spielers: [{ id, staerke, region, ziel }] (zum Nachsehen in der Konsole). */
+    heere() {
+      return zustand.heere.filter((h) => h.reich === zustand.spieler)
+        .map((h) => ({ id: h.id, staerke: h.staerke, region: h.region, ziel: h.marsch ? h.marsch.ziel : -1 }));
+    },
+    /** Heer wählen und zur Region (Name/Hauptort/ID) marschieren lassen: spiel.marsch(0, 'Rouen'). */
+    marsch(heer, region) {
+      const r = regionVon(region);
+      if (!r) return 'unbekannte Region';
+      teile.waehleHeer(heer);
+      return spiel.befehl({ art: 'MARSCHIEREN', reich: zustand.spieler, heer, ziel: r.id });
+    },
     /** Kurzform: spiel.bauen('Paris', 'gutshof') baut für den Spieler. */
     bauen(region, gebaeude) {
       const r = regionVon(region);

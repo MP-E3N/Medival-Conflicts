@@ -157,6 +157,20 @@ Tick: Tag + 1 → fertige Bauten → bei `tag % 30 === 0` Monatsbuchung (erste a
 `{ art: 'REICH_WAEHLEN', reich }` (nur Tag 0). Codes: BEFEHL, REICH, REGION, GEBAEUDE, FREMD, FERTIG, IM_BAU,
 BAUPLATZ, KUESTE, BERGLAND, GOLD, NUR_TAG_0, EIGEN, OHNE_LAND.
 
+### Heere (M2) — `src/sim/heere.js`, `wege.js`, `befehle-heere.js`, `abfragen-heere.js`, `data/heere.js`
+Spielstand v3: `heere: [{ id, reich, staerke, region (−1 = unterwegs), marsch: null | { ziel, pfad: [Zellen],
+schritt, punkte } }]` (nach ID sortiert, IDs nie wiederverwendet), `naechsteHeerId`, `holdings[].ausbildung`.
+Befehle: `{ art: 'AUSBILDEN', reich, region, anzahl: 100|200|300 }` (Kaserne nötig, 25 Gold je 100, 30 Tage),
+`{ art: 'MARSCHIEREN', reich, heer, ziel, anzahl? }` (nur eigenes Land, Seefahrt: Einschiffen 3 Tage, Landen an
+eigener Küste; `anzahl` teilt ab). Codes zusätzlich: HEER, KASERNE, ANZAHL, AUSBILDUNG, SCHON_DA, KEIN_WEG.
+Ankunft in eigener Garnison → zusammengelegt (Garnison behält ihre ID). Sold 2 Gold je 100 Mann/Monat (in
+`bilanzReich`); Gold < 0 nach der Monatsbuchung → −10 % je Heer. Marsch 25 km/Tag × Geländefaktor.
+Abfragen: `holdingPunkt(k, id)` (EINE Regel für Burg- und Heer-Standort), `heereDesReichs`, `heereInRegion`,
+`heerInfo(z, k, id)`, `marschVorschau(z, k, heer, ziel) → { grund, tage, ankunftTag, pfad }` (sucht einen Weg →
+nur bei Wechsel), `ausbildungDerRegion(z, k, id, reich?)`, `heereAnsicht(z, k)` (Tagesweg je Heer, täglich und
+nach Befehlen), `heerPosition(…, tagesAnteil, ziel)` (Tests). Verdrahtung: `src/heerauswahl.js` (Projektleitung).
+Steuerung: Linksklick wählt Heer vor Region, **Rechtsklick ohne Ziehen** = marschieren, Ziehen ab 5 px = Kamera.
+
 ### Abfragen — `src/sim/abfragen.js` (nur lesen; die EINE Stelle für Zahlen, die Sim und HUD brauchen)
 Alles ganze Zahlen Gold/Monat: `einnahmenRegion(z, k, id)`, `ausgabenRegion`, `grundertrag`, `gebaeudeErtrag`,
 `ertragPosten(z, k, id) → [{ art, name, betrag, buchung }]`, `bilanzReich(z, k, reich) → { einnahmen, ausgaben,
@@ -201,7 +215,7 @@ Hilfe). Das HUD ändert nie selbst den Spielstand.
 
 ### Testhilfen — `window.spiel`
 `spiel.takt(n)` rechnet n Spieltage und zeichnet · `spiel.zeige('Paris')` Kamera auf Region + wählen ·
-`spiel.europa()` Gesamtansicht · `spiel.modus('einnahmen')` · `spiel.bauen('Paris', 'gutshof')` / `spiel.befehl(b)` → { ok, grund } · `spiel.bildzeit(n)` → Median/Max ms, Draw-Calls,
+`spiel.europa()` Gesamtansicht · `spiel.modus('einnahmen')` · `spiel.bauen('Paris', 'gutshof')` / `spiel.befehl(b)` → { ok, grund } · `spiel.heere()` · `spiel.marsch(heerId, 'Rouen')` · `spiel.bildzeit(n)` → Median/Max ms, Draw-Calls,
 Dreiecke (nur CPU); `spiel.bildzeit(n, { gpu: true })` wartet je Bild auf die GPU (ganze Bildzeit) · `spiel.zelleUnter(x, y)` / `spiel.regionUnter(x, y)` (Gerätekoordinaten) · `spiel.karte`,
 `spiel.zustand`, `spiel.ansicht`, `spiel.kamera`.
 

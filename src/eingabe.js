@@ -49,7 +49,8 @@ export function erstelleEingabe(canvas) {
     if (e.button === 2 || e.button === 1) {
       haelt = true;
       druckStart.x = e.clientX; druckStart.y = e.clientY; druckStart.taste = e.button;
-      canvas.setPointerCapture(e.pointerId);
+      // WARUM try: Bei künstlichen Ereignissen (Tests, Spieltester) gibt es keinen aktiven Zeiger → würde werfen.
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* ohne Capture geht Ziehen nur innerhalb der Leinwand */ }
     }
   });
   const loslassen = () => { haelt = false; zieht = false; druckStart.taste = -1; };
