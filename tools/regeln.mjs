@@ -148,6 +148,11 @@ const ERLAUBTE_ZAHLEN = new Set([0, 1, 2, 0.5]);
 const BENANNTE_KONSTANTE = /^\s*(?:export\s+)?const\s+[A-Z][A-Z0-9_]*\s*=/;
 const KENNZAHL = /\bgelaende\s*(?:\[[^\]\n]*\])?\s*[!=]==?\s*-?\d|\d\s*[!=]==?\s*[\w$.]*\bgelaende\b/g;
 const KONSOLE = /(?<![\w$.])console\s*\.\s*(?:log|debug|info)\b/g;
+/** Gold schreiben: `.gold =`, `+=`, `-=` …, `.gold++/--`, `++/--….gold` (nurCode) und `['gold'] =` (ohneKommentare) */
+const GOLD_SCHREIBEN = /\.\s*gold(?![\w$])\s*(?:[-+*/%]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*[\w$]+(?:\s*\[[^\]\n]*\]|\s*\.\s*[\w$]+)*\s*\.\s*gold(?![\w$])/g;
+const GOLD_KLAMMER = /\[\s*(['"])gold\1\s*\]\s*(?:[-+*/%]?=(?!=)|\+\+|--)/g;
+/** Die EINE Datei, die Gold buchen darf (Runde 2, Entscheidung 7; Lehre Kronwege M4) */
+const KASSE = 'src/sim/kasse.js';
 /** Funktionen, die jedes Bild laufen (Namen nach PROJEKT.md §9 und main.js) */
 const BILD_FUNKTIONEN = new Set(['bild', 'zeichnen', 'vorBild', 'aktualisiere', 'update', 'anzeigeAktualisieren']);
 /** Neues Objekt (außer `throw new Error`) oder DOM neu bauen/suchen */
@@ -276,6 +281,10 @@ export const REGELN = [
     gilt: (p) => istJs(p) && p.startsWith('src/sim/'), pruefe: befundeZahlen },
   { id: 'kennzahl', name: 'Geländekennzahl mit Namen (G.GEBIRGE statt 4)', stufe: 'WARNUNG', gilt: inSrc,
     pruefe: (d) => treffer(d, d.nurCode, KENNZAHL, (m) => `„${m[0].trim()}“ — G.… aus data/gelaende.js verwenden`) },
+  { id: 'goldNurKasse', name: `Gold nur in ${KASSE} schreiben`, stufe: 'FEHLER', gilt: (p) => inSrc(p) && p !== KASSE,
+    pruefe: (d) => [...treffer(d, d.nurCode, GOLD_SCHREIBEN, (m) => `„${m[0].trim()}“`),
+      ...treffer(d, d.ohneKommentare, GOLD_KLAMMER, (m) => `„${m[0].trim()}“`)]
+      .map((b) => ({ ...b, text: `${b.text} — Gold bucht nur ${KASSE}` })) },
   { id: 'jeBild', name: 'keine neuen Objekte / kein DOM-Neubau in Bild-Funktionen', stufe: 'WARNUNG',
     gilt: (p) => inSrc(p) && !istRein(p), pruefe: befundeJeBild },
   { id: 'konsole', name: 'kein console.log in src/ (außer Testhilfen)', stufe: 'WARNUNG',
