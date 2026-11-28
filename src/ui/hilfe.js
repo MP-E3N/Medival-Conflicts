@@ -26,7 +26,8 @@ export function erstelleHilfe(wurzel, knopf) {
       <table>${zeilen}</table>
       <h3>Gelände</h3>
       <ul class="legende">${legende}</ul>
-      <p class="hinweis">Am Mauszeiger steht die Region und ihr Wert im gewählten Kartenfilter.</p>
+      <p class="hinweis">Am Mauszeiger steht die Region und ihr Wert im gewählten Kartenfilter.
+        Über Gold, Ertrag und Gebäudenamen zeigt die Maus, woraus sich die Zahl ergibt.</p>
     </section>`);
   wurzel.append(el);
 
