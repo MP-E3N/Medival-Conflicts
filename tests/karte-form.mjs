@@ -62,7 +62,7 @@ for (let z = 0; z < ts.id.length; z++) {
 }
 // WARUM „(neue Karte)“: Die Roh-Karte wächst 8er-verbunden ohne Diagonal-Regel und springt über Øresund,
 // Bosporus/Dardanellen und Messina (gemessen Runde 1: Seeland, Thrakien, Sizilien).
-pruefe('Region hängt ab Hauptort zusammen, Rest nur ganze Inseln ohne Hauptort (Diagonal-Regel, neue Karte)',
+pruefe('Region hängt ab Hauptort zusammen, Rest nur ganze Inseln ohne Hauptort, Diagonal-Regel (neue Karte)',
   regionen.length > 0 && exklaven.length === 0, exklaven.length ? `${exklaven.length}: ${exklaven.slice(0, 4).join('; ')}` : '');
 
 // Nachbarschaft: gelistet ⇒ Landgrenze nach Diagonal-Regel; gerade Landgrenze ⇒ gelistet.
