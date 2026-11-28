@@ -1,9 +1,10 @@
 /**
- * eingabe.js — Tastatur und Maus → einfache Eingabewerte für Kamera und Auswahl.
+ * eingabe.js — Tastatur und Maus → einfache Eingabewerte für Kamera, Auswahl und HUD.
  *
  * ZWECK:   Sammelt Ereignisse zwischen zwei Bildern; `lese()` gibt sie gebündelt aus und setzt sie zurück.
- * LIEFERT: erstelleEingabe(canvas) → { lese(), maus, tasteGedrueckt(code) }
+ * LIEFERT: erstelleEingabe(canvas) → { lese(), maus }
  * REGEL:   Nur einmal erstellen (Fenster-Listener!). Spielaktionen laufen nicht hier, sondern über main.js.
+ *          PROJEKT.md §9 „Eingabe“.
  */
 
 /** @param {HTMLCanvasElement} canvas */
@@ -13,8 +14,8 @@ export function erstelleEingabe(canvas) {
   let ziehenX = 0;
   let ziehenZ = 0;
   let zieht = false;
-  /** Mausposition in Gerätekoordinaten −1..1 (für den Strahl); null = Maus nicht über der Karte */
-  const maus = { x: 0, y: 0, ueberKarte: false };
+  /** Maus: x/y in Gerätekoordinaten −1..1 (für den Strahl), px/py in Bildpunkten (für das HUD) */
+  const maus = { x: 0, y: 0, px: 0, py: 0, ueberKarte: false };
   /** @type {{ x: number, y: number }[]} Linksklicks seit dem letzten lese() */
   let klicks = [];
   /** @type {string[]} Einmal-Tasten seit dem letzten lese() */
@@ -40,8 +41,10 @@ export function erstelleEingabe(canvas) {
   });
   canvas.addEventListener('pointermove', (e) => {
     const r = canvas.getBoundingClientRect();
-    maus.x = ((e.clientX - r.left) / r.width) * 2 - 1;
-    maus.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    maus.px = e.clientX - r.left;
+    maus.py = e.clientY - r.top;
+    maus.x = (maus.px / r.width) * 2 - 1;
+    maus.y = -(maus.py / r.height) * 2 + 1;
     maus.ueberKarte = true;
     if (zieht) {
       // WARUM Anteil der Bildhöhe: dann bewegt sich die Karte bei jeder Fenstergröße gleich weit mit.
@@ -49,18 +52,29 @@ export function erstelleEingabe(canvas) {
       ziehenZ += e.movementY / r.height;
     }
   });
+  // WARUM pointerleave: Über dem HUD (eigene Elemente) soll weder Hover-Name noch Markierung erscheinen.
   canvas.addEventListener('pointerleave', () => { maus.ueberKarte = false; });
 
   const achse = (plus, minus) => (plus.some((c) => gedrueckt.has(c)) ? 1 : 0) - (minus.some((c) => gedrueckt.has(c)) ? 1 : 0);
 
   return {
     maus,
-    /** @returns {{ x: number, z: number, rad: number, ziehenX: number, ziehenZ: number, klicks: {x:number,y:number}[], tasten: string[] }} */
+    /**
+     * @returns {{ x: number, z: number, rad: number, ziehenX: number, ziehenZ: number, zieht: boolean,
+     *   maus: { x: number, y: number } | null, mausPx: { x: number, y: number } | null,
+     *   klicks: { x: number, y: number }[], tasten: string[] }}
+     *   x/z: Tasten −1..1 · rad: Zoom-Schritte · ziehenX/Z: gezogene Strecke in Bildhöhen ·
+     *   maus: Gerätekoordinaten (null = Maus nicht über der Karte) · mausPx: Bildpunkte
+     */
     lese() {
+      const ueber = maus.ueberKarte;
       const e = {
         x: achse(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
         z: achse(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']),
-        rad, ziehenX, ziehenZ, klicks, tasten,
+        rad, ziehenX, ziehenZ, zieht,
+        maus: ueber ? { x: maus.x, y: maus.y } : null,
+        mausPx: ueber ? { x: maus.px, y: maus.py } : null,
+        klicks, tasten,
       };
       rad = 0; ziehenX = 0; ziehenZ = 0; klicks = []; tasten = [];
       return e;

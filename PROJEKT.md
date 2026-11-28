@@ -101,16 +101,21 @@ karte = {
   breite, hoehe,                 // Rasterzellen (570 × 325 bei 0,1°), Zeile 0 = Norden
   zellBreite, zellTiefe,         // km je Zelle
   weltBreite, weltTiefe,         // km gesamt; Welt-Ursprung = Kartenmitte; Norden = −z, Osten = +x
-  land:      Uint8Array,         // 1 = Land
-  region:    Int16Array,         // Regions-ID je Zelle, −1 = Meer
+  land:      Uint8Array,         // 1 = Land — Land/Meer IMMER hieraus lesen, nie aus region < 0
+  region:    Int16Array,         // Regions-ID je Zelle (≤ 254), −1 = Meer
   gelaende:  Uint8Array,         // Kennzahl je Zelle = Index in data/gelaende.js (0 Meer … 7 Sumpf)
-  hoehenwert: Float32Array,      // 0..1 je Zelle (0 Küstenniveau, 1 Hochgebirge); Meer = 0
+  hoehenwert: Float32Array,      // 0..1 je Zelle, glatt (Kämme laufen weich aus), Küste ≈ 0, Meer = 0
   regionen: [{ id, name, ort, reich, lon, lat, zelle, x, z, flaeche, nachbarn[], gelaende }],
-                                 // gelaende = vorherrschende Geländeart der Region (ab Runde 1)
+                                 // flaeche in Zellen · gelaende = Kennzahl der häufigsten Geländeart
+                                 // (Gleichstand → kleinere Kennzahl) · IDs ab Runde 1 eingefroren
   reiche:   [{ id, schluessel, name, farbe }],
+  meerengen: [...],              // ab Runde 1, für Seewege in M2 (Format legt der Kartenbauer fest)
   zuWelt(lon, lat) → {x, z},  zelleZuWelt(zelle) → {x, z},  weltZuZelle(x, z) → zelle | −1
 }
 ```
+Regeln: Regionen wachsen nur über Land; ein Diagonalschritt nur, wenn eine der beiden geraden Nachbarzellen Land
+ist (sonst springen Regionen über Meerengen). Namen/Farben der Geländearten nur aus `data/gelaende.js`.
+`erstelleKarte({ regionen, reiche })` bleibt für kleine Testkarten erhalten.
 
 ### Spielstand — `neuerZustand(karte, spielerReich)` in `src/sim/zustand.js`
 Reines JSON, Verweise nur über IDs. Ändern dürfen ihn nur `tick()` und ab M1 `befehl()`.
@@ -121,19 +126,33 @@ zustand = { version, tag, spieler, besitz: Reichs-ID je Region }
 ### Grafik — `erstelleKartenansicht(scene, karte)` in `src/grafik/kartenansicht.js`
 ```
 { setzeModus('politisch'|'gelaende'), modus(), aktualisiere(besitz), markiere(regionId|−1),
-  waehle(regionId|−1), hoeheBei(x, z) → y in Welteinheiten }
+  waehle(regionId|−1),
+  hoeheBei(x, z) → y (km)            // sichtbare Oberfläche, exakt wie das Mesh — die EINE Höhenregel für
+                                     // alles auf der Karte (Holdings, Schilder, Grenzen, Kamera, später Heere)
+  punktUnter(strahl, ziel) → ziel | null   // Strahl gegen Relief/Meer, ohne neues Objekt je Aufruf
+  zelleUnter(strahl) → zelle | −1    // mit Küstenkorrektur (sichtbare Küste ≠ Rasterkante)
+  vorBild(camera, abstand)           // je Bild vor dem Zeichnen (Schilder, Burggröße)
+}
 ```
 `erstelleRenderer(canvas)` → `{ renderer, scene, camera, zeichnen() }` ·
-`erstelleKamera(camera, karte)` → `{ update(dt, eingabe), blickAuf(x, z, abstand?), ziel(), abstand() }`
+`erstelleKamera(camera, karte, ansicht)` → `{ update(dt, eingabe), blickAuf(x, z, abstand?), ziel(), abstand() }`
+
+### Eingabe — `erstelleEingabe(canvas)` in `src/eingabe.js`
+`lese()` → `{ x, z, rad, ziehenX, ziehenZ, zieht, maus: {x,y}|null (Gerätekoordinaten), mausPx: {x,y}|null,
+klicks[], tasten[] }`.
 
 ### Oberfläche — `erstelleHud(wurzel, karte, aktionen)` in `src/ui/hud.js`
-`aktionen = { pause(), tempo(t), modus(m), schliessen() }` → `{ aktualisiere(zustand, auswahl, tempo, pause, modus) }`.
-Das HUD ändert nie selbst den Spielstand.
+`aktionen = { pause(), tempo(t), modus(m), schliessen() }` →
+`{ aktualisiere(zustand, anzeige), taste(code) → boolean }` mit
+`anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht }` (`ueber`/`zelle` = Region/Zelle unter der
+Maus oder −1). `taste()` gibt true zurück, wenn das HUD die Taste verbraucht (H = Hilfe, Esc schließt zuerst die
+Hilfe). Das HUD ändert nie selbst den Spielstand.
 
 ### Testhilfen — `window.spiel`
 `spiel.takt(n)` rechnet n Spieltage und zeichnet · `spiel.zeige('Paris')` Kamera auf Region + wählen ·
-`spiel.europa()` Gesamtansicht · `spiel.bildzeit(n)` → Median/Max ms, Draw-Calls, Dreiecke ·
-`spiel.karte`, `spiel.zustand`, `spiel.ansicht`, `spiel.kamera`.
+`spiel.europa()` Gesamtansicht · `spiel.modus('gelaende')` · `spiel.bildzeit(n)` → Median/Max ms, Draw-Calls,
+Dreiecke · `spiel.zelleUnter(x, y)` / `spiel.regionUnter(x, y)` (Gerätekoordinaten) · `spiel.karte`,
+`spiel.zustand`, `spiel.ansicht`, `spiel.kamera`.
 
 ## 10. Zeit
 1 Simulationsschritt = 1 Spieltag. Jahr = 12 Monate × 30 Tage. Tempo 1× = 2 Tage/s (Jahr ≈ 3 min), dazu 2× und 4×,
@@ -145,6 +164,10 @@ Start pausiert. Werte in `data/zeit.js`.
 - Kein neues Dauerfenster ohne Absprache mit dem Nutzer. Neues kommt als Teil eines vorhandenen Fensters, als Reiter
   oder hinter „?“.
 - Zahlen nur, wenn man mit ihnen etwas entscheiden kann. Erklärungen stehen im Tooltip, nicht im Fenster.
+- Die **Hilfe** (H oder „?“) ist eine Klappe auf Abruf, kein Dauerfenster; sie darf neben dem Regionsfenster offen sein.
+- Am Mauszeiger steht **ein** Kästchen „Region · Wert des Filters“ — es ersetzt jede Legende.
+- Einnahmen/Ausgaben (ab M1) mit Vorzeichen +/−, **nicht** rot/grün (kollidiert mit Reichsfarben).
+- Hervorhebungen nicht in Gold/Gelb (kollidiert mit HRR/Aragón-Gelb und der Akzentfarbe).
 
 ## 12. Änderungsprotokoll
 | Datum | Runde | Was |

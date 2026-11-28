@@ -2,8 +2,8 @@
  * main.js — Einstieg: Karte erzeugen, Ansicht/Kamera/HUD verbinden, Spieluhr laufen lassen.
  *
  * ZWECK:  Hauptschleife. Simulation in festen Spieltagen (tick.js), Darstellung jedes Bild.
- * REGEL:  PROJEKT.md „Zeit“ und „Schnittstellen“. Hier steht keine Spielregel — nur Verdrahtung.
- * DEBUG:  `window.spiel` (siehe PROJEKT.md „Testhilfen“).
+ * REGEL:  PROJEKT.md §9 „Schnittstellen“ und §10 „Zeit“. Hier steht keine Spielregel — nur Verdrahtung.
+ * DEBUG:  `window.spiel` (PROJEKT.md „Testhilfen“).
  */
 import * as THREE from 'three';
 import { erstelleKarte } from './sim/karte/erzeugen.js';
@@ -24,10 +24,14 @@ const zustand = neuerZustand(karte, Math.max(0, spielerReich));
 
 const grafik = erstelleRenderer(canvas);
 const ansicht = erstelleKartenansicht(grafik.scene, karte);
-const kamera = erstelleKamera(grafik.camera, karte);
+const kamera = erstelleKamera(grafik.camera, karte, ansicht);
 const eingabe = erstelleEingabe(canvas);
 
+/** Laufzustand der Sitzung — gehört NICHT zum Spielstand (Tempo/Pause/Auswahl sind Bedienung, keine Regel). */
 const lauf = { pause: true, tempo: 1, auswahl: -1, rest: 0 };
+
+/** Was das HUD je Bild anzeigen soll (PROJEKT.md §9 „Oberfläche“). Ein Objekt, wird wiederverwendet. */
+const anzeige = { auswahl: -1, ueber: -1, zelle: -1, tempo: 1, pause: true, modus: 'politisch', mausPx: null, zieht: false };
 
 const hud = erstelleHud(/** @type {HTMLElement} */ (document.getElementById('hud')), karte, {
   pause: () => { lauf.pause = !lauf.pause; },
@@ -40,23 +44,26 @@ const hud = erstelleHud(/** @type {HTMLElement} */ (document.getElementById('hud
 const hauptstadt = karte.regionen.find((r) => r.reich === zustand.spieler);
 if (hauptstadt) kamera.blickAuf(hauptstadt.x, hauptstadt.z, 1400);
 
-// ── Auswahl per Strahl auf die Kartenebene ─────
+// ── Auswahl per Strahl gegen die Karte (Relief: siehe ansicht.zelleUnter) ─────
 const strahl = new THREE.Raycaster();
-const ebene = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-const treffer = new THREE.Vector3();
 const mausVektor = new THREE.Vector2();
 
-/** @returns {number} Regions-ID unter dem Bildpunkt oder −1 */
-function regionUnter(x, y) {
+/** @returns {number} Zelle unter dem Bildpunkt (Gerätekoordinaten) oder −1 */
+function zelleUnter(x, y) {
   mausVektor.set(x, y);
   strahl.setFromCamera(mausVektor, grafik.camera);
-  if (!strahl.ray.intersectPlane(ebene, treffer)) return -1;
-  const zelle = karte.weltZuZelle(treffer.x, treffer.z);
+  return ansicht.zelleUnter(strahl.ray);
+}
+
+/** @returns {number} Regions-ID unter dem Bildpunkt oder −1 (Meer, außerhalb) */
+function regionUnter(x, y) {
+  const zelle = zelleUnter(x, y);
   return zelle < 0 ? -1 : karte.region[zelle];
 }
 
 // ── Tasten mit Einmal-Wirkung ─────
 function tasteAusfuehren(code) {
+  if (hud.taste(code)) return; // das HUD verbraucht z. B. H (Hilfe) und Esc bei offener Hilfe
   if (code === 'Space') lauf.pause = !lauf.pause;
   else if (code === 'Escape') lauf.auswahl = -1;
   else if (code === 'KeyP') ansicht.setzeModus('politisch');
@@ -76,6 +83,25 @@ function uhr(dt) {
   if (tage === MAX_TAGE_PRO_BILD) lauf.rest = 0; // nach einem Ruckler nicht nachholen
 }
 
+/**
+ * Bringt Ansicht und HUD auf den Stand und zeichnet ein Bild. Auch von den Testhilfen benutzt.
+ * @param {{ maus: {x:number,y:number}|null, mausPx: {x:number,y:number}|null, zieht: boolean }} [e]
+ */
+function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false }) {
+  const zelle = e.maus && !e.zieht ? zelleUnter(e.maus.x, e.maus.y) : -1;
+  const ueber = zelle < 0 ? -1 : karte.region[zelle];
+  ansicht.aktualisiere(zustand.besitz);
+  ansicht.markiere(ueber);
+  ansicht.waehle(lauf.auswahl);
+  Object.assign(anzeige, {
+    auswahl: lauf.auswahl, ueber, zelle, tempo: lauf.tempo, pause: lauf.pause,
+    modus: ansicht.modus(), mausPx: e.mausPx, zieht: e.zieht,
+  });
+  hud.aktualisiere(zustand, anzeige);
+  ansicht.vorBild(grafik.camera, kamera.abstand());
+  grafik.zeichnen();
+}
+
 let letzteZeit = performance.now();
 function bild(jetzt) {
   const dt = Math.min(0.1, (jetzt - letzteZeit) / 1000);
@@ -85,15 +111,10 @@ function bild(jetzt) {
   for (const k of e.klicks) lauf.auswahl = regionUnter(k.x, k.y);
   kamera.update(dt, e);
   uhr(dt);
-
-  ansicht.aktualisiere(zustand.besitz);
-  ansicht.markiere(eingabe.maus.ueberKarte ? regionUnter(eingabe.maus.x, eingabe.maus.y) : -1);
-  ansicht.waehle(lauf.auswahl);
-  hud.aktualisiere(zustand, lauf.auswahl, lauf.tempo, lauf.pause, ansicht.modus());
-  grafik.zeichnen();
+  anzeigeAktualisieren(e);
   requestAnimationFrame(bild);
 }
 requestAnimationFrame(bild);
 document.getElementById('laden')?.remove();
 
-installiereTesthilfen({ karte, zustand, grafik, ansicht, kamera, hud, lauf, regionUnter, tick });
+installiereTesthilfen({ karte, zustand, grafik, ansicht, kamera, hud, lauf, regionUnter, zelleUnter, tick, anzeigeAktualisieren });

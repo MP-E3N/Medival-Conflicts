@@ -94,10 +94,29 @@ export function erstelleKartenansicht(scene, karte) {
     markiere(id) { if (id !== markiert) { markiert = id; neuFaerben(); } },
     /** @param {number} id −1 = keine */
     waehle(id) { if (id !== gewaehlt) { gewaehlt = id; neuFaerben(); } },
-    /** Höhe der Karte an einer Weltposition (Rohfassung: flach). */
+    /** Sichtbare Oberfläche an einer Weltposition in km (Rohfassung: flach). */
     hoeheBei: (_x, _z) => 0,
+    /**
+     * Schnittpunkt eines Strahls mit der sichtbaren Kartenoberfläche (Meer zählt auf Meereshöhe).
+     * Rohfassung: Ebene y = 0. Kein neues Objekt pro Aufruf — Ergebnis landet in `ziel`.
+     * @param {THREE.Ray} strahl @param {THREE.Vector3} ziel @returns {THREE.Vector3|null}
+     */
+    punktUnter(strahl, ziel) { return strahl.intersectPlane(BODEN, ziel); },
+    /**
+     * Rasterzelle unter einem Strahl; berücksichtigt, wo die sichtbare Küste von der Zelle abweicht.
+     * @param {THREE.Ray} strahl @returns {number} Zelle oder −1 außerhalb der Karte
+     */
+    zelleUnter(strahl) {
+      if (!this.punktUnter(strahl, trefferVorlage)) return -1;
+      return karte.weltZuZelle(trefferVorlage.x, trefferVorlage.z);
+    },
+    /** Einmal je Bild vor dem Zeichnen (Schilder, Burggröße je Zoom). Rohfassung: nichts zu tun. */
+    vorBild(_camera, _abstand) {},
   };
 }
+
+const BODEN = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const trefferVorlage = new THREE.Vector3();
 
 /** @returns {Uint8Array} 1 = Meerzelle direkt neben Land (heller Küstensaum) */
 function berechneKueste(karte) {

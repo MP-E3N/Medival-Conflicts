@@ -2,7 +2,8 @@
  * kamera.js — Strategiekamera: schräg von oben, verschieben und zoomen.
  *
  * ZWECK:   WASD/Pfeile oder rechte Maustaste ziehen = verschieben, Mausrad = zoomen (zum Mauszeiger hin).
- * LIEFERT: erstelleKamera(camera, karte) → { update(dt, eingabe), blickAuf(x, z, abstand?), ziel(), abstand() }
+ * LIEFERT: erstelleKamera(camera, karte, ansicht) → { update(dt, eingabe), blickAuf(x, z, abstand?), ziel(), abstand() }
+ *          `ansicht` liefert hoeheBei()/punktUnter() für „über dem Relief bleiben“ und „zum Mauszeiger zoomen“.
  * REGEL:   Liest nur die Eingabe, schreibt nur die THREE-Kamera. Bleibt über der Karte (Ränder geklemmt).
  * STAND:   ROHFASSUNG der Projektleitung — Feingefühl (Glättung, Neigung beim Zoomen) macht der Grafiker.
  */
@@ -14,8 +15,9 @@ const ABSTAND_MAX = 5200;  // km — fern: ganz Europa
 /**
  * @param {import('three').PerspectiveCamera} camera
  * @param {{ weltBreite: number, weltTiefe: number }} karte
+ * @param {{ hoeheBei: (x: number, z: number) => number }} [_ansicht] Rohfassung nutzt sie noch nicht
  */
-export function erstelleKamera(camera, karte) {
+export function erstelleKamera(camera, karte, _ansicht) {
   const ziel = { x: 0, z: 0 };
   let abstand = 2600;
   const neigung = (NEIGUNG_GRAD * Math.PI) / 180;
@@ -31,8 +33,9 @@ export function erstelleKamera(camera, karte) {
   return {
     /**
      * @param {number} dt Sekunden
-     * @param {{ x: number, z: number, rad: number, ziehenX: number, ziehenZ: number }} e
-     *   x/z: Tasten −1..1, rad: Zoom-Schritte, ziehenX/Z: mit der Maus gezogene Strecke in Bildschirmanteilen
+     * @param {{ x: number, z: number, rad: number, ziehenX: number, ziehenZ: number, maus: {x:number,y:number}|null }} e
+     *   x/z: Tasten −1..1, rad: Zoom-Schritte, ziehenX/Z: gezogene Strecke in Bildhöhen,
+     *   maus: Mausposition in Gerätekoordinaten (für „zum Mauszeiger zoomen“), null = nicht über der Karte
      */
     update(dt, e) {
       // WARUM Tempo ∝ Abstand: nah fein, fern schnell — jede Zoomstufe fühlt sich gleich an.

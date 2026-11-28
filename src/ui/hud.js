@@ -3,7 +3,8 @@
  *
  * ZWECK:   Zeigt Datum, Tempo, eigenes Reich und die gewählte Region. Leitlinie des Nutzers:
  *          „ein simples HUD, nicht so zugestopft“ (PROJEKT.md „Oberfläche“).
- * LIEFERT: erstelleHud(wurzel, karte, aktionen) → { aktualisiere(zustand, auswahl, tempo, pause, modus) }
+ * LIEFERT: erstelleHud(wurzel, karte, aktionen) → { aktualisiere(zustand, anzeige), taste(code) → boolean }
+ *          anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht } (PROJEKT.md §9)
  * REGEL:   Liest den Spielstand nur. Knöpfe rufen `aktionen.*` auf — sie ändern nie selbst den Zustand.
  *          Aufbauen + Aktualisieren: DOM einmal bauen, danach nur Texte setzen (sonst gehen Klicks verloren).
  * STAND:   ROHFASSUNG der Projektleitung — Gestaltung macht die Rolle Oberfläche.
@@ -49,13 +50,18 @@ export function erstelleHud(wurzel, karte, aktionen) {
 
   return {
     /**
-     * @param {import('../sim/zustand.js').Zustand} z
-     * @param {number} auswahl Regions-ID oder −1
-     * @param {number} tempo
-     * @param {boolean} pause
-     * @param {string} modus
+     * Tasten, die das HUD selbst verbraucht (Rohfassung: keine). Ab Runde 1: H = Hilfe, Esc schließt die Hilfe.
+     * @param {string} _code KeyboardEvent.code
+     * @returns {boolean} true = Taste verbraucht, main.js tut nichts weiter
      */
-    aktualisiere(z, auswahl, tempo, pause, modus) {
+    taste(_code) { return false; },
+    /**
+     * @param {import('../sim/zustand.js').Zustand} z
+     * @param {{ auswahl: number, ueber: number, zelle: number, tempo: number, pause: boolean, modus: string,
+     *   mausPx: {x:number,y:number}|null, zieht: boolean }} anzeige
+     */
+    aktualisiere(z, anzeige) {
+      const { auswahl, tempo, pause, modus } = anzeige;
       $('#hud-reich').textContent = karte.reiche[z.spieler].name;
       $('#hud-datum').textContent = datumText(z.tag);
       $('#hud-pause').classList.toggle('an', pause);
