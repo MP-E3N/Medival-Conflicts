@@ -141,4 +141,4 @@ Lernbuch `.claude/team/lernbuecher/leadprogrammierer.md`: 10 verdichtete Regeln 
 A vollständig · B 8 Befunde (1 Muss, 6 Soll, 1 Kann), davon 1 behoben + 1 durch diesen Branch behoben · C läuft
 auf main, Selbsttest grün, Mutationsprobe bestanden · D erledigt. → **bestanden, vorbehaltlich Abzeichnung.**
 
-**Abzeichnung Projektleitung:** ____________________ (Datum: __________)
+**Abzeichnung Projektleitung:** bestanden — A vollständig und begründet, B mit 8 echten Befunden (davon 1 Muss, selbst behoben), C läuft auf main (0 Fehler, Selbsttest 29/29, Mutationsprobe), D übernommen. Projektleitung, 2026-11-28.
