@@ -35,11 +35,15 @@ export const DESERTION_PROZENT = 10;
  * Zielzelle / 100. Meer: `seeProzent`; der Schritt Land → Meer kostet zusätzlich `einschiffenTage` × Tempo.
  * Meerengen (karte.meerengen) verbinden ihre Ufer direkt, ohne Einschiffen. Landen nur an eigener Küste.
  * WARUM Seefahrt: Ohne sie wären 11 von 67 Regionen unerreichbar (England ↛ Normandie, Byzanz ↛ Griechenland …).
+ * hoechstWegpunkte: so viele offene Halte darf ein Marsch haben, das Ziel eingeschlossen (= Rechtsklicks des Spielers,
+ * Runde 4, Entscheidung 3). WARUM 8: Ein Marsch mit 8 Halten quer durchs Reich ist schon 350–1.600 Zellen lang
+ * (Frühwarnung Runde 4: Frankreich ≈ 326 Tage) — mehr plant niemand, und der Spielstand bleibt klein (≤ 11 KB je Heer).
  */
 export const MARSCH = Object.freeze({
   tempoMeter: 25000,
   seeProzent: 100,
   einschiffenTage: 3,
+  hoechstWegpunkte: 8,
   // Prozent je Geländeart (Schlüssel aus data/gelaende.js); „meer“ steht hier nicht, dafür gilt seeProzent.
   gelaendeProzent: Object.freeze({ ebene: 100, wald: 150, huegel: 150, gebirge: 300, wueste: 200, steppe: 100, sumpf: 250 }),
 });
