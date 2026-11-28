@@ -4,11 +4,22 @@
  * ZWECK:   Sammelt Ereignisse zwischen zwei Bildern; `lese()` gibt sie gebündelt aus und setzt sie zurück.
  * LIEFERT: erstelleEingabe(canvas) → { lese(), maus }
  * REGEL:   Nur einmal erstellen (Fenster-Listener!). Spielaktionen laufen nicht hier, sondern über main.js.
- *          PROJEKT.md §9 „Eingabe“.
+ *          PROJEKT.md §9 „Eingabe“. Strg (M2b): beim Rechtsklick mitgeliefert (`strg` = Wegpunkt anhängen) und als
+ *          gehaltener Zustand (`lese().strg`, für die Vorschau ab dem letzten Wegpunkt).
+ * WARUM Strg-Schutz: Wer Strg für Wegpunkte hält und dabei mit W A S D die Karte schiebt, löst Browser-Kürzel aus.
+ *          Strg + S/D/A/P … fangen wir ab; Strg + W (Tab schließen) lässt kein Browser abfangen → solange Strg
+ *          gehalten wird, fragt der Browser vor dem Verlassen nach (beforeunload). Ohne Strg nie (Vite lädt sonst bei
+ *          jeder Codeänderung mit Rückfrage neu).
  */
+import { TASTEN, TEMPO_TASTEN } from './ui/tasten.js';
 
 /** Ab so vielen Bildpunkten Bewegung wird aus „rechte Taste gedrückt“ ein Ziehen der Karte (sonst Rechtsklick). */
 const ZIEH_SCHWELLE_PX = 5;
+/**
+ * Spieltasten, deren Browser-Kürzel mit Strg wir abfangen (Strg + S = Speichern, Strg + D = Lesezeichen …).
+ * WARUM aus der Tastentabelle: eine Wahrheit — kommt eine Spieltaste dazu, ist sie automatisch geschützt.
+ */
+const STRG_ABFANGEN = new Set([...Object.values(TASTEN), ...TEMPO_TASTEN].flatMap((t) => t.codes));
 
 /** @param {HTMLCanvasElement} canvas */
 export function erstelleEingabe(canvas) {
@@ -24,12 +35,15 @@ export function erstelleEingabe(canvas) {
   const maus = { x: 0, y: 0, px: 0, py: 0, ueberKarte: false };
   /** @type {{ x: number, y: number }[]} Linksklicks seit dem letzten lese() */
   let klicks = [];
-  /** @type {{ x: number, y: number }[]} Rechtsklicks OHNE Ziehen seit dem letzten lese() (Marschbefehl) */
+  /** @type {{ x: number, y: number, strg: boolean }[]} Rechtsklicks OHNE Ziehen seit dem letzten lese() (Marschbefehl) */
   let rechtsklicks = [];
   /** @type {string[]} Einmal-Tasten seit dem letzten lese() */
   let tasten = [];
+  /** Strg gerade gehalten (aus jedem Tasten- und Zeigerereignis, damit es auch nach Fokuswechsel stimmt). */
+  let strg = false;
 
   window.addEventListener('keydown', (e) => {
+    strg = e.ctrlKey;
     if (e.target instanceof HTMLInputElement) return;
     // WARUM: Hat ein Knopf den Fokus (per Tab erreicht), löst der Browser ihn mit Leertaste/Enter selbst aus —
     // würden wir die Taste zusätzlich auswerten, schaltete z. B. Pause doppelt (= gar nicht).
@@ -37,9 +51,15 @@ export function erstelleEingabe(canvas) {
     if (!e.repeat) tasten.push(e.code);
     gedrueckt.add(e.code);
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (e.ctrlKey && STRG_ABFANGEN.has(e.code)) e.preventDefault();
   });
-  window.addEventListener('keyup', (e) => gedrueckt.delete(e.code));
-  window.addEventListener('blur', () => gedrueckt.clear());
+  window.addEventListener('keyup', (e) => { strg = e.ctrlKey; gedrueckt.delete(e.code); });
+  window.addEventListener('blur', () => { strg = false; gedrueckt.clear(); });
+  window.addEventListener('beforeunload', (e) => {
+    if (!strg) return;
+    e.preventDefault();
+    e.returnValue = ''; // ältere Browser brauchen den Wert, damit sie nachfragen
+  });
 
   canvas.addEventListener('wheel', (e) => { rad += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -68,12 +88,14 @@ export function erstelleEingabe(canvas) {
   canvas.addEventListener('pointerup', (e) => {
     // WARUM Position aus dem Ereignis selbst: Ohne vorheriges pointermove (Touch, Tablet) wäre `maus` veraltet.
     mausSetzen(e);
+    strg = e.ctrlKey;
     if (e.button === 0) klicks.push({ x: maus.x, y: maus.y });
-    if (e.button === 2 && haelt && !zieht) rechtsklicks.push({ x: maus.x, y: maus.y });
+    if (e.button === 2 && haelt && !zieht) rechtsklicks.push({ x: maus.x, y: maus.y, strg: e.ctrlKey });
     if (e.button === 2 || e.button === 1) loslassen();
   });
   canvas.addEventListener('pointermove', (e) => {
     mausSetzen(e);
+    strg = e.ctrlKey;
     // WARUM Anteil der Bildhöhe: dann bewegt sich die Karte bei jeder Fenstergröße gleich weit mit.
     const hoeheBild = canvas.clientHeight || 1;
     if (haelt && !zieht && Math.hypot(e.clientX - druckStart.x, e.clientY - druckStart.y) >= ZIEH_SCHWELLE_PX) {
@@ -96,19 +118,19 @@ export function erstelleEingabe(canvas) {
   return {
     maus,
     /**
-     * @returns {{ x: number, z: number, rad: number, ziehenX: number, ziehenZ: number, zieht: boolean,
+     * @returns {{ x: number, z: number, rad: number, ziehenX: number, ziehenZ: number, zieht: boolean, strg: boolean,
      *   maus: { x: number, y: number } | null, mausPx: { x: number, y: number } | null,
-     *   klicks: { x: number, y: number }[], rechtsklicks: { x: number, y: number }[], tasten: string[] }}
-     *   x/z: Tasten −1..1 · rad: Zoom-Schritte · ziehenX/Z: gezogene Strecke in Bildhöhen ·
+     *   klicks: { x: number, y: number }[], rechtsklicks: { x: number, y: number, strg: boolean }[], tasten: string[] }}
+     *   x/z: Tasten −1..1 · rad: Zoom-Schritte · ziehenX/Z: gezogene Strecke in Bildhöhen · strg: gerade gehalten ·
      *   maus: Gerätekoordinaten (null = Maus nicht über der Karte) · mausPx: Bildpunkte ·
-     *   rechtsklicks: Rechtsklicks ohne Ziehen (Gerätekoordinaten)
+     *   rechtsklicks: Rechtsklicks ohne Ziehen (Gerätekoordinaten; strg = beim Loslassen gehalten → Wegpunkt)
      */
     lese() {
       const ueber = maus.ueberKarte;
       const e = {
         x: achse(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
         z: achse(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']),
-        rad, ziehenX, ziehenZ, zieht,
+        rad, ziehenX, ziehenZ, zieht, strg,
         maus: ueber ? { x: maus.x, y: maus.y } : null,
         mausPx: ueber ? { x: maus.px, y: maus.py } : null,
         klicks, rechtsklicks, tasten,
