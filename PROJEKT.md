@@ -61,13 +61,17 @@ In der Claude-App: Vorschau „bannerland“ (Port 5181).
 | Eingabe | Wirkung |
 |---|---|
 | W A S D / Pfeile | Karte verschieben |
-| rechte Maustaste ziehen | Karte verschieben |
-| Mausrad | zoomen |
+| rechte oder mittlere Maustaste ziehen | Karte verschieben |
+| Mausrad | zoomen (zum Mauszeiger hin) |
 | Linksklick | Region wählen (Regionsfenster) |
-| Esc | Auswahl aufheben |
+| Esc | erst Hilfe schließen, dann Auswahl aufheben |
 | Leertaste | Pause an/aus |
 | 1 / 2 / 3 | Tempo 1× / 2× / 4× |
 | P / G | Kartenfilter Reiche / Gelände |
+| H oder „?“ | Hilfe ein/aus |
+
+Die Tastentabelle steht auch in `src/ui/hilfe.js` — bei jeder Tastenänderung beide anpassen (bis zur zentralen
+Tastentabelle im Pflege-Durchgang).
 
 ## 7. Technik
 | Baustein | Wahl | Warum |
@@ -109,13 +113,29 @@ karte = {
                                  // flaeche in Zellen · gelaende = Kennzahl der häufigsten Geländeart
                                  // (Gleichstand → kleinere Kennzahl) · IDs ab Runde 1 eingefroren
   reiche:   [{ id, schluessel, name, farbe }],
-  meerengen: [...],              // ab Runde 1, für Seewege in M2 (Format legt der Kartenbauer fest)
+  meerengen: [{ name, zellen: [a, b], regionen: [ra, rb], breiteKm }],
+                                 // 10 Engen (Dardanellen, Bosporus, Messina, Øresund, Großer/Kleiner Belt,
+                                 // Kertsch, Gibraltar, Bonifacio, Dover); zellen = Landzellen an beiden Ufern;
+                                 // Grundlage der Seewege in M2 — NICHT in `nachbarn` enthalten
   zuWelt(lon, lat) → {x, z},  zelleZuWelt(zelle) → {x, z},  weltZuZelle(x, z) → zelle | −1
 }
 ```
 Regeln: Regionen wachsen nur über Land; ein Diagonalschritt nur, wenn eine der beiden geraden Nachbarzellen Land
 ist (sonst springen Regionen über Meerengen). Namen/Farben der Geländearten nur aus `data/gelaende.js`.
 `erstelleKarte({ regionen, reiche })` bleibt für kleine Testkarten erhalten.
+Regionseintrag in `data/regionen.js`: `{ name, ort, lon, lat, reich, anker?: [[lon, lat], …] }` — `anker` hängt Inseln
+ohne eigenen Hauptort an diese Region (z. B. Korsika → Sardinien). Übrige Inselstücke gehen an die Region mit der
+nächsten Küste. Wachstumskosten je Geländeart: `data/gelaende.js` (`wachstum`, `GELAENDE_REGELN`).
+
+### Kern — gemeinsame Hilfen in `src/kern/` (rein wie `src/sim/`, Besitz Lead-Programmierer)
+**Erst hier suchen, dann schreiben.**
+- `zufall.js`: `erstelleZufall(startwert) → { stand }` (JSON, gehört in den Spielstand) · `zufallZahl(z) → 0..<1` ·
+  `zufallGanz(z, min, max)` · `rauschen2(x, y, startwert) → 0..1` (ohne Zustand, für die Karte; Skala Zellen / 20)
+- `mathe.js`: `klemme(wert, min, max)` · `mische(a, b, t)` · `glatt(k0, k1, x)` · `abstandZuStrecke(px, py, ax, ay, bx, by)`
+- `format.js`: `zahlText(wert, nachkomma?)` („1.234.567“, echtes Minus) · `flaecheText(km2)` · `prozentText(anteil)`
+  — Jahreszahlen nicht damit formatieren
+- `farbe.js`: `hexZuRgb('#rrggbb') → [r, g, b]`
+- `pruefsumme.js`: `pruefsumme(...teile) → 0..2³²−1` (FNV-1a über Typed Arrays, Zahlen, Texte, Listen)
 
 ### Spielstand — `neuerZustand(karte, spielerReich)` in `src/sim/zustand.js`
 Reines JSON, Verweise nur über IDs. Ändern dürfen ihn nur `tick()` und ab M1 `befehl()`.

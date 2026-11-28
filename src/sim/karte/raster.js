@@ -1,7 +1,8 @@
 /**
  * raster.js — Landflächen (GeoJSON-Polygone) in ein Zellenraster umrechnen.
  *
- * ZWECK:    Liefert die Landmaske: 1 = Land, 0 = Meer, je Rasterzelle.
+ * ZWECK:    Liefert die Landmaske: 1 = Land, 0 = Meer, je Rasterzelle. Dieselbe Scanline füllt auch die
+ *           Landschaftszonen aus data/landschaft.js.
  * LIEST:    GeoJSON-FeatureCollection (data/geo/land.js), Gitter aus data/karte.js
  * SCHREIBT: nichts außerhalb des Rückgabewerts
  * REGEL:    Zeile 0 = Norden (latMax). Zellmitte entscheidet: liegt sie im Polygon, ist die Zelle Land.
@@ -27,6 +28,22 @@ export function rasterisiereLand(geo, g) {
     fuellePolygon(f.geometry.coordinates, g, land);
   }
   return land;
+}
+
+/**
+ * Füllt ein einzelnes Polygon (z. B. eine Landschaftszone) in eine eigene Maske.
+ * Der Ring wird geschlossen, falls der letzte Punkt nicht dem ersten entspricht.
+ * @param {number[][]} punkte [lon, lat] des Außenrings
+ * @param {Gitter} g
+ * @returns {Uint8Array} 1 = Zellmitte liegt im Polygon
+ */
+export function rasterisierePolygon(punkte, g) {
+  const maske = new Uint8Array(g.breite * g.hoehe);
+  const erster = punkte[0];
+  const letzter = punkte[punkte.length - 1];
+  const ring = erster[0] === letzter[0] && erster[1] === letzter[1] ? punkte : [...punkte, erster];
+  fuellePolygon([ring], g, maske);
+  return maske;
 }
 
 /**

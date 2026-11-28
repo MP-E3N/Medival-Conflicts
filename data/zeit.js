@@ -1,6 +1,7 @@
 /**
  * zeit.js — Spieluhr: Startjahr, Kalender, Tempo.
  *
+ * ZWECK:  Alle Zahlen der Spielzeit an einer Stelle (Kalender, Tempostufen, Schutz nach Rucklern).
  * REGEL:  PROJEKT.md „Zeit“. 1 Simulationsschritt = 1 Spieltag. Echtzeit mit Pause (wie im Genre üblich).
  * WARUM 2 Tage/s bei 1×: Ein Jahr dauert 3 Minuten. Ein Heer braucht für ganz Europa (~4000 km bei
  *        ~25 km/Tag) gut eine Minute — lang genug zum Reagieren, kurz genug gegen Leerlauf.

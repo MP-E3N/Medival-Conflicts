@@ -23,6 +23,9 @@ export function erstelleEingabe(canvas) {
 
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return;
+    // WARUM: Hat ein Knopf den Fokus (per Tab erreicht), löst der Browser ihn mit Leertaste/Enter selbst aus —
+    // würden wir die Taste zusätzlich auswerten, schaltete z. B. Pause doppelt (= gar nicht).
+    if ((e.code === 'Space' || e.code === 'Enter') && e.target instanceof HTMLButtonElement) return;
     if (!e.repeat) tasten.push(e.code);
     gedrueckt.add(e.code);
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -35,21 +38,28 @@ export function erstelleEingabe(canvas) {
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button === 2 || e.button === 1) { zieht = true; canvas.setPointerCapture(e.pointerId); }
   });
-  canvas.addEventListener('pointerup', (e) => {
-    if (e.button === 0) klicks.push({ x: maus.x, y: maus.y });
-    if (e.button === 2 || e.button === 1) zieht = false;
-  });
-  canvas.addEventListener('pointermove', (e) => {
+  /** Übernimmt die Zeigerposition eines Ereignisses in `maus`. */
+  function mausSetzen(e) {
     const r = canvas.getBoundingClientRect();
     maus.px = e.clientX - r.left;
     maus.py = e.clientY - r.top;
     maus.x = (maus.px / r.width) * 2 - 1;
     maus.y = -(maus.py / r.height) * 2 + 1;
     maus.ueberKarte = true;
+  }
+  canvas.addEventListener('pointerup', (e) => {
+    // WARUM Position aus dem Ereignis selbst: Ohne vorheriges pointermove (Touch, Tablet) wäre `maus` veraltet.
+    mausSetzen(e);
+    if (e.button === 0) klicks.push({ x: maus.x, y: maus.y });
+    if (e.button === 2 || e.button === 1) zieht = false;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    mausSetzen(e);
     if (zieht) {
       // WARUM Anteil der Bildhöhe: dann bewegt sich die Karte bei jeder Fenstergröße gleich weit mit.
-      ziehenX += e.movementX / r.height;
-      ziehenZ += e.movementY / r.height;
+      const hoeheBild = canvas.clientHeight || 1;
+      ziehenX += e.movementX / hoeheBild;
+      ziehenZ += e.movementY / hoeheBild;
     }
   });
   // WARUM pointerleave: Über dem HUD (eigene Elemente) soll weder Hover-Name noch Markierung erscheinen.
