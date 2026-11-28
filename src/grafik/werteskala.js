@@ -15,10 +15,14 @@
 import { hexZuRgb } from '../kern/farbe.js';
 import { klemme, mische } from '../kern/mathe.js';
 
-/** Farbreihen je Wertefilter: hell (wenig) → kräftig (viel). */
+/**
+ * Farbreihen je Wertefilter: hell (wenig) → kräftig (viel).
+ * WARUM diese Töne (Testrunde 2): Petrol floss an Küsten ins Meer (ΔE 10), Weinbraun las sich wie „Gefahr“.
+ * Moosgrün und Umbra liegen jede Stufe, auch gedämpft und geschummert, ≥ 31 ΔE vom Meer entfernt.
+ */
 const SKALEN = {
-  einnahmen: { von: '#efe6d2', bis: '#1f5f6b' }, // Pergament → Petrol
-  ausgaben: { von: '#efe6d2', bis: '#6e2a33' },  // Pergament → Weinbraun
+  einnahmen: { von: '#efe6d2', bis: '#46602a' }, // Pergament → Moosgrün
+  ausgaben: { von: '#efe6d2', bis: '#654529' },  // Pergament → Umbra (ohne Rotstich, Farbton ≈ 65°)
 };
 export const WERTE_MODI = Object.keys(SKALEN);
 const STUFEN = 5;
@@ -44,7 +48,8 @@ const KEIN_REICH = 255;
 export function stufenGrenzen(werte) {
   const w = werte.filter((v) => v !== null && Number.isFinite(v)).sort((a, b) => a - b);
   if (w.length === 0 || w[w.length - 1] <= w[0]) return null;
-  const quantil = (p) => w[Math.min(w.length - 1, Math.floor(p * w.length))];
+  // Schwelle = letzter Wert des unteren Fünftels (zählt zur unteren Stufe) → 100 Werte verteilen sich 20/20/20/20/20.
+  const quantil = (p) => w[Math.max(0, Math.ceil(p * w.length) - 1)];
   return { schwellen: [quantil(0.2), quantil(0.4), quantil(0.6), quantil(0.8)], max: w[w.length - 1] };
 }
 
