@@ -29,7 +29,7 @@ const spielerReich = karte.reiche.findIndex((r) => r.schluessel === 'frankreich'
 const zustand = neuerZustand(karte, Math.max(0, spielerReich));
 
 const grafik = erstelleRenderer(canvas);
-const ansicht = erstelleKartenansicht(grafik.scene, karte);
+const ansicht = erstelleKartenansicht(grafik.scene, karte, canvas);
 const kamera = erstelleKamera(grafik.camera, karte, ansicht);
 const eingabe = erstelleEingabe(canvas);
 
@@ -187,7 +187,8 @@ function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false, strg
     ansichtTag = zustand.tag;
     ansicht.setzeWerte('einnahmen', kartenWerte(zustand, karte, 'einnahmen'), zustand.spieler);
     ansicht.setzeWerte('ausgaben', kartenWerte(zustand, karte, 'ausgaben'), zustand.spieler);
-    ansicht.setzeHeere(heereAnsicht(zustand, karte));
+    // tag: am selben Tag umgelenkt → die Figur gleitet vom alten Ort aus (Übergang, grafik/heeruebergang.js).
+    ansicht.setzeHeere(heereAnsicht(zustand, karte), zustand.tag);
     heerauswahl.pruefe();
   }
   ansicht.markiere(ueber);
