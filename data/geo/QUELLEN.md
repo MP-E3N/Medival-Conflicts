@@ -8,5 +8,9 @@
 vollständige Karte bräuchte es die ungeschnittenen Natural-Earth-Daten. Das wäre ein Download und braucht
 vorher die Zustimmung des Nutzers.
 
-Regionen, Reiche und Gebirge sind **eigene Festlegungen** (historische Hauptorte um 1200, Allgemeinwissen) in
-`data/regionen.js`, `data/reiche.js` und `data/gebirge.js`, nicht aus einem anderen Spiel übernommen.
+Regionen, Reiche, Gebirge und Landschaftszonen sind **eigene Festlegungen** (historische Hauptorte um 1200,
+grobe Nachzeichnung aus Allgemeinwissen) in `data/regionen.js`, `data/reiche.js`, `data/gebirge.js` und
+`data/landschaft.js`, nicht aus einem anderen Spiel übernommen.
+
+**Korrekturen am Raster** (`MEERENGEN` in `data/karte.js`): Die Dardanellen sind bei 0,1° zu schmal und werden
+als 1-Zellen-Kanal aufgeschnitten; zwei Zellen stellen die Halbinsel Gallipoli wieder her (Runde 1).
