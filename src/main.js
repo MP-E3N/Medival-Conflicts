@@ -29,7 +29,9 @@ const spielerReich = karte.reiche.findIndex((r) => r.schluessel === 'frankreich'
 const zustand = neuerZustand(karte, Math.max(0, spielerReich));
 
 const grafik = erstelleRenderer(canvas);
-const ansicht = erstelleKartenansicht(grafik.scene, karte, canvas);
+// WARUM ohne Leinwand: Die Leinwand füllt das Fenster; mit ihr läse die Ansicht je Bild clientWidth nach den
+// DOM-Änderungen des HUD (= erzwungenes Layout, Abnahme Runde 4, Kann 4).
+const ansicht = erstelleKartenansicht(grafik.scene, karte);
 const kamera = erstelleKamera(grafik.camera, karte, ansicht);
 const eingabe = erstelleEingabe(canvas);
 
