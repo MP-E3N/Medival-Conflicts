@@ -42,6 +42,12 @@ export const RELIEF_FRAGMENT = /* glsl */ `
     return f;
   }
   vec3 regionFarbe(float id) { return hervorheben(texelFetch(uRegionFarben, ivec2(int(id), 0), 0).rgb, id); }
+  /** Gewichte der kubischen B-Spline für die Zellen −1, 0, +1, +2 bei Lage t (Summe 1). */
+  vec4 bspline(float t) {
+    float t2 = t * t;
+    float t3 = t2 * t;
+    return vec4((1.0 - t) * (1.0 - t) * (1.0 - t), 3.0 * t3 - 6.0 * t2 + 4.0, -3.0 * t3 + 3.0 * t2 + 3.0 * t + 1.0, t3) / 6.0;
+  }
   /** Deckung einer Linie der Breite b (px) im Abstand px von ihrer Mitte, mit 1 px weicher Kante. */
   float linie(float px, float b) { return 1.0 - smoothstep(0.5 * b - 0.5, 0.5 * b + 0.5, px); }
 
@@ -52,13 +58,12 @@ export const RELIEF_FRAGMENT = /* glsl */ `
     ivec2 c0 = ivec2(g0);
     float w[4] = float[4]((1.0 - t.x) * (1.0 - t.y), t.x * (1.0 - t.y), (1.0 - t.x) * t.y, t.x * t.y);
     ivec2 o[4] = ivec2[4](ivec2(0, 0), ivec2(1, 0), ivec2(0, 1), ivec2(1, 1));
-    float id[4], grenze[4], land[4], gel[4];
+    float id[4], grenze[4], land[4];
     float kueste = 0.0;
     for (int i = 0; i < 4; i++) {
       vec4 z = texelFetch(uZellen, clamp(c0 + o[i], ivec2(0), ivec2(uGitter) - 1), 0);
       id[i] = floor(z.r * 255.0 + 0.5);
       grenze[i] = z.g;
-      gel[i] = floor(z.b * 255.0 + 0.5);
       land[i] = step(uKuestenSchwelle, z.a);
       kueste += w[i] * z.a;
     }
@@ -92,13 +97,20 @@ export const RELIEF_FRAGMENT = /* glsl */ `
       float mischen = z2 == b ? 0.0 : 0.5 * (1.0 - clamp(grenzPx, 0.0, 1.0));
       farbe = mix(regionFarbe(id[b]), regionFarbe(id[z2]), mischen);
     } else {
-      // Gelände: weich gemischt (Landschaften gehen ineinander über), Meerzellen zählen nicht mit
+      // Gelände: kubische B-Spline über 4 × 4 Zellen — Landschaften gehen weich ineinander über, ohne die
+      // Klötzchen einer Mischung aus nur 4 Zellen. Meerzellen zählen nicht mit.
+      vec4 wx = bspline(t.x);
+      vec4 wy = bspline(t.y);
       vec3 s = vec3(0.0);
       float ws = 0.0;
-      for (int i = 0; i < 4; i++) {
-        float wi = w[i] * land[i];
-        s += wi * hervorheben(texelFetch(uGelaendeFarben, ivec2(int(gel[i]), 0), 0).rgb, id[i]);
-        ws += wi;
+      for (int j = 0; j < 4; j++) {
+        for (int i = 0; i < 4; i++) {
+          vec4 z = texelFetch(uZellen, clamp(c0 + ivec2(i - 1, j - 1), ivec2(0), ivec2(uGitter) - 1), 0);
+          float wi = wx[i] * wy[j] * step(uKuestenSchwelle, z.a);
+          vec3 f = texelFetch(uGelaendeFarben, ivec2(int(floor(z.b * 255.0 + 0.5)), 0), 0).rgb;
+          s += wi * hervorheben(f, floor(z.r * 255.0 + 0.5));
+          ws += wi;
+        }
       }
       farbe = s / max(ws, 1e-4);
     }

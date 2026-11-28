@@ -19,6 +19,7 @@
  */
 
 import { grenzfeld } from './grenzketten.js';
+import { klemme } from '../kern/mathe.js';
 
 /** km: Höhe der Meeresfläche (meer.js zeichnet sie hier). */
 export const MEERESSPIEGEL = 0;
@@ -80,7 +81,7 @@ export function erstelleHoehenfeld(karte) {
     for (let i = 0; i < breite; i++) {
       const k = j * breite + i;
       let h;
-      if (land[k]) h = SOCKEL + Math.min(1, Math.max(0, hoehenwert[k])) * UEBERHOEHUNG;
+      if (land[k]) h = SOCKEL + klemme(hoehenwert[k], 0, 1) * UEBERHOEHUNG;
       else h = nebenLand(land, breite, hoehe, i, j) ? SOCKEL : -MEERESTIEFE;
       werte[k] = h;
       if (h > max) max = h;
@@ -265,11 +266,11 @@ function gitter(feld, x, z) {
   if (!(fx >= -RAND_TOLERANZ && fz >= -RAND_TOLERANZ && fx <= feld.breite - 1 + RAND_TOLERANZ && fz <= feld.hoehe - 1 + RAND_TOLERANZ)) {
     return null;
   }
-  const i = Math.max(0, Math.min(feld.breite - 2, Math.floor(fx)));
-  const j = Math.max(0, Math.min(feld.hoehe - 2, Math.floor(fz)));
+  const i = klemme(Math.floor(fx), 0, feld.breite - 2);
+  const j = klemme(Math.floor(fz), 0, feld.hoehe - 2);
   lage.a = j * feld.breite + i;
-  lage.u = Math.min(1, Math.max(0, fx - i));
-  lage.v = Math.min(1, Math.max(0, fz - j));
+  lage.u = klemme(fx - i, 0, 1);
+  lage.v = klemme(fz - j, 0, 1);
   return lage;
 }
 

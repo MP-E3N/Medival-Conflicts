@@ -16,6 +16,7 @@
  *          aus dem Abstandsfeld entstehen Füllung und Linie an derselben Stelle, folgen dem Relief von selbst und
  *          kosten keinen Draw-Call. Ein Besitzwechsel ändert nur die Farbtabelle.
  */
+import { abstandZuStrecke } from '../kern/mathe.js';
 
 /** Mittel-Runden ([1 2 1]) gegen Treppen: 6 Runden glätten über ≈ ±2 Zellen. */
 const MITTEL_RUNDEN = 6;
@@ -198,7 +199,7 @@ export function grenzAbstaende(breite, hoehe, kennung, ketten, maxZellen) {
         for (let x = x0; x <= x1; x++) {
           const i = y * breite + x;
           if (kennung[i] !== k.a && kennung[i] !== k.b) continue; // nur Grenzen der eigenen Region zählen
-          const a = abstandZurStrecke(x + 0.5, y + 0.5, ax, ay, bx, by);
+          const a = abstandZuStrecke(x + 0.5, y + 0.5, ax, ay, bx, by);
           if (a < d[i]) d[i] = a;
         }
       }
@@ -211,11 +212,3 @@ export function grenzAbstaende(breite, hoehe, kennung, ketten, maxZellen) {
 
 /** Zellen: so nah darf die geglättete Grenze einer Zellmitte höchstens kommen. */
 const MIN_ABSTAND = 0.05;
-
-function abstandZurStrecke(px, py, ax, ay, bx, by) {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const l2 = dx * dx + dy * dy;
-  const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
-}

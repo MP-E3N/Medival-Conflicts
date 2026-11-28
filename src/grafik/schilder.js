@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { klemme } from '../kern/mathe.js';
 import { innersteZellen } from './abstandsfelder.js';
 import { hoeheBei } from './hoehe.js';
 import './schilder.css';
@@ -100,7 +101,7 @@ export function erstelleSchilder(karte, feld, burgen) {
       const anker = innersteZellen(karte.breite, karte.hoehe, kennung, reiche.length, karte.zellBreite, karte.zellTiefe);
       reiche.forEach((s, id) => {
         setzeAnker(s, anker.zelle[id]);
-        const px = Math.round(Math.min(REICH_PX_MAX, Math.max(REICH_PX_MIN, REICH_PX_MIN + Math.sqrt(anker.flaeche[id]) * REICH_PX_JE_WURZEL)));
+        const px = Math.round(klemme(REICH_PX_MIN + Math.sqrt(anker.flaeche[id]) * REICH_PX_JE_WURZEL, REICH_PX_MIN, REICH_PX_MAX));
         groesseSetzen(s, px);
       });
       reichFolge = reiche.map((_, id) => id).filter((id) => anker.flaeche[id] > 0).sort((a, b) => anker.flaeche[b] - anker.flaeche[a]);

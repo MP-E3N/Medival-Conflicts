@@ -14,9 +14,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hoeheBei, landAnteil } from './hoehe.js';
+import { klemme, mische } from '../kern/mathe.js';
 
-/** Burgbreite in km je km Kameraabstand → bei jedem Zoom etwa 14–16 Bildpunkte breit. */
-const BREITE_JE_ABSTAND = 0.012;
+/** Burgbreite in km je km Kameraabstand → nah etwa 16, fern etwa 10 Bildpunkte breit. */
+const BREITE_JE_ABSTAND = { nah: 0.013, fern: 0.008 };
+/** km Kameraabstand für „nah“ und „fern“ (dazwischen logarithmisch). WARUM fern kleiner: 100 Burgen sollen
+ * ganz Europa nicht zustellen. */
+const ABSTAND_NAH = 150;
+const ABSTAND_FERN = 5000;
 const BREITE_MIN = 1.2;
 const BREITE_MAX = 70;
 /** Erst ab dieser relativen Änderung werden die Matrizen neu geschrieben. */
@@ -74,7 +79,8 @@ export function erstelleHoldings(karte, feld) {
     },
     /** @param {number} abstand Kameraabstand in km */
     vorBild(abstand) {
-      const s = Math.min(BREITE_MAX, Math.max(BREITE_MIN, abstand * BREITE_JE_ABSTAND));
+      const t = klemme(Math.log(abstand / ABSTAND_NAH) / Math.log(ABSTAND_FERN / ABSTAND_NAH), 0, 1);
+      const s = klemme(abstand * mische(BREITE_JE_ABSTAND.nah, BREITE_JE_ABSTAND.fern, t), BREITE_MIN, BREITE_MAX);
       if (Math.abs(s - massstab) > massstab * MASSSTAB_SCHWELLE) setzeMassstab(s);
     },
     entsorge() { burgGeo.dispose(); bannerGeo.dispose(); burgMaterial.dispose(); bannerMaterial.dispose(); burgen.dispose(); banner.dispose(); },

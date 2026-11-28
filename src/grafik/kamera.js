@@ -11,6 +11,7 @@
  * DEBUG:   spiel.kamera.ziel(), spiel.kamera.abstand()
  */
 import * as THREE from 'three';
+import { klemme, mische } from '../kern/mathe.js';
 
 const NEIGUNG_FERN_GRAD = 60;   // Blickwinkel unter der Waagerechten bei ganz Europa
 const NEIGUNG_NAH_GRAD = 42;    // … bei nächstem Zoom
@@ -39,13 +40,13 @@ export function erstelleKamera(camera, karte, ansicht) {
   const punkt = new THREE.Vector3();
 
   function neigung(abstand) {
-    const t = Math.min(1, Math.max(0, Math.log(abstand / ABSTAND_MIN) / Math.log(NEIGUNG_VOLL_FERN / ABSTAND_MIN)));
-    return ((NEIGUNG_NAH_GRAD + (NEIGUNG_FERN_GRAD - NEIGUNG_NAH_GRAD) * t) * Math.PI) / 180;
+    const t = klemme(Math.log(abstand / ABSTAND_MIN) / Math.log(NEIGUNG_VOLL_FERN / ABSTAND_MIN), 0, 1);
+    return (mische(NEIGUNG_NAH_GRAD, NEIGUNG_FERN_GRAD, t) * Math.PI) / 180;
   }
-  const klemmeAbstand = (a) => Math.max(ABSTAND_MIN, Math.min(ABSTAND_MAX, a));
+  const klemmeAbstand = (a) => klemme(a, ABSTAND_MIN, ABSTAND_MAX);
   function klemmeZiel(p) {
-    p.x = Math.max(-karte.weltBreite / 2, Math.min(karte.weltBreite / 2, p.x));
-    p.z = Math.max(-karte.weltTiefe / 2, Math.min(karte.weltTiefe / 2, p.z));
+    p.x = klemme(p.x, -karte.weltBreite / 2, karte.weltBreite / 2);
+    p.z = klemme(p.z, -karte.weltTiefe / 2, karte.weltTiefe / 2);
   }
 
   function anwenden() {
