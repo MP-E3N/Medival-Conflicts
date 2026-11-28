@@ -3,12 +3,13 @@
  *
  * ZWECK:  punktAufWeg/wegLaenge (Ränder, Weglänge 0, Klemmung, Versatz im Puffer), stellplatz ab Rang 4,
  *         staerkeStufe genau an den Schwellen, strahlZuSaeule (Treffer, daneben, Klemmung, hinter der Kamera,
- *         senkrechter Strahl).
+ *         senkrechter Strahl stetig), Übergang beim Umlenken (uebergangsArt je Fall, uebergangsFaktor).
  * REGEL:  Erwartete Werte von Hand gerechnet (3-4-5-Dreiecke), nicht mit derselben Formel nachgerechnet.
  * DEBUG:  `node tests/grafik-heerweg.mjs`
  */
 import {
   STAERKE_SCHWELLEN, STELLPLAETZE, staerkeStufe, stellplatz, wegLaenge, punktAufWeg, strahlZuSaeule,
+  UEBERGANG, uebergangsArt, uebergangsFaktor,
 } from '../src/grafik/heerweg.js';
 import { pruefe, bericht } from './hilfen.mjs';
 
@@ -78,8 +79,26 @@ pruefe('strahlZuSaeule senkrechter Strahl: Abstand = waagrechter Versatz 0,3, t 
   nah(senkrecht.abstand, 0.3, 1e-9) && Number.isFinite(senkrecht.t) && senkrecht.t > 0, `t ${senkrecht.t}, abstand ${senkrecht.abstand}`);
 strahlZuSaeule({ x: 0.3, y: 10, z: 0 }, norm(1e-4, -1, 0), 0, 0, 0, 1, r);
 pruefe('… fast senkrechter Strahl (1e-4 geneigt): fast gleicher Abstand (±1 m)', nah(r.abstand, senkrecht.abstand, 1e-3), `${r.abstand}`);
-// BEFUND (Prüfer Runde 3, kein FEHLER, weil t nur zur Reihenfolge dient): Der Sonderfall nimmt s = y − o.y; der
-// Grenzwert der allgemeinen Formel ist o.y − y. Senkrecht von oben trifft t dadurch den Fuß (10) statt die Spitze (9).
-if (!nah(r.t, senkrecht.t, 0.01)) console.log(`  HINWEIS strahlZuSaeule: t springt beim senkrechten Strahl von ${r.t.toFixed(3)} auf ${senkrecht.t.toFixed(3)} (heerweg.js, Sonderfall nenner ≤ 1e-9)`);
+// Befund Prüfer Runde 3, behoben Runde 4: Der Sonderfall nahm s = y − o.y (Fuß, t = 10); der Grenzwert der allgemeinen
+// Formel ist o.y − y → senkrecht von oben trifft t die Spitze der 1 km hohen Säule (t = 9), stetig zum fast senkrechten.
+pruefe('strahlZuSaeule senkrecht von oben: t = 9 (Spitze), nicht 10 (Fuß)', nah(senkrecht.t, 9, 1e-9), `t ${senkrecht.t}`);
+pruefe('… und stetig: fast senkrechter Strahl hat fast dasselbe t (±10 m)', nah(r.t, senkrecht.t, 0.01), `${r.t} gegen ${senkrecht.t}`);
+
+// ── Übergang beim Umlenken (Runde 4, Entscheidung 7) ─────
+const { KEINER, BEHALTEN, NEU } = UEBERGANG;
+pruefe('uebergangsArt: gleicher Tag, neuer Weg (Befehl) → NEU', uebergangsArt(5, 5, false, false) === NEU);
+pruefe('uebergangsArt: gleicher Tag, Weg unverändert (Befehl für ein anderes Heer) → laufenden behalten',
+  uebergangsArt(5, 5, true, false) === BEHALTEN);
+pruefe('uebergangsArt: nächster Tag, Weg stetig (gewöhnlicher Tageswechsel) → KEINER', uebergangsArt(5, 6, false, true) === KEINER);
+pruefe('uebergangsArt: nächster Tag, Weg nicht stetig (Befehl im Bild des Tageswechsels) → NEU', uebergangsArt(5, 6, false, false) === NEU);
+pruefe('uebergangsArt: mehrere Tage auf einmal (spiel.takt) → KEINER, Figur steht sofort am neuen Ort',
+  uebergangsArt(5, 9, false, false) === KEINER);
+pruefe('uebergangsArt: Tag unbekannt (Aufrufer ohne Tag, −1) → KEINER wie in Runde 3',
+  uebergangsArt(-1, 5, false, false) === KEINER && uebergangsArt(5, -1, false, false) === KEINER &&
+  uebergangsArt(5, undefined, false, false) === KEINER);
+pruefe('uebergangsFaktor: 1 beim Start, 0 bei Tagesende, linear dazwischen',
+  nah(uebergangsFaktor(0.2, 0.2), 1) && nah(uebergangsFaktor(1, 0.2), 0) && nah(uebergangsFaktor(0.6, 0.2), 0.5));
+pruefe('uebergangsFaktor: geklemmt (vor dem Start 1, nach Tagesende 0) und Start bei 1 → 0, kein NaN',
+  nah(uebergangsFaktor(0.1, 0.2), 1) && nah(uebergangsFaktor(1.5, 0.2), 0) && uebergangsFaktor(1, 1) === 0);
 
 bericht('grafik-heerweg');

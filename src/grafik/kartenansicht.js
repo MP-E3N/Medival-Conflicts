@@ -1,18 +1,20 @@
 /**
  * kartenansicht.js — setzt die Europakarte zusammen: Relief (mit Färbung und Grenzen), Meer, Holdings, Namen,
- *                    Heer-Figuren und Marschroute.
+ *                    Heer-Figuren, Marschroute, Vorschau und Wegmarken.
  *
  * ZWECK:   Einziger Einstieg der Grafik für main.js. Die Teile stehen in eigenen Dateien; hier werden sie
  *          gebaut, in die Szene gehängt und hinter der Schnittstelle aus PROJEKT.md §9 „Grafik“ verbunden.
- * LIEFERT: erstelleKartenansicht(scene, karte) → { setzeModus, modus, setzeWerte, aktualisiere, markiere, waehle,
- *          setzeHeere, waehleHeer, heerUnter, zeigeRoute, hoeheBei, punktUnter, zelleUnter, vorBild }
- *          (+ Debug: teile, info(), heerLage(id), entsorge())
+ * LIEFERT: erstelleKartenansicht(scene, karte, leinwand?) → { setzeModus, modus, setzeWerte, aktualisiere, markiere,
+ *          waehle, setzeHeere, waehleHeer, heerUnter, holdingUnter, zeigeRoute, zeigeVorschau, hoeheBei, punktUnter,
+ *          zelleUnter, vorBild } (+ Debug: teile, info(), heerLage(id), entsorge())
  * LIEST:   karte (unveränderlich), besitz[] und Heer-Liste aus dem Spielstand bzw. den Abfragen (nur lesen)
  * REGEL:   Schreibt nie in Karte oder Spielstand. Hover/Auswahl ändern nur Uniforms, ein Besitzwechsel nur
  *          die Farbtabelle (256 Texel), Bannerfarben und Reichsschilder — nie das Relief.
  *          Draw-Calls: Meer, Relief, Burgen, Banner = 4 (Grenzen zeichnet der Relief-Shader mit); mit Heeren
- *          + Figuren, Heer-Banner, Auswahl-Ring, Route = höchstens 8.
- * DEBUG:   spiel.ansicht.info() → sichtbare Schilder, Höhe, Heere; spiel.ansicht.entsorge() gibt alles frei.
+ *          + Figuren, Heer-Banner, Auswahl-Ring, Route, Vorschau, Wegmarken = höchstens 10.
+ * WARUM Bildmaße hier: km je Bildpunkt (Picking-Mindestradien) und die Linienauflösung brauchen dieselbe Bildgröße —
+ *          EINE Messung je Bild statt dreimal `window.*` (Pflege Runde 4).
+ * DEBUG:   spiel.ansicht.info() → sichtbare Schilder, Höhe, Heere, Übergänge, Marker; spiel.ansicht.entsorge().
  */
 import { erstelleHoehenfeld, hoeheBei, strahlTreffer, zelleAmPunkt } from './hoehe.js';
 import { erstelleFaerbung } from './faerbung.js';
@@ -22,21 +24,28 @@ import { erstelleHoldings } from './holdings.js';
 import { erstelleSchilder } from './schilder.js';
 import { erstelleHeere } from './heere.js';
 import { erstelleRoute } from './route.js';
+import { erstelleWegmarken } from './wegmarken.js';
 
 /**
  * @param {import('three').Scene} scene
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
+ * @param {HTMLElement | null} [leinwand] Zeichenfläche; ohne: das Fenster (#leinwand füllt es, style.css)
  */
-export function erstelleKartenansicht(scene, karte) {
+export function erstelleKartenansicht(scene, karte, leinwand = null) {
+  /** Bildgröße in CSS-Pixeln und km je Bildpunkt je km Abstand — je Bild in vorBild() gemessen. */
+  const bild = { breite: 1, hoehe: 1, kmJePx: 0 };
   const feld = erstelleHoehenfeld(karte);
   const faerbung = erstelleFaerbung(karte, feld);
   const relief = erstelleRelief(feld, faerbung.material);
   const meer = erstelleMeer(karte);
   const holdings = erstelleHoldings(karte, feld);
   const schilder = erstelleSchilder(karte, feld, holdings.orte);
-  const heere = erstelleHeere(karte, feld, holdings.orte);
-  const route = erstelleRoute(feld);
-  scene.add(meer.mesh, relief, holdings.gruppe, schilder.gruppe, heere.gruppe, route.linie);
+  const heere = erstelleHeere(karte, feld, holdings.orte, bild);
+  const route = erstelleRoute(feld, 'marsch');
+  const vorschau = erstelleRoute(feld, 'vorschau');
+  const marken = erstelleWegmarken(feld);
+  const objekte = [meer.mesh, relief, holdings.gruppe, schilder.gruppe, heere.gruppe, route.linie, vorschau.linie, marken.mesh];
+  scene.add(...objekte);
 
   /** @type {number[]} zuletzt gezeichneter Besitz (Reichs-ID je Region) */
   let besitz = [];
@@ -50,10 +59,23 @@ export function erstelleKartenansicht(scene, karte) {
 
   /** Treffer-Vorlage für zelleUnter (kein neues Objekt je Aufruf) */
   const treffer = { x: 0, y: 0, z: 0 };
+  /** Alias Runde 4 (`zeigeRoute(p, true)` = Vorschau wie in Runde 3): die Vorschau ersetzt dort den Marsch. */
+  let alteVorschau = false;
+
+  function bildMessen(camera) {
+    bild.breite = Math.max(1, leinwand ? leinwand.clientWidth : window.innerWidth);
+    bild.hoehe = Math.max(1, leinwand ? leinwand.clientHeight : window.innerHeight);
+    bild.kmJePx = (2 * Math.tan((camera.fov * Math.PI) / 360)) / bild.hoehe;
+  }
+  /** @param {ArrayLike<number> | null} punkte */
+  function vorschauZeigen(punkte) { vorschau.zeige(punkte); marken.setzeVorschau(punkte); }
 
   return {
     // orte = Burg-Standort je Region (= holdingPunkt der Sim, mit Höhe y) — Debug und Testheere
-    teile: { relief, meer: meer.mesh, holdings: holdings.gruppe, schilder: schilder.gruppe, heere: heere.gruppe, route: route.linie, orte: holdings.orte },
+    teile: {
+      relief, meer: meer.mesh, holdings: holdings.gruppe, schilder: schilder.gruppe, heere: heere.gruppe,
+      route: route.linie, vorschau: vorschau.linie, wegmarken: marken.mesh, orte: holdings.orte,
+    },
     /** @param {'politisch'|'gelaende'|'einnahmen'|'ausgaben'} name */
     setzeModus: (name) => faerbung.setzeModus(name),
     modus: () => faerbung.modus(),
@@ -74,18 +96,39 @@ export function erstelleKartenansicht(scene, karte) {
     waehle: (id) => faerbung.waehle(id),
     /**
      * Heere zeichnen — täglich und nach Befehlen, nie je Bild (Liste aus heereAnsicht der Sim).
-     * @param {{ id: number, reich: number, staerke: number, region: number, ziel: number, weg: number[] }[]} liste
+     * @param {{ id: number, reich: number, staerke: number, region: number, weg: number[] }[]} liste
+     * @param {number} [tag] zustand.tag — damit gleitet ein umgelenktes Heer bis Tagesende auf den neuen Weg
+     *        (ohne Tag springt es wie in Runde 3)
      */
-    setzeHeere: (liste) => heere.setze(liste),
+    setzeHeere: (liste, tag) => heere.setze(liste, tag),
     /** @param {number} id gewähltes Heer (weißer Ring), −1 = keins */
     waehleHeer: (id) => heere.waehle(id),
     /** @param {import('three').Ray} strahl @returns {number} Heer-ID unter dem Strahl oder −1 */
     heerUnter: (strahl) => heere.unter(strahl),
+    /** @param {import('three').Ray} strahl @returns {number} Region, deren Burg unter dem Strahl liegt, oder −1 */
+    holdingUnter: (strahl) => holdings.unter(strahl, bild.kmJePx),
     /**
-     * Marschroute zeigen (Weltpunkte x, z, … in km) oder mit null ausblenden — nur bei Routenwechsel aufrufen.
-     * @param {ArrayLike<number> | null} punkte @param {boolean} [vorschau] dünner/blasser für die Mauszeiger-Vorschau
+     * Marschroute zeigen (Weltpunkte x, z, … in km; das Ziel ist der letzte Punkt) oder mit null ausblenden —
+     * nur bei Routenwechsel aufrufen. `wegpunkte` = Weltpunkte der Zwischenhalte (ohne Ziel) → kleine Marker.
+     * Alias eine Runde: zweites Argument `true` = Vorschau wie in Runde 3 (ersetzt dann die Marschlinie).
+     * @param {ArrayLike<number> | null} punkte
+     * @param {{ wegpunkte?: ArrayLike<number> | null } | boolean} [optionen]
      */
-    zeigeRoute: (punkte, vorschau) => route.zeige(punkte, vorschau),
+    zeigeRoute(punkte, optionen) {
+      if (optionen === true) {
+        route.zeige(null); marken.setzeRoute(null, null); vorschauZeigen(punkte);
+        alteVorschau = true;
+        return;
+      }
+      if (alteVorschau) { vorschauZeigen(null); alteVorschau = false; }
+      route.zeige(punkte);
+      marken.setzeRoute(punkte, (optionen && optionen.wegpunkte) || null);
+    },
+    /**
+     * Vorschau am Mauszeiger (blass, gleichzeitig mit der Route) oder null — nur bei Wechsel aufrufen.
+     * @param {ArrayLike<number> | null} punkte Weltpunkte x, z, … in km
+     */
+    zeigeVorschau(punkte) { alteVorschau = false; vorschauZeigen(punkte); },
     /** Sichtbare Oberfläche (Land: Relief, sonst Meeresspiegel) in km — exakt wie das Bild. */
     hoeheBei: (x, z) => hoeheBei(feld, x, z),
     /**
@@ -103,29 +146,33 @@ export function erstelleKartenansicht(scene, karte) {
       return zelleAmPunkt(feld, karte, treffer.x, treffer.z);
     },
     /**
-     * Einmal je Bild vor dem Zeichnen: Linienbreite, Burg- und Figurgröße, Schilder, Gleiten der Heere.
+     * Einmal je Bild vor dem Zeichnen: Bildmaße, Linienbreite, Burg-, Figur- und Markergröße, Schilder, Gleiten.
      * @param {import('three').PerspectiveCamera} camera @param {number} abstand km
      * @param {number} [tagesAnteil] 0..1 seit dem letzten Spieltag (main.js: lauf.rest)
      */
     vorBild(camera, abstand, tagesAnteil = 0) {
+      bildMessen(camera);
       faerbung.setzeZoom(abstand);
       holdings.vorBild(abstand);
-      schilder.vorBild(camera, abstand);
-      heere.vorBild(camera, abstand, tagesAnteil);
-      route.vorBild();
+      schilder.vorBild(camera, abstand, bild);
+      heere.vorBild(abstand, tagesAnteil);
+      route.vorBild(bild);
+      vorschau.vorBild(bild);
+      marken.vorBild(abstand);
     },
     /** Debug: gezeichneter Fuß eines Heers ({x, y, z}) oder null */
     heerLage: (id) => heere.lage(id, { x: 0, y: 0, z: 0 }),
     /** Debug: Kennzahlen der Darstellung */
     info: () => ({
       schilder: schilder.sichtbar(), holdings: holdings.orte.length, reliefMax: +feld.max.toFixed(2),
-      ...heere.info(), routenStuecke: route.stuecke(),
+      ...heere.info(), routenStuecke: route.stuecke(), vorschauStuecke: vorschau.stuecke(), marker: marken.anzahl(),
     }),
     /** Debug/Ersetzen: alles aus der Szene nehmen und GPU-Speicher freigeben. */
     entsorge() {
-      scene.remove(meer.mesh, relief, holdings.gruppe, schilder.gruppe, heere.gruppe, route.linie);
+      scene.remove(...objekte);
       relief.geometry.dispose();
-      faerbung.entsorge(); meer.entsorge(); holdings.entsorge(); schilder.entsorge(); heere.entsorge(); route.entsorge();
+      faerbung.entsorge(); meer.entsorge(); holdings.entsorge(); schilder.entsorge(); heere.entsorge();
+      route.entsorge(); vorschau.entsorge(); marken.entsorge();
     },
   };
 }
