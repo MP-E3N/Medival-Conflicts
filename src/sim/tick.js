@@ -2,7 +2,7 @@
  * tick.js — ein Simulationsschritt = ein Spieltag.
  *
  * ZWECK:    Ruft alle Spielsysteme in fester Reihenfolge auf:
- *           Tag + 1 → fertige Bauten → fertige Ausbildungen → Heere marschieren (Ankunft = stationiert) →
+ *           Tag + 1 → fertige Bauten → fertige Ausbildungen → Heere marschieren (Ankunft = Garnison oder Lager) →
  *           am Monatsende die Monatsbuchung (Holdings, Unterhalt, Sold) → Desertion bei Schulden.
  *           Ab M3 kommen Schlachten und Belagerungen dazu — immer an einer festen Stelle dieser Liste.
  * SCHREIBT: den Spielstand (zustand.tag selbst, alles andere über die Systeme)

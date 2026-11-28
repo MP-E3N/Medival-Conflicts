@@ -15,7 +15,7 @@ import { befehl } from '../src/sim/befehle.js';
 import { ausbildungDerRegion } from '../src/sim/abfragen-heere.js';
 import { ausbildungsKosten } from '../src/sim/befehle-heere.js';
 import { GEBAEUDE } from '../data/gebaeude.js';
-import { AUSBILDUNG, SCHAR_MANN } from '../data/heere.js';
+import { AUSBILDUNG, SCHAR_MANN, MARSCH } from '../data/heere.js';
 import { pruefe } from './hilfen.mjs';
 import { klon, messGold } from './wirtschaftslauf.mjs';
 import { verboten, erlaubt } from './wirtschaft-befehle.mjs';
@@ -23,7 +23,7 @@ import { verboten, erlaubt } from './wirtschaft-befehle.mjs';
 const ENGLAND = 1;
 const KASERNE_TAGE = GEBAEUDE.find((g) => g.schluessel === 'kaserne').bauTage;
 const aus = (reich, region, anzahl) => ({ art: 'AUSBILDEN', reich, region, anzahl });
-const mar = (reich, heer, ziel, anzahl) => ({ art: 'MARSCHIEREN', reich, heer, ziel, anzahl });
+const mar = (reich, heer, zelle, anzahl) => ({ art: 'MARSCHIEREN', reich, heer, zelle, anzahl });
 
 /** @param {object} karte @param {Set<string>} gesehen */
 export function pruefeHeerBefehle(karte, gesehen) {
@@ -73,34 +73,46 @@ function faelleAusbilden(karte, z, o, gesehen) {
 
 function faelleMarsch(karte, z, o, gesehen) {
   const v = (name, zz, b, code) => verboten(`MARSCHIEREN ${name}`, zz, karte, b, code, gesehen);
+  const c = (region) => karte.regionen[region].zelle; // Holding als Ziel = ihre Hauptort-Zelle (Runde 4, E1)
   const heer = z.heere.find((h) => h.region === o.london);
   const frz = z.heere.find((h) => h.reich === z.besitz[o.paris]);
-  v('Reich 99', z, mar(99, heer.id, o.rouen), 'REICH');
-  v('Heer 999', z, mar(ENGLAND, 999, o.rouen), 'HEER');
-  v('Heer-ID als Text', z, mar(ENGLAND, String(heer.id), o.rouen), 'HEER');
-  v('französisches Heer', z, mar(ENGLAND, frz.id, o.rouen), 'FREMD');
-  const g = befehl(klon(z), karte, mar(ENGLAND, frz.id, o.rouen));
+  v('Reich 99', z, mar(99, heer.id, c(o.rouen)), 'REICH');
+  v('Heer 999', z, mar(ENGLAND, 999, c(o.rouen)), 'HEER');
+  v('Heer-ID als Text', z, mar(ENGLAND, String(heer.id), c(o.rouen)), 'HEER');
+  v('französisches Heer', z, mar(ENGLAND, frz.id, c(o.rouen)), 'FREMD');
+  const g = befehl(klon(z), karte, mar(ENGLAND, frz.id, c(o.rouen)));
   pruefe('FREMD beim Heer sagt „Heer“, nicht „Land“', !g.ok && g.grund.text.includes('Heer'), g.ok ? '' : g.grund.text);
-  v('Ziel −1', z, mar(ENGLAND, heer.id, -1), 'REGION');
-  v('Ziel hinter der letzten Region', z, mar(ENGLAND, heer.id, karte.regionen.length), 'REGION');
-  v('50 Mann abteilen', z, mar(ENGLAND, heer.id, o.rouen, 50), 'ANZAHL');
-  v('mehr abteilen als da sind', z, mar(ENGLAND, heer.id, o.rouen, heer.staerke + SCHAR_MANN), 'ANZAHL');
-  v('0 Mann abteilen', z, mar(ENGLAND, heer.id, o.rouen, 0), 'ANZAHL');
-  v('Ziel Paris (fremd)', z, mar(ENGLAND, heer.id, o.paris), 'FREMD');
-  v('Ziel = eigene Holding', z, mar(ENGLAND, heer.id, o.london), 'SCHON_DA');
-  erlaubt('London → Rouen (ganzes Heer)', z, karte, mar(ENGLAND, heer.id, o.rouen));
-  erlaubt('London → Rouen (200 Mann abteilen)', z, karte, mar(ENGLAND, heer.id, o.rouen, 2 * SCHAR_MANN));
-  erlaubt('London → Rouen (anzahl = ganze Stärke)', z, karte, mar(ENGLAND, heer.id, o.rouen, heer.staerke));
+  v('Zelle −1', z, mar(ENGLAND, heer.id, -1), 'ZELLE');
+  v('Zelle hinter der letzten', z, mar(ENGLAND, heer.id, karte.land.length), 'ZELLE');
+  v('Zelle auf dem Meer', z, mar(ENGLAND, heer.id, karte.land.indexOf(0)), 'MEER');
+  v('50 Mann abteilen', z, mar(ENGLAND, heer.id, c(o.rouen), 50), 'ANZAHL');
+  v('mehr abteilen als da sind', z, mar(ENGLAND, heer.id, c(o.rouen), heer.staerke + SCHAR_MANN), 'ANZAHL');
+  v('0 Mann abteilen', z, mar(ENGLAND, heer.id, c(o.rouen), 0), 'ANZAHL');
+  v('Ziel Paris (fremd)', z, mar(ENGLAND, heer.id, c(o.paris)), 'FREMD');
+  v('Ziel = eigene Holding', z, mar(ENGLAND, heer.id, c(o.london)), 'SCHON_DA');
+  erlaubt('London → Rouen (ganzes Heer)', z, karte, mar(ENGLAND, heer.id, c(o.rouen)));
+  erlaubt('London → Rouen (200 Mann abteilen)', z, karte, mar(ENGLAND, heer.id, c(o.rouen), 2 * SCHAR_MANN));
+  erlaubt('London → Rouen (anzahl = ganze Stärke)', z, karte, mar(ENGLAND, heer.id, c(o.rouen), heer.staerke));
   const unterwegs = klon(z);
-  befehl(unterwegs, karte, mar(ENGLAND, heer.id, o.rouen));
+  befehl(unterwegs, karte, mar(ENGLAND, heer.id, c(o.rouen)));
   for (let t = 0; t < 2; t++) tick(unterwegs, karte);
   pruefe('Vorbereitung: Heer ist unterwegs', unterwegs.heere.find((h) => h.id === heer.id)?.marsch !== null);
-  v('zieht schon nach Rouen', unterwegs, mar(ENGLAND, heer.id, o.rouen), 'SCHON_DA');
-  v('im Marsch teilen', unterwegs, mar(ENGLAND, heer.id, o.london, SCHAR_MANN), 'ANZAHL');
-  erlaubt('im Marsch umkehren nach London', unterwegs, karte, mar(ENGLAND, heer.id, o.london));
+  v('zieht schon nach Rouen', unterwegs, mar(ENGLAND, heer.id, c(o.rouen)), 'SCHON_DA');
+  v('im Marsch teilen', unterwegs, mar(ENGLAND, heer.id, c(o.london), SCHAR_MANN), 'ANZAHL');
+  erlaubt('im Marsch umkehren nach London', unterwegs, karte, mar(ENGLAND, heer.id, c(o.london)));
+  // Wegpunkte (Runde 4, Entscheidung 3): Marsch nach Rouen + angehängte Halte bis zur Grenze → der nächste ist verboten
+  const felder = [];
+  for (let i = 0; i < karte.land.length; i++) if (karte.land[i] && z.besitz[karte.region[i]] === ENGLAND) felder.push(i);
+  const abstand = Math.floor(felder.length / MARSCH.hoechstWegpunkte);
+  const halte = [c(o.rouen), ...Array.from({ length: MARSCH.hoechstWegpunkte - 1 }, (_, k) => felder[(k + 1) * abstand])];
+  const voll = klon(z);
+  const gesetzt = halte.filter((zelle, k) => befehl(voll, karte, { ...mar(ENGLAND, heer.id, zelle), anhaengen: k > 0 }).ok).length;
+  pruefe(`Vorbereitung: ${MARSCH.hoechstWegpunkte} offene Halte (1 Marsch + ${MARSCH.hoechstWegpunkte - 1} angehängt)`,
+    gesetzt === MARSCH.hoechstWegpunkte, `${gesetzt} gesetzt`);
+  v(`${MARSCH.hoechstWegpunkte + 1}. Wegpunkt`, voll, { ...mar(ENGLAND, heer.id, felder[1]), anhaengen: true }, 'WEGPUNKTE');
   // MESSAUFBAU: Burgund (Binnenland, nur französische Nachbarn) gehört England → kein Weg über eigenes Land oder Meer
   const insel = klon(z);
   insel.besitz[o.burgund] = ENGLAND;
-  v('Burgund nur über fremdes Land', insel, mar(ENGLAND, heer.id, o.burgund), 'KEIN_WEG');
-  erlaubt('Gegenfall: Rouen bleibt erreichbar', insel, karte, mar(ENGLAND, heer.id, o.rouen));
+  v('Burgund nur über fremdes Land', insel, mar(ENGLAND, heer.id, c(o.burgund)), 'KEIN_WEG');
+  erlaubt('Gegenfall: Rouen bleibt erreichbar', insel, karte, mar(ENGLAND, heer.id, c(o.rouen)));
 }
