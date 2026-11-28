@@ -102,15 +102,22 @@ function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false }) {
   grafik.zeichnen();
 }
 
+/** Längste Zeitspanne, die die Spieluhr aus einem Bild übernimmt (s). Darüber: Tab war im Hintergrund. */
+const UHR_DT_MAX = 1;
+/** Längste Zeitspanne für Kamera-Gleiten (s) — sonst springt die Kamera nach einem Ruckler. */
+const KAMERA_DT_MAX = 0.1;
+
 let letzteZeit = performance.now();
 function bild(jetzt) {
-  const dt = Math.min(0.1, (jetzt - letzteZeit) / 1000);
+  // WARUM zwei Kappen: Bei niedriger Bildrate (z. B. verdecktes Fenster, ~2 Bilder/s) soll die Spielzeit trotzdem
+  // im richtigen Tempo laufen; die Kamera dagegen soll nach einem Ruckler nicht springen (Runde 1, Spieltest).
+  const dtRoh = (jetzt - letzteZeit) / 1000;
   letzteZeit = jetzt;
   const e = eingabe.lese();
   for (const code of e.tasten) tasteAusfuehren(code);
   for (const k of e.klicks) lauf.auswahl = regionUnter(k.x, k.y);
-  kamera.update(dt, e);
-  uhr(dt);
+  kamera.update(Math.min(KAMERA_DT_MAX, dtRoh), e);
+  uhr(Math.min(UHR_DT_MAX, dtRoh));
   anzeigeAktualisieren(e);
   requestAnimationFrame(bild);
 }

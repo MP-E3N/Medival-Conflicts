@@ -152,8 +152,13 @@ zustand = { version, tag, spieler, besitz: Reichs-ID je Region }
   punktUnter(strahl, ziel) → ziel | null   // Strahl gegen Relief/Meer, ohne neues Objekt je Aufruf
   zelleUnter(strahl) → zelle | −1    // mit Küstenkorrektur (sichtbare Küste ≠ Rasterkante)
   vorBild(camera, abstand)           // je Bild vor dem Zeichnen (Schilder, Burggröße)
+  // nur zum Debuggen: teile (Relief, Meer, Holdings, Schilder), info() → Kennzahlen, entsorge() → alles freigeben
 }
 ```
+Aufbau (Grafiker): `hoehe.js` (die Höhenregel, three-frei), `relief.js` + `reliefshader.js` (Gitter 1:1 auf den
+Zellmitten, Grenzen und Küste im Shader aus Abstandsfeldern), `faerbung.js` (Zell-Textur fest, Farbtabelle je
+Region/Modus, Hover/Auswahl als Uniform), `grenzketten.js` + `abstandsfelder.js` (three-frei), `meer.js`,
+`holdings.js` (Burg + Banner, 2 Instanzen), `schilder.js` + `schilder.css` (CSS2D, ≤ 40), `kamera.js`, `stil.js`.
 `erstelleRenderer(canvas)` → `{ renderer, scene, camera, zeichnen() }` ·
 `erstelleKamera(camera, karte, ansicht)` → `{ update(dt, eingabe), blickAuf(x, z, abstand?), ziel(), abstand() }`
 
