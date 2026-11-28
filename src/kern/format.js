@@ -2,8 +2,10 @@
  * format.js — Zahlen als deutscher Text: eine Stelle für alle Zahlen in Fenstern, Tooltips und Meldungen.
  *
  * ZWECK:   Gleiches Zahlenbild überall („1.234.567“, „66 %“, „12.346 km²“), keine „12.5“ in Texten (Kronwege M3).
- * LIEFERT: zahlText(wert, nachkomma?) · flaecheText(km2) · prozentText(anteil, nachkomma?)
- * REGEL:   Rein wie src/sim/ (CLAUDE.md Regel 2). Ab M1 kommt hier goldText dazu, nicht in die Oberfläche.
+ * LIEFERT: zahlText(wert, nachkomma?) · flaecheText(km2) · prozentText(anteil, nachkomma?) · goldText(gold)
+ *          · saldoText(betrag)
+ * REGEL:   Rein wie src/sim/ (CLAUDE.md Regel 2). Gold und Salden formatiert NUR diese Datei, nie die Oberfläche.
+ *          Salden mit Vorzeichen statt rot/grün (PROJEKT.md §11).
  * WARUM selbst gesetzt statt toLocaleString: liefert in Node und in jedem Browser genau denselben Text →
  *          Tests ohne Browser können Texte vergleichen.
  * DEBUG:   `node tests/kern.mjs`
@@ -49,4 +51,30 @@ export function flaecheText(km2) {
  */
 export function prozentText(anteil, nachkomma = 0) {
   return `${zahlText(anteil * 100, nachkomma)} %`;
+}
+
+/**
+ * Goldbetrag (Kasse, Kosten): ganzzahlig, Tausenderpunkt, echtes Minus bei Schulden.
+ * WARUM eigener Name statt zahlText: Alle Goldtexte laufen über eine Stelle — ändert sich die Schreibweise
+ *        (z. B. ein Münzzeichen), ändert sie sich überall.
+ * @param {number} gold
+ * @returns {string} z. B. goldText(1240) → „1.240“, goldText(−35) → „−35“
+ */
+export function goldText(gold) {
+  return zahlText(gold);
+}
+
+/** Zeichen für „weder Gewinn noch Verlust“ */
+const PLUSMINUS = '±';
+
+/**
+ * Saldo (Einnahmen − Ausgaben, Ertrag je Monat) immer mit Vorzeichen, ganzzahlig.
+ * WARUM Vorzeichen: Rot/Grün kollidiert mit den Reichsfarben (PROJEKT.md §11) — „+“ und „−“ tragen die Bedeutung.
+ * @param {number} betrag
+ * @returns {string} z. B. saldoText(35) → „+35“, saldoText(−12) → „−12“, saldoText(0) → „±0“, saldoText(1240) → „+1.240“
+ */
+export function saldoText(betrag) {
+  if (!Number.isFinite(betrag)) return UNGUELTIG;
+  if (Math.round(Math.abs(betrag)) === 0) return `${PLUSMINUS}0`;
+  return betrag > 0 ? `+${zahlText(betrag)}` : zahlText(betrag);
 }

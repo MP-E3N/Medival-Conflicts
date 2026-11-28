@@ -8,7 +8,7 @@
  */
 import { erstelleZufall, zufallZahl, zufallGanz, rauschen2 } from '../src/kern/zufall.js';
 import { klemme, mische, glatt, abstandZuStrecke } from '../src/kern/mathe.js';
-import { zahlText, flaecheText, prozentText } from '../src/kern/format.js';
+import { zahlText, flaecheText, prozentText, goldText, saldoText } from '../src/kern/format.js';
 import { hexZuRgb } from '../src/kern/farbe.js';
 import { pruefsumme } from '../src/kern/pruefsumme.js';
 import { REICHE } from '../data/reiche.js';
@@ -126,6 +126,30 @@ const textFaelle = [
 const falsch = textFaelle.filter(([ist, soll]) => ist !== soll);
 pruefe(`Format: ${textFaelle.length} Textfälle (Tausenderpunkt, Komma, Minus, Rundung, NaN)`, falsch.length === 0,
   falsch.map(([ist, soll]) => `„${ist}“ statt „${soll}“`).join(', '));
+
+// Gold und Saldo (Runde 2, Entscheidung 7): ganzzahlig, Saldo immer mit Vorzeichen, „±0“ für null.
+const goldFaelle = [
+  [goldText(1240), '1.240'],
+  [goldText(0), '0'],
+  [goldText(999.6), '1.000'],
+  [goldText(-35), '−35'],
+  [goldText(1234567), '1.234.567'],
+  [goldText(NaN), '?'],
+  [saldoText(35), '+35'],
+  [saldoText(-12), '−12'],
+  [saldoText(0), '±0'],
+  [saldoText(-0.4), '±0'],
+  [saldoText(0.4), '±0'],
+  [saldoText(0.5), '+1'],
+  [saldoText(-0.5), '−1'],
+  [saldoText(1240), '+1.240'],
+  [saldoText(-1240.4), '−1.240'],
+  [saldoText(Infinity), '?'],
+];
+const goldFalsch = goldFaelle.filter(([ist, soll]) => ist !== soll);
+pruefe(`goldText/saldoText: ${goldFaelle.length} Textfälle (Tausenderpunkt, Vorzeichen, ±0, Rundung)`, goldFalsch.length === 0,
+  goldFalsch.map(([ist, soll]) => `„${ist}“ statt „${soll}“`).join(', '));
+pruefe('saldoText nutzt das echte Minus (U+2212), nie den Bindestrich', !saldoText(-7).includes('-') && saldoText(-7).startsWith('−'));
 
 // ── Farbe ─────
 const rgb = hexZuRgb('#3b5ba5');
