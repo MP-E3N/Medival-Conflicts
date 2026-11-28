@@ -41,6 +41,10 @@ const FAELLE = [
   ['neues Objekt in aktualisiere()', 'src/grafik/ad.js',
     `${KOPF}export function erstelleX(THREE) {\n  return {\n    aktualisiere(p) { const v = new THREE.Vector3(); v.copy(p); },\n  };\n}\n`, ['jeBild']],
   ['innerHTML in vorBild()', 'src/ui/ae.js', `${KOPF}export function erstelleY(el) {\n  return { vorBild() { el.innerHTML = '<b>x</b>'; } };\n}\n`, ['jeBild']],
+  ['Gold += außerhalb der Kasse', 'src/sim/wirtschaft.js', `${KOPF}export const f = (r, betrag) => { r.gold += betrag; };\n`, ['goldNurKasse']],
+  ['Gold = über Liste außerhalb der Kasse', 'src/sim/befehle.js', `${KOPF}export function f(zustand, r) { zustand.reiche[r].gold = 0; }\n`, ['goldNurKasse']],
+  ["Gold ['gold'] -= außerhalb der Kasse", 'src/sim/bau.js', `${KOPF}export const f = (r, k) => { r['gold'] -= k; };\n`, ['goldNurKasse']],
+  ['Gold ++ / -- außerhalb der Kasse', 'src/sim/fest.js', `${KOPF}export const f = (r) => { ++r.gold; r.gold--; };\n`, ['goldNurKasse']],
   // ── sauber: darf NICHT anschlagen (Fehlalarm-Schutz) ─────
   ['Verbotenes nur in Kommentar, Text, Vorlage, Regex', 'src/sim/v.js',
     `${KOPF}// kein document, kein window, kein Math.random\n/* Date und performance nur im Kommentar */\n`
@@ -56,6 +60,10 @@ const FAELLE = [
   ['Fabrik mit kurzen Methoden ist nicht zu lang', 'src/grafik/ab.js',
     `${KOPF}export function erstelleX() {\n  const a = 1;\n  return {\n${zeilen(60, (i) => `    m${i}() { return a + ${i % 2}; },`)}\n  };\n}\n`, []],
   ['Vorlage mit Objekt im ${…}', 'src/ui/ac.js', `${KOPF}export function f(n) {\n  return \`Wert \${ { a: n }.a } Ende\`;\n}\n`, []],
+  ['Kasse darf Gold buchen', 'src/sim/kasse.js', `${KOPF}export function buche(r, betrag) { r.gold += betrag; r.gold -= 0; }\n`, []],
+  ['Gold lesen, vergleichen, als Startwert im Literal', 'src/sim/zustand.js',
+    `${KOPF}export const neu = (g) => ({ gold: g, goldZiel: 0 });\nexport const genug = (r, k) => r.gold >= k && r.gold !== 0 && r.gold <= k;\n`, []],
+  ['Oberfläche zeigt Gold an', 'src/ui/ag.js', `${KOPF}export const t = (r, goldText) => goldText(r.gold) + r['gold'];\n`, []],
   ['Vorlage beim Aufbau, Wiederverwendung je Bild, throw new Error', 'src/grafik/af.js',
     `${KOPF}export function erstelleZ(THREE) {\n  const v = new THREE.Vector3();\n  return { update(x) { if (x < 0) throw new Error('x'); v.set(x, 0, 0); } };\n}\n`, []],
 ];

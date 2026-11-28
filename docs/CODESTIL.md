@@ -51,7 +51,10 @@ auf PROJEKT.md oder eine Entscheidung; DEBUG nennt den schnellsten Weg zum Nachs
   mit kurzen Methoden ist deshalb nicht zu lang (2026-11-28, Anlass: Regel-Prüfer).
 - **Eine Rechnung, eine Stelle:** Was Simulation und Oberfläche beide brauchen, kommt als Lese-Funktion nach
   `src/sim/abfragen.js` (ab M1). Zahlen in Texten formatiert `src/kern/format.js` (`zahlText`, `flaecheText`,
-  `prozentText`, ab M1 `goldText`), nie `toLocaleString` oder Selbstgebautes in der Oberfläche.
+  `prozentText`, `goldText` für Beträge, `saldoText` für „+35“ / „−12“ / „±0“), nie `toLocaleString` oder
+  Selbstgebautes in der Oberfläche.
+- **Gold bucht nur `src/sim/kasse.js`** (2026-11-28, Runde 2 Entscheidung 7, Lehre Kronwege M4: Gold an der Buchung
+  vorbei → Kassenbuch falsch). Alle anderen lesen `.gold` nur; Startwerte stehen als Literal (`{ gold: … }`).
 - **Erst suchen, dann schreiben:** vor neuen Hilfen `src/kern/` (Liste in PROJEKT.md §9 „Kern“) und das betroffene
   Modul durchsuchen. Fehlt eine Hilfe, die zwei Rollen brauchen → Wunsch an den Lead-Programmierer.
 - Keine toten Codepfade, keine auskommentierten Blöcke, keine `console.log` im fertigen Code (außer Testhilfen).
@@ -112,7 +115,10 @@ wartet (z. B. Grafiker auf das Relief), merged `main` erneut, sobald sie dort is
   `anzeigeAktualisieren` — kein `new X(…)` (außer `throw new Error`), kein `querySelector(All)`, kein `innerHTML =`,
   kein `createElement`. Wer eine neue Bild-Funktion anlegt, gibt ihr einen dieser Namen oder trägt ihn in
   `tools/regeln.mjs` (`BILD_FUNKTIONEN`) ein.
+- **Gold nur in der Kasse** (Fehler, 2026-11-28, Runde 2 Entscheidung 7): `.gold =`, `+=`, `-=` usw., `++`/`--` und
+  `['gold'] =` sind in `src/` nur in `src/sim/kasse.js` erlaubt.
 - Grenzen: Schreibzugriffe erkennt er nur über die Namen `zustand` und `karte` (nicht über Kurznamen wie `z`); das
   bleibt Handarbeit in der Abnahme. Objekt- und Listen-Literale (`{ … }`, `[ … ]`, `.map()`) je Bild findet er nicht.
+  Gold über `Object.assign(reich, { gold })` oder Destrukturierung findet er ebenfalls nicht.
 - Jede Regel, die zweimal von Hand gefunden wird, wandert in den Prüfer, immer mit einem falschen und einem sauberen
   Fall im Selbsttest.
