@@ -1,0 +1,81 @@
+/**
+ * heerfigur.js — Form der Heer-Figur: Spielstein mit Fahnenstange, senkrechtes Banner mit dunklem Rahmen, Ring.
+ *
+ * ZWECK:   Geometrien aus Grundkörpern, einmal gebaut. heere.js zeichnet sie als InstancedMesh.
+ * LIEFERT: figurGeometrie(), bannerGeometrie(), ringGeometrie(), MASSE (Maße in Figur-Einheiten)
+ * REGEL:   1 Figur-Einheit = 1 Burgbreite (holdings.js) × FIGUR_ANTEIL. Fuß bei y = 0, Sockel reicht etwas tiefer
+ *          (am Hang schwebt nichts). Das Banner hängt mit der Oberkante bei y = 0 und ist 1 Einheit hoch: heere.js
+ *          setzt es auf die Stange und streckt es je Stärke-Stufe nur in y.
+ * WARUM senkrechtes Banner: Die Burg trägt einen waagerechten Wimpel — so verwechselt man Heer und Burg nicht.
+ * WARUM Rahmen: Ein Banner in Reichsfarbe verschwände sonst auf dem eigenen, gleich gefärbten Land.
+ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { teil } from './holdings.js';
+
+/** Maße in Figur-Einheiten. */
+export const MASSE = {
+  stangeX: 0.24,        // Fahnenstange rechts neben dem Fahnenträger
+  stangeOben: 1.5,      // Höhe des Querholzes = Oberkante des Banners
+  bannerBreite: 0.56,
+  bannerHoehe: [0.46, 0.64, 0.82], // je Stärke-Stufe (heerweg.js staerkeStufe)
+  hoehe: 1.72,          // ganze Figur mit Spitze (für das Picking)
+  radius: 0.5,          // Picking-Radius um die Achse (deckt Sockel und Banner)
+  ringInnen: 0.5,
+  ringAussen: 0.62,
+};
+/** WARUM Körper hell (Burgstein-Töne): dunkel las sich die Figur fern als schwarzer Punkt, das Banner ging unter. */
+const FARBEN = { sockel: '#6e5c43', koerper: '#a08a6c', kopf: '#ece2cc', stange: '#3a2f24', spitze: '#d8d0bf' };
+/** Rahmenfarbe vor dem Einfärben: wird mit der Reichsfarbe multipliziert → immer dunkel, leicht getönt. */
+const RAHMEN_FARBE = '#4a4a4a';
+const RAHMEN = 0.028;   // Rahmenbreite seitlich und oben (Figur-Einheiten)
+const KERBE = { rahmen: 0.22, tuch: 0.27 }; // Tiefe des V-Ausschnitts unten (Anteil der Höhe)
+
+/** Fahnenträger auf Sockel, Stange, Querholz, Spitze — EINE Geometrie mit Vertexfarben. */
+export function figurGeometrie() {
+  const { stangeX: sx, stangeOben: oben } = MASSE;
+  const stange = oben + 0.08;
+  const teile = [
+    teil(new THREE.CylinderGeometry(0.3, 0.36, 0.14, 16), FARBEN.sockel, 0, 0, 0),
+    teil(new THREE.ConeGeometry(0.2, 0.62, 12), FARBEN.koerper, 0, 0.38, 0),
+    teil(new THREE.SphereGeometry(0.1, 12, 8), FARBEN.kopf, 0, 0.76, 0),
+    teil(new THREE.CylinderGeometry(0.022, 0.022, stange, 6), FARBEN.stange, sx, stange / 2, 0),
+    teil(new THREE.BoxGeometry(MASSE.bannerBreite + 2 * RAHMEN + 0.04, 0.035, 0.035), FARBEN.stange, sx, oben, 0),
+    teil(new THREE.ConeGeometry(0.04, 0.12, 6), FARBEN.spitze, sx, stange + 0.06, 0),
+  ];
+  const geo = mergeGeometries(teile);
+  for (const t of teile) t.dispose();
+  return geo;
+}
+
+/**
+ * Banner: dunkler Rahmen und weißes Tuch (die Instanzfarbe färbt beides), Oberkante bei y = 0, 1 Einheit hoch,
+ * unten mit V-Ausschnitt. Das Tuch liegt knapp vor dem Rahmen (Richtung Kamera = +z).
+ */
+export function bannerGeometrie() {
+  const b = MASSE.bannerBreite;
+  const rahmen = new THREE.ShapeGeometry(wimpel(b + 2 * RAHMEN, 1, KERBE.rahmen));
+  const tuch = new THREE.ShapeGeometry(wimpel(b, 1 - 2 * RAHMEN - 0.05, KERBE.tuch));
+  const teile = [teil(rahmen, RAHMEN_FARBE, MASSE.stangeX, 0, 0), teil(tuch, '#ffffff', MASSE.stangeX, -RAHMEN, 0.004)];
+  const geo = mergeGeometries(teile);
+  for (const t of teile) t.dispose();
+  return geo;
+}
+
+/** Flacher Ring um den Fuß (liegt in der x-z-Ebene). */
+export function ringGeometrie() {
+  return new THREE.RingGeometry(MASSE.ringInnen, MASSE.ringAussen, 48).rotateX(-Math.PI / 2);
+}
+
+/** Umriss eines Banners: oben gerade, unten ein V-Ausschnitt. */
+function wimpel(breite, hoehe, kerbe) {
+  const h = breite / 2;
+  const form = new THREE.Shape();
+  form.moveTo(-h, 0);
+  form.lineTo(h, 0);
+  form.lineTo(h, -hoehe);
+  form.lineTo(0, -hoehe * (1 - kerbe));
+  form.lineTo(-h, -hoehe);
+  form.closePath();
+  return form;
+}
