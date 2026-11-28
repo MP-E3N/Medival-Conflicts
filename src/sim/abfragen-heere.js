@@ -18,8 +18,9 @@
  *           Marsch zwischen den Zellmitten seines Pfads. `weg` geht vom Stand bei Tagesbeginn bis zum Stand nach dem
  *           nächsten Tick → Ende(weg an Tag t) = Anfang(weg an Tag t + 1). Es gibt kein Feld `ziel` mehr: Wer es
  *           liest, bekommt undefined und soll laut scheitern statt still falsch zu rechnen (Entscheidung 1).
- * WARUM nur bei Änderung abfragen: marschVorschau sucht einen Weg (Median 0,07 ms, schlimmster Fall ≈ 8 ms) — je
- *           Zelle merken und gedrosselt rufen, nie je Bild. heereAnsicht einmal je Tag und nach jedem Befehl.
+ * WARUM nur bei Änderung abfragen: marschVorschau sucht einen Weg (alle Reiche Median 0,06–0,09 ms, Wüstenreiche bis
+ *           ≈ 12 ms) — je Zelle merken und gedrosselt rufen, nie je Bild. heereAnsicht einmal je Tag und nach jedem
+ *           Befehl.
  * DEBUG:    `heereAnsicht(spiel.zustand, spiel.karte)` · `heerInfo(spiel.zustand, spiel.karte, 0)`
  */
 import { MARSCH, AUSBILDUNG, SCHAR_MANN } from '../../data/heere.js';

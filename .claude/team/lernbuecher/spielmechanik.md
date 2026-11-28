@@ -7,6 +7,9 @@
 - Umbau und Regeländerung trennen; erst Umbau mit alten Zahlen beweisen, dann Regel ändern (Kronwege M4a).
 - Bewegungsregeln erst über alle Paare auf der echten Karte messen (Runde 3: 11 von 67 Regionen unerreichbar).
 - Anzeige und Tick rufen dieselbe Funktion mit denselben Ganzzahlen → exakt stetig (Runde 3: `gehe`, `schrittKosten`).
+- Teure Fehlfälle einer Suche getrennt messen; billige Ablehnungen vor die Suche (Runde 4: ohne Weg 29–39 ms statt
+  0,07 ms).
+- Umbau-Vergleiche nur mit Befehlen, die nicht vom gewählten Weg abhängen (Runde 4: Umlenken mitten im Marsch).
 
 ## Einträge
 (Beobachtung → Ursache → Änderung → Messung → Lehre)
@@ -44,3 +47,32 @@
   entsteht von selbst, wenn Anzeige und Tick dieselbe Funktion mit denselben Ganzzahlen rufen — dann ist sie exakt
   (gleiche Gleitkommazahl), nicht nur „fast gleich“. Ein Szenario für einen Grenzfall (Desertion) muss so gewählt
   sein, dass er wirklich eintritt; sonst ist der Test falsch grün.
+
+### 2026-11-28 · Runde 4 · M2b Freie Bewegung (Feldlager, Strg-Wegpunkte)
+- **Beobachtung:** Frühwarnung: Die Vorschau zu einer eigenen Zelle kostet im Median 0,07 ms, eine Suche ohne Weg
+  29–39 ms (sie flutet das ganze Meer). Im Bau: Mein eigenes Messskript meldete 273 „Vorschau ≠ Befehl“. Nach dem
+  Heuristik-Faktor wich ein Vergleichslauf mit v3 ab Befehl 76 ab, obwohl sich keine Kosten geändert hatten. In der
+  Vorschau-Messung kam bei den Ayyubiden ein Ausreißer von 11,6 ms vor.
+- **Ursache:** Der Median verdeckt die teuren Fälle. Meer und fremdes Land sind billig abzulehnen, eine Suche dorthin
+  ist teuer. Die 273 waren ein Fehler im Skript: Es fragte nach dem Teilen die schon verkleinerte Stärke ab
+  („anzahl < staerke“). Die Abweichung kam vom Umlenken mitten im Marsch: Bei gleich teuren Wegen steht das Heer
+  auf einer anderen Zelle, und der neue Weg von dort ist ein anderer. Bei den Ayyubiden ist die Wüste doppelt so
+  teuer wie das Meer, deshalb untersucht die Suche Kyrenaika ↔ Dschasira rund 20.000 Zellen.
+- **Änderung:** Alle billigen Prüfungen (MEER, FREMD, SCHON_DA, WEGPUNKTE) stehen vor der Suche. Den Umbau (v4 +
+  `zelle`, nur Ziele mit Burg) habe ich zuerst als eigenen Commit mit alten Zahlen bewiesen, danach Lager und
+  Wegpunkte gebaut. Anhängen kürzt den Pfad ab `schritt` und behält `punkte`. Ein einziger Setter `setzeOrt` prüft
+  „genau ein Ort“. Die Heuristik bekommt einen Rundungsfaktor.
+- **Messung:**
+  - Umbau: 17.582 Befehle und 10.416 Ankünfte über 20 Jahre wie v3. Nach dem Faktor bei 14.452 frischen Märschen
+    alle Tage gleich.
+  - Langlauf 20 Jahre: 102.752 Befehle (75.456 Feldziele, 65.086 angehängt), 0 Verstöße gegen die Invariante.
+  - 16.660 Ankünfte genau am Vorschau-Tag. Naht und Anhängen bitgenau. JSON-Rundlauf mit 99 Heeren im Marsch
+    gleich.
+  - 8 Halte: 198 von 198 genau.
+  - Heuristik: alt 3.523, neu 0 Verletzungen in 12,9 Mio. Kanten.
+  - Vorschau in allen Reichen: Median 0,06–0,09 ms, Max 6–8 ms, einmal 11,6 ms.
+- **Lehre:**
+  - Teure Fehlfälle einer Suche getrennt vom Median messen; dann die billigen Ablehnungen vor die Suche ziehen.
+  - Einen Umbau-Vergleich nur mit Befehlen führen, die nicht vom Weg abhängen (frische Märsche): Umlenken mitten im
+    Marsch hängt auch an gleich teuren Wegen.
+  - Im Messskript jeden Wert vor dem Befehl lesen, den der Befehl selbst ändert.
