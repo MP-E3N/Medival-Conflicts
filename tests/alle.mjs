@@ -6,7 +6,7 @@
  */
 import { spawnSync } from 'node:child_process';
 
-const DATEIEN = ['tests/karte.mjs', 'tests/karte-form.mjs', 'tests/karte-gelaende.mjs'];
+const DATEIEN = ['tests/kern.mjs', 'tests/karte.mjs', 'tests/karte-form.mjs', 'tests/karte-gelaende.mjs'];
 
 let rot = 0;
 for (const datei of DATEIEN) {

@@ -8,6 +8,7 @@
  *         Nachbarzellen Land ist (sonst wären Messina/Øresund über Eck verbunden).
  * DEBUG:  Jede Funktion ist ohne Browser in Node aufrufbar.
  */
+import { pruefsumme } from '../src/kern/pruefsumme.js';
 
 /** Zelle zu einer geographischen Koordinate (−1 außerhalb des Rasters). */
 export function zelleBei(karte, lon, lat) {
@@ -92,20 +93,11 @@ export function randRegionen(karte) {
 }
 
 /**
- * LOKALE Prüfsumme FNV-1a (32 Bit) über region, gelaende, hoehenwert und nachbarn.
- * WARUM lokal: `src/kern/pruefsumme.js` des Lead ist noch nicht in main; danach wird hierauf umgestellt.
+ * Prüfsumme der Karte über region, gelaende, hoehenwert und nachbarn (Protokoll Runde 1 Nr. 7).
+ * WARUM eine Stelle: Alle Kartentests und die Basislinie des Lead (Roh-Karte `cb06510e`) rechnen gleich.
  */
 export function kartenPruefsumme(karte) {
-  let h = 0x811c9dc5;
-  const bytes = (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
-  const mische = (b) => { for (let i = 0; i < b.length; i++) { h ^= b[i]; h = Math.imul(h, 0x01000193) >>> 0; } };
-  mische(bytes(karte.region));
-  mische(bytes(karte.gelaende));
-  mische(bytes(karte.hoehenwert));
-  const nb = [];
-  for (const r of karte.regionen) nb.push(r.id, r.nachbarn.length, ...r.nachbarn);
-  mische(bytes(Int32Array.from(nb)));
-  return h >>> 0;
+  return pruefsumme(karte.region, karte.gelaende, karte.hoehenwert, karte.regionen.map((r) => r.nachbarn));
 }
 
 /** Median einer Zahlenliste (bei gerader Anzahl der obere der beiden mittleren Werte). */

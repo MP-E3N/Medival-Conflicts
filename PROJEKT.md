@@ -117,6 +117,16 @@ Regeln: Regionen wachsen nur über Land; ein Diagonalschritt nur, wenn eine der 
 ist (sonst springen Regionen über Meerengen). Namen/Farben der Geländearten nur aus `data/gelaende.js`.
 `erstelleKarte({ regionen, reiche })` bleibt für kleine Testkarten erhalten.
 
+### Kern — gemeinsame Hilfen in `src/kern/` (rein wie `src/sim/`, Besitz Lead-Programmierer)
+**Erst hier suchen, dann schreiben.**
+- `zufall.js`: `erstelleZufall(startwert) → { stand }` (JSON, gehört in den Spielstand) · `zufallZahl(z) → 0..<1` ·
+  `zufallGanz(z, min, max)` · `rauschen2(x, y, startwert) → 0..1` (ohne Zustand, für die Karte; Skala Zellen / 20)
+- `mathe.js`: `klemme(wert, min, max)` · `mische(a, b, t)` · `glatt(k0, k1, x)` · `abstandZuStrecke(px, py, ax, ay, bx, by)`
+- `format.js`: `zahlText(wert, nachkomma?)` („1.234.567“, echtes Minus) · `flaecheText(km2)` · `prozentText(anteil)`
+  — Jahreszahlen nicht damit formatieren
+- `farbe.js`: `hexZuRgb('#rrggbb') → [r, g, b]`
+- `pruefsumme.js`: `pruefsumme(...teile) → 0..2³²−1` (FNV-1a über Typed Arrays, Zahlen, Texte, Listen)
+
 ### Spielstand — `neuerZustand(karte, spielerReich)` in `src/sim/zustand.js`
 Reines JSON, Verweise nur über IDs. Ändern dürfen ihn nur `tick()` und ab M1 `befehl()`.
 ```
