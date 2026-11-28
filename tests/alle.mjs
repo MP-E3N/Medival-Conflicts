@@ -1,0 +1,17 @@
+/**
+ * alle.mjs — startet alle Testdateien nacheinander (`npm test`).
+ *
+ * REGEL: Neue Testdatei → hier eintragen. Jede Datei läuft in einem eigenen Prozess, damit sich
+ *        Zähler und Fehler nicht vermischen.
+ */
+import { spawnSync } from 'node:child_process';
+
+const DATEIEN = ['tests/karte.mjs'];
+
+let rot = 0;
+for (const datei of DATEIEN) {
+  const r = spawnSync(process.execPath, [datei], { stdio: 'inherit' });
+  if (r.status !== 0) rot++;
+}
+console.log(rot ? `\nROT: ${rot} Testdatei(en) mit Fehlern` : '\nALLES GRÜN');
+process.exitCode = rot ? 1 : 0;

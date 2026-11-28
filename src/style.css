@@ -1,0 +1,27 @@
+/* style.css — Seite und HUD. ROHFASSUNG der Projektleitung; Gestaltung macht die Rolle Oberfläche.
+   Leitlinie: wenig, ruhig, lesbar. Die Karte ist der Star, das HUD rahmt sie nur. */
+:root {
+  --papier: #efe6d2;
+  --tinte: #2b2418;
+  --leiste: rgba(28, 24, 18, 0.82);
+  --akzent: #c9a24a;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
+#leinwand { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#laden { position: fixed; inset: 0; display: grid; place-items: center; color: var(--papier); font-size: 20px; }
+#hud { position: fixed; inset: 0; pointer-events: none; color: var(--papier); }
+#hud button { pointer-events: auto; font: inherit; color: var(--papier); background: transparent; border: 1px solid rgba(239, 230, 210, 0.35); border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+#hud button.an { background: var(--akzent); color: var(--tinte); border-color: var(--akzent); }
+
+#leiste { position: absolute; top: 0; left: 0; right: 0; height: 38px; display: flex; align-items: center; gap: 18px; padding: 0 14px; background: var(--leiste); pointer-events: auto; }
+#leiste .titel { font-weight: bold; letter-spacing: 0.08em; color: var(--akzent); }
+#leiste .rechts { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+#hud-datum { min-width: 150px; text-align: right; margin-right: 8px; }
+
+#regionsfenster { position: absolute; left: 14px; bottom: 14px; width: 260px; padding: 12px 14px; background: var(--papier); color: var(--tinte); border-radius: 6px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4); pointer-events: auto; line-height: 1.5; }
+#regionsfenster h2 { margin: 0 0 4px; font-size: 18px; }
+#regionsfenster .zu { position: absolute; top: 6px; right: 8px; color: var(--tinte); border: none; font-size: 18px; }
+
+#filter { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 4px; padding: 6px; background: var(--leiste); border-radius: 6px; pointer-events: auto; }
