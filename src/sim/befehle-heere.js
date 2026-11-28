@@ -129,7 +129,10 @@ function pruefeMarschOhneWeg(zustand, karte, b) {
   const m = heer.marsch;
   if (m && b.anzahl !== undefined && b.anzahl < heer.staerke) return grund('ANZAHL', 'Im Marsch nicht teilbar');
   if (!m && heerZelle(karte, heer) === b.zelle) return grund('SCHON_DA', 'Steht schon dort');
-  if (m && m.pfad[m.pfad.length - 1] === b.zelle) return grund('SCHON_DA', 'Zieht schon dorthin');
+  // WARUM ohne Strg mit offenen Halten erlaubt: Rechtsklick ersetzt die Route — „direkt zum Ziel, Halte weg“.
+  if (m && m.pfad[m.pfad.length - 1] === b.zelle && (b.anhaengen === true || offeneHalte(m) === 1)) {
+    return grund('SCHON_DA', 'Zieht schon dorthin');
+  }
   if (m && b.anhaengen === true && offeneHalte(m) >= MARSCH.hoechstWegpunkte) {
     return grund('WEGPUNKTE', `Höchstens ${MARSCH.hoechstWegpunkte} Wegpunkte`);
   }
