@@ -1,8 +1,8 @@
 /**
  * tasten.js — die EINE Tastentabelle: welche Taste was tut und wie sie in Hilfe und Tooltips heißt.
  *
- * ZWECK:   main.js (Auswertung), hud.js (Titel, Filterknöpfe), hilfe.js (Tabelle) und regionsfenster.js (Titel)
- *          lesen nur von hier. Eine Taste ändern = eine Zeile hier ändern.
+ * ZWECK:   main.js (Auswertung), hud.js (Titel, Filterknöpfe), hilfe.js (Tabelle), regionsfenster.js und
+ *          heerfenster.js (Titel, Bedienzeile) lesen nur von hier. Eine Taste ändern = eine Zeile hier ändern.
  * LIEFERT: TASTEN (benannte Einträge) · TEMPO_TASTEN (je Tempostufe eine) · TASTEN_LISTE (Reihenfolge der Hilfe)
  *          · trifft(taste, code) → boolean · hilfeZeilen() → [{ anzeige, wirkung }]
  * LIEST:   data/zeit.js (Tempostufen)
@@ -23,7 +23,9 @@ export const TASTEN = Object.freeze({
     'W A S D / Pfeile', 'Karte verschieben', 'verschieben'),
   ZIEHEN: taste([], 'Rechte / mittlere Maus ziehen', 'Karte verschieben', 'ziehen'),
   ZOOM: taste([], 'Mausrad', 'Zoomen', 'zoom'),
-  WAEHLEN: taste([], 'Linksklick', 'Region wählen', 'waehlen'),
+  WAEHLEN: taste([], 'Linksklick', 'Region oder Heer wählen', 'waehlen'),
+  // Rechtsklick ohne Ziehen (main.js, ab 5 px ist es Ziehen = Kamera). Steht auch im Heer-Fenster (heerfenster.js).
+  MARSCHIEREN: taste([], 'Rechtsklick', 'Heer marschieren lassen', 'marschieren'),
   ESC: taste(['Escape'], 'Esc', 'Hilfe zu, sonst Auswahl weg', 'esc'),
   PAUSE: taste(['Space'], 'Leertaste', 'Pause an/aus', 'pause'),
   FILTER_REICHE: taste(['KeyP'], 'P', 'Kartenfilter Reiche', 'filter'),
@@ -39,7 +41,7 @@ export const TEMPO_TASTEN = Object.freeze(TEMPI.map((t, i) => taste([`Digit${i +
 
 /** Reihenfolge in der Hilfe (wie PROJEKT.md §6). */
 export const TASTEN_LISTE = Object.freeze([
-  TASTEN.VERSCHIEBEN, TASTEN.ZIEHEN, TASTEN.ZOOM, TASTEN.WAEHLEN, TASTEN.ESC, TASTEN.PAUSE,
+  TASTEN.VERSCHIEBEN, TASTEN.ZIEHEN, TASTEN.ZOOM, TASTEN.WAEHLEN, TASTEN.MARSCHIEREN, TASTEN.ESC, TASTEN.PAUSE,
   ...TEMPO_TASTEN, TASTEN.FILTER_REICHE, TASTEN.FILTER_GELAENDE, TASTEN.FILTER_EINNAHMEN, TASTEN.FILTER_AUSGABEN,
   TASTEN.HILFE,
 ]);

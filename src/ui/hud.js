@@ -1,19 +1,23 @@
 /**
- * hud.js — schlichte Oberfläche: Leiste oben, Kartenfilter unten rechts, dazu Regionsfenster, Kästchen am
- *          Mauszeiger und Hilfe-Klappe (je eigene Datei in src/ui/).
+ * hud.js — schlichte Oberfläche: Leiste oben, Kartenfilter unten rechts, dazu EIN Fenster zur Auswahl (Region
+ *          oder Heer), Kästchen am Mauszeiger und Hilfe-Klappe (je eigene Datei in src/ui/).
  *
  * ZWECK:   Nutzerwunsch „ein simples HUD, nicht so zugestopft“ (PROJEKT.md §11). Dauerhaft sichtbar sind nur
  *          12 Teile: Reich, Gold, Datum (+ „Pausiert“), ⏸ 1× 2× 4×, „?“ in der Leiste und
- *          Reiche | Gelände | Einnahmen | Ausgaben im Filter.
+ *          Reiche | Gelände | Einnahmen | Ausgaben im Filter. Heere (M2) bringen KEIN dauerhaftes Teil dazu.
  * LIEST:   karte.reiche, zustand.tag/spieler/reiche, data/zeit.js, src/ui/tasten.js (Tastennamen in Titeln)
  * LIEFERT: erstelleHud(wurzel, karte, aktionen) → { aktualisiere(zustand, anzeige), taste(code) → boolean }
- *          anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht } (PROJEKT.md §9)
+ *          anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht, heer, heerUeber, marsch, befehle }
+ *          (PROJEKT.md §9)
  * REGEL:   Liest den Spielstand nur. Knöpfe rufen `aktionen.*` auf — sie ändern nie selbst den Zustand.
  *          Aufbauen + Aktualisieren: DOM einmal bauen, danach nur geänderte Texte/Klassen setzen (dom.js).
- *          Abfragen (abfragen.js) nur, wenn sich der `stand` ändert — nie je Bild (sie legen Listen an).
+ *          Abfragen (abfragen*.js) nur, wenn sich der `stand` ändert — nie je Bild (sie legen Listen an).
+ *          Nie zwei Fenster: Ist ein Heer gewählt, bekommt das Regionsfenster −1 — auch wenn main.js (oder eine
+ *          Testhilfe) einmal beides gesetzt hätte.
  *          Tasten nur aus src/ui/tasten.js, nie als Text oder Code hier.
- * WARUM `stand`: Ein Zähler, der bei neuem Tag, anderem Spieler, geänderter Kasse oder nach einem eigenen Befehl
- *          steigt. Gold, Fenster und Zeiger holen ihre Zahlen nur dann neu → 0 Arbeit im Stillstand.
+ * WARUM `stand`: Ein Zähler, der bei neuem Tag, anderem Spieler, geänderter Kasse oder nach einem erfolgreichen
+ *          Spielerbefehl (`anzeige.befehle`, auch Rechtsklick = Marsch) steigt. Fenster und Zeiger holen ihre
+ *          Zahlen nur dann neu → 0 Arbeit im Stillstand.
  * DEBUG:   Im Stillstand schreibt das HUD nichts in die Seite — prüfbar mit einem MutationObserver auf #hud.
  */
 import { datumText } from '../sim/kalender.js';
@@ -21,6 +25,7 @@ import { TEMPI } from '../../data/zeit.js';
 import { setzeText, setzeKlasse, setzeStil, knopfOhneFokus } from './dom.js';
 import { erstelleGold } from './gold.js';
 import { erstelleRegionsfenster } from './regionsfenster.js';
+import { erstelleHeerfenster } from './heerfenster.js';
 import { erstelleZeiger } from './zeiger.js';
 import { erstelleHilfe } from './hilfe.js';
 import { TASTEN, TEMPO_TASTEN, trifft } from './tasten.js';
@@ -37,7 +42,8 @@ const FILTER = [
  * @param {HTMLElement} wurzel
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
  * @param {{ pause: () => void, tempo: (t: number) => void, modus: (m: string) => void, schliessen: () => void,
- *   bauen: (region: number, gebaeude: string) => any, reichWaehlen: (reich: number) => any }} aktionen
+ *   bauen: (region: number, gebaeude: string) => any, reichWaehlen: (reich: number) => any,
+ *   ausbilden: (region: number, anzahl: number) => any, waehleHeer: (id: number) => void }} aktionen
  */
 export function erstelleHud(wurzel, karte, aktionen) {
   // ── Aufbau (einmal) ─────
@@ -70,17 +76,16 @@ export function erstelleHud(wurzel, karte, aktionen) {
   for (const k of tempoKnoepfe) k.el.onclick = () => aktionen.tempo(k.tempo);
   for (const k of filterKnoepfe) k.el.onclick = () => aktionen.modus(k.modus);
 
-  let befehlLief = false; // ein eigener Befehl seit dem letzten Bild → Zahlen neu holen
-  const nachBefehl = () => { befehlLief = true; };
-
   const gold = erstelleGold($('#hud-reich'), karte);
-  const fenster = erstelleRegionsfenster(wurzel, karte, aktionen, nachBefehl);
+  const regionsfenster = erstelleRegionsfenster(wurzel, karte, aktionen);
+  const heerfenster = erstelleHeerfenster(wurzel, karte, aktionen);
   const zeiger = erstelleZeiger(wurzel, karte);
   const hilfe = erstelleHilfe(wurzel, $('#hud-hilfe'));
 
   let spieler = -1;  // Reich, das gerade in der Leiste steht
   let tag = -1;      // Spieltag, der gerade in der Leiste steht
   let kasse = NaN;   // Gold des Spielers beim letzten Bild
+  let befehle = -1;  // Zähler erfolgreicher Spielerbefehle beim letzten Bild (anzeige.befehle aus main.js)
   let stand = 0;     // steigt, wenn sich der Spielstand für das HUD geändert hat (siehe WARUM oben)
 
   // ── Aktualisieren (jedes Bild, schreibt nur Änderungen) ─────
@@ -98,11 +103,14 @@ export function erstelleHud(wurzel, karte, aktionen) {
     /**
      * @param {import('../sim/zustand.js').Zustand} z
      * @param {{ auswahl: number, ueber: number, zelle: number, tempo: number, pause: boolean, modus: string,
-     *   mausPx: {x:number,y:number}|null, zieht: boolean }} anzeige
+     *   mausPx: {x:number,y:number}|null, zieht: boolean, heer: number, heerUeber: number,
+     *   marsch: null | { ziel: number, tage: number, grund: { code: string, text: string } | null },
+     *   befehle: number }} anzeige
      */
     aktualisiere(z, anzeige) {
-      const neu = z.tag !== tag || z.spieler !== spieler || z.reiche[z.spieler].gold !== kasse || befehlLief;
-      if (neu) { stand++; befehlLief = false; kasse = z.reiche[z.spieler].gold; }
+      const kasseJetzt = z.reiche[z.spieler].gold;
+      const neu = z.tag !== tag || z.spieler !== spieler || kasseJetzt !== kasse || anzeige.befehle !== befehle;
+      if (neu) { stand++; kasse = kasseJetzt; befehle = anzeige.befehle; }
       if (z.spieler !== spieler) {
         spieler = z.spieler;
         setzeText(reichName, karte.reiche[spieler].name);
@@ -114,7 +122,10 @@ export function erstelleHud(wurzel, karte, aktionen) {
       setzeKlasse(pauseKnopf, 'an', anzeige.pause);
       for (const k of tempoKnoepfe) setzeKlasse(k.el, 'an', !anzeige.pause && k.tempo === anzeige.tempo);
       for (const k of filterKnoepfe) setzeKlasse(k.el, 'an', k.modus === anzeige.modus);
-      fenster.aktualisiere(z, anzeige.auswahl, stand);
+      // Erst verbergen, dann zeigen: so stehen beim Wechsel Region ↔ Heer nie beide Fenster in der Seite.
+      const heer = anzeige.heer >= 0 ? anzeige.heer : -1;
+      if (heer >= 0) { regionsfenster.aktualisiere(z, -1, stand); heerfenster.aktualisiere(z, heer, stand); }
+      else { heerfenster.aktualisiere(z, -1, stand); regionsfenster.aktualisiere(z, anzeige.auswahl, stand); }
       zeiger.aktualisiere(z, anzeige, stand);
     },
   };

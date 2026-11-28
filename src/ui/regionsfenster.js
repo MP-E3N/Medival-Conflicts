@@ -1,28 +1,32 @@
 /**
- * regionsfenster.js — das EINE Fenster: zeigt die gewählte Region (unten links, Pergament).
+ * regionsfenster.js — das EINE Fenster zur Region: zeigt die gewählte Region (unten links, Pergament).
  *
- * ZWECK:   Kopf mit Name, „Hauptort · Gelände“ und Herrscher (Farbfeld, „dein Reich“); darunter der Abschnitt
- *          Holding (holding.js) mit Ertrag, Gebäuden und — an Tag 0 bei fremden Regionen — „Als … spielen“.
+ * ZWECK:   Kopf mit Name, „Hauptort · Gelände“ und Herrscher (Farbfeld, „dein Reich“); darunter die Abschnitte
+ *          Holding (holding.js: Ertrag, Gebäude, an Tag 0 bei fremden Regionen „Als … spielen“) und — nur in
+ *          eigenen Regionen — Truppen (truppen.js: Heer in der Garnison, Ausbilden).
  *          Fläche & Co. fehlen absichtlich (PROJEKT.md §11 „Zahlen nur, wenn …“).
  * LIEST:   karte.regionen (auch region.gelaende), karte.reiche, zustand.besitz/spieler, data/gelaende.js,
  *          src/ui/tasten.js
- * LIEFERT: erstelleRegionsfenster(wurzel, karte, aktionen, nachBefehl) → { aktualisiere(zustand, auswahl, stand) }
+ * LIEFERT: erstelleRegionsfenster(wurzel, karte, aktionen) → { aktualisiere(zustand, auswahl, stand) }
  *          stand = Zähler aus hud.js; ändert er sich, holt das Fenster seine Zahlen neu
  * REGEL:   Aufbauen + Aktualisieren — Texte nur bei Wechsel der Region, des Herrschers, des Spielers oder des
  *          Stands setzen. Neues kommt als Abschnitt oder Reiter HIER hinein, nie als zweites Fenster.
+ *          Ist ein Heer gewählt, bekommt dieses Fenster −1 (hud.js) und das Heer-Fenster steht an seinem Platz.
+ * WARUM `gezeigt = −1` beim Verbergen: Wer vom Heer zurück zur selben Region wechselt, bekommt frische Zahlen.
  */
 import { GELAENDE_ARTEN } from '../../data/gelaende.js';
 import { baue, setzeText, setzeVerborgen, setzeStil } from './dom.js';
 import { erstelleHolding } from './holding.js';
+import { erstelleTruppen } from './truppen.js';
 import { TASTEN } from './tasten.js';
 
 /**
  * @param {HTMLElement} wurzel
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
- * @param {{ schliessen: () => void, bauen: (region: number, gebaeude: string) => any, reichWaehlen: (reich: number) => any }} aktionen
- * @param {() => void} nachBefehl meldet dem HUD „Spielstand geändert → neu holen“
+ * @param {{ schliessen: () => void, bauen: (region: number, gebaeude: string) => any, reichWaehlen: (reich: number) => any,
+ *   ausbilden: (region: number, anzahl: number) => any, waehleHeer: (id: number) => void }} aktionen
  */
-export function erstelleRegionsfenster(wurzel, karte, aktionen, nachBefehl) {
+export function erstelleRegionsfenster(wurzel, karte, aktionen) {
   const el = baue(`
     <aside id="regionsfenster" hidden>
       <button class="zu" title="Schließen (${TASTEN.ESC.anzeige})">×</button>
@@ -35,7 +39,8 @@ export function erstelleRegionsfenster(wurzel, karte, aktionen, nachBefehl) {
   const $ = (sel) => /** @type {HTMLElement} */ (el.querySelector(sel));
   const name = $('.name'), unterzeile = $('.unterzeile'), reich = $('.reich'), farbfeld = $('.farbfeld'), eigen = $('.eigen');
   $('.zu').onclick = aktionen.schliessen;
-  const holding = erstelleHolding(el, karte, aktionen, nachBefehl);
+  const holding = erstelleHolding(el, karte, aktionen);
+  const truppen = erstelleTruppen(el, karte, aktionen);
 
   let gezeigt = -1;   // Regions-ID, deren Texte gerade im Fenster stehen
   let herr = -1;      // Reichs-ID, die gerade als Herrscher dasteht
@@ -65,7 +70,9 @@ export function erstelleRegionsfenster(wurzel, karte, aktionen, nachBefehl) {
         setzeStil(farbfeld, 'background-color', karte.reiche[besitzer].farbe);
         setzeVerborgen(eigen, besitzer !== z.spieler);
       }
-      holding.aktualisiere(z, auswahl, neueRegion || stand !== letzterStand);
+      const neu = neueRegion || stand !== letzterStand;
+      holding.aktualisiere(z, auswahl, neu);
+      truppen.aktualisiere(z, auswahl, neu);
       letzterStand = stand;
     },
   };

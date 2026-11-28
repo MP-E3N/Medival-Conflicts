@@ -1,8 +1,8 @@
 /**
  * hilfe.js — die Hilfe-Klappe „?“: alle Tasten und die Farben des Geländefilters.
  *
- * ZWECK:   Bedienhilfe auf Abruf (Taste H oder Knopf „?“), kein Dauerfenster. Darf neben dem Regionsfenster
- *          offen sein (Protokoll Runde 1, Entscheidung 6). Schließen mit H, Esc oder ×.
+ * ZWECK:   Bedienhilfe auf Abruf (Taste H oder Knopf „?“), kein Dauerfenster. Darf neben dem Regions- bzw.
+ *          Heer-Fenster offen sein (Protokoll Runde 1, Entscheidung 6). Schließen mit H, Esc oder ×.
  * LIEST:   data/gelaende.js (Legende), src/ui/tasten.js (Tastentabelle)
  * LIEFERT: erstelleHilfe(wurzel, knopf) → { offen(), umschalten(), schliessen(), setze(an) }
  * REGEL:   Tasten stehen nur in src/ui/tasten.js — hier werden sie nur angezeigt.
@@ -28,6 +28,8 @@ export function erstelleHilfe(wurzel, knopf) {
       <ul class="legende">${legende}</ul>
       <p class="hinweis">Am Mauszeiger steht die Region und ihr Wert im gewählten Kartenfilter.
         Über Gold, Ertrag und Gebäudenamen zeigt die Maus, woraus sich die Zahl ergibt.</p>
+      <p class="hinweis">Heere: ${TASTEN.WAEHLEN.anzeige} auf die Figur oder auf „Heer“ im Regionsfenster wählt
+        es. Dann zeigt der Mauszeiger die Marschdauer, ${TASTEN.MARSCHIEREN.anzeige} auf eigenes Land schickt es los.</p>
     </section>`);
   wurzel.append(el);
 
