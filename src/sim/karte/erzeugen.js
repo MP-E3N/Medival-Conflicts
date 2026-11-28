@@ -1,20 +1,32 @@
 /**
- * erzeugen.js — baut aus Geodaten und Regionsliste die fertige Karte.
+ * erzeugen.js — baut aus Geodaten, Gebirgen, Zonen und Regionsliste die fertige Karte.
  *
  * ZWECK:    Ein Aufruf liefert alles, was Simulation, Grafik und Oberfläche über die Karte wissen müssen.
- * LIEST:    data/geo/land.js, data/regionen.js, data/reiche.js, data/karte.js
+ * LIEST:    data/geo/land.js, data/karte.js, data/regionen.js, data/reiche.js, data/gebirge.js,
+ *           data/landschaft.js, data/gelaende.js
  * SCHREIBT: nichts — die Karte ist nach dem Erzeugen unveränderlich und NICHT Teil des Spielstands
  *           (sie entsteht bei jedem Start gleich neu, E-003).
- * REGEL:    PROJEKT.md „Schnittstellen → Karte“. Kein DOM, kein Zufall: läuft unverändert in Node.
+ * REGEL:    PROJEKT.md „Schnittstellen → Karte“. Kein DOM, kein Math.random: läuft unverändert in Node.
+ * ABLAUF:   Land rastern → Meerengen aufschneiden → Höhe → Gelände → Regionen wachsen → Inseln anhängen →
+ *           Splitter aufräumen → Flächen, Nachbarn, vorherrschendes Gelände, Meerengen-Liste.
  * DEBUG:    `spiel.karte` im Browser; `node tests/karte.mjs` für Zahlen.
  */
-import { KARTE } from '../../../data/karte.js';
+import { KARTE, MEERENGEN } from '../../../data/karte.js';
 import { LAND_GEO } from '../../../data/geo/land.js';
 import { REGIONEN } from '../../../data/regionen.js';
 import { REICHE } from '../../../data/reiche.js';
-import { rasterisiereLand } from './raster.js';
-import { lasseRegionenWachsen, inselnAnhaengen, findeNachbarn } from './regionen.js';
+import { KAEMME, SOCKEL, HOEHE_REGELN } from '../../../data/gebirge.js';
+import { ZONEN, ZONEN_REGELN } from '../../../data/landschaft.js';
 import { G } from '../../../data/gelaende.js';
+import { erstelleGitter, naechsteLandzelle } from './gitter.js';
+import { rasterisiereLand } from './raster.js';
+import { schneideKanaele, erstelleMeerengen } from './meerengen.js';
+import { berechneHoehe } from './hoehe.js';
+import { berechneGelaende, berechneWachstumskosten, vorherrschendesGelaende } from './gelaende.js';
+import { lasseRegionenWachsen, inselnAnhaengen, raeumeSplitterAuf, findeNachbarn } from './regionen.js';
+
+/** Regions-IDs ≤ 254 (Grafik legt die ID in ein 8-Bit-Bild, 255 = Meer). */
+const HOECHSTE_REGIONS_ID = 254;
 
 /**
  * @typedef {Object} Region
@@ -29,6 +41,7 @@ import { G } from '../../../data/gelaende.js';
  * @property {number} z
  * @property {number} flaeche    Anzahl Landzellen
  * @property {number[]} nachbarn Regions-IDs über Land
+ * @property {number} gelaende   Kennzahl der häufigsten Geländeart (Gleichstand → kleinere Kennzahl)
  */
 
 /**
@@ -39,12 +52,13 @@ import { G } from '../../../data/gelaende.js';
  * @property {number} zellTiefe   km je Zelle in z
  * @property {number} weltBreite  km gesamt in x
  * @property {number} weltTiefe   km gesamt in z
- * @property {Uint8Array} land
+ * @property {Uint8Array} land    1 = Land — Land/Meer immer hieraus lesen, nie aus region < 0
  * @property {Int16Array} region  Regions-ID je Zelle, −1 = Meer
  * @property {Uint8Array} gelaende Kennzahl je Zelle (Index in data/gelaende.js, 0 = Meer)
- * @property {Float32Array} hoehenwert 0..1 je Zelle (0 = Küstenniveau, 1 = Hochgebirge)
+ * @property {Float32Array} hoehenwert 0..1 je Zelle (0 = Küstenniveau, 1 = Hochgebirge), glatt
  * @property {Region[]} regionen
  * @property {{ id: number, schluessel: string, name: string, farbe: string }[]} reiche
+ * @property {import('./meerengen.js').Meerenge[]} meerengen
  * @property {(lon: number, lat: number) => { x: number, z: number }} zuWelt
  * @property {(zelle: number) => { x: number, z: number }} zelleZuWelt  Mitte der Zelle
  * @property {(x: number, z: number) => number} weltZuZelle             −1 außerhalb
@@ -52,90 +66,57 @@ import { G } from '../../../data/gelaende.js';
 
 /**
  * Erzeugt die Europakarte.
- * @param {{ regionen?: typeof REGIONEN, reiche?: typeof REICHE }} [ueberschreiben] für Tests
+ * @param {{ regionen?: typeof REGIONEN, reiche?: typeof REICHE }} [ueberschreiben] für kleine Testkarten
  * @returns {Karte}
  */
 export function erstelleKarte(ueberschreiben = {}) {
   const regionDefs = ueberschreiben.regionen ?? REGIONEN;
   const reichDefs = ueberschreiben.reiche ?? REICHE;
-  const k = KARTE;
-  const breite = Math.round((k.lonMax - k.lonMin) / k.schritt);
-  const hoehe = Math.round((k.latMax - k.latMin) / k.schritt);
-  const kmX = k.kmProGrad * Math.cos((k.latMitte * Math.PI) / 180);
-  const lonMitte = (k.lonMin + k.lonMax) / 2;
-  const latMitte = (k.latMin + k.latMax) / 2;
+  if (regionDefs.length - 1 > HOECHSTE_REGIONS_ID) throw new Error(`${regionDefs.length} Regionen — höchstens ${HOECHSTE_REGIONS_ID + 1} erlaubt`);
+  const g = erstelleGitter(KARTE);
+  const { breite, hoehe } = g;
 
-  const zuWelt = (lon, lat) => ({ x: (lon - lonMitte) * kmX, z: -(lat - latMitte) * k.kmProGrad });
-  const zelleZuLonLat = (zelle) => {
-    const sx = zelle % breite;
-    const sy = (zelle - sx) / breite;
-    return { lon: k.lonMin + (sx + 0.5) * k.schritt, lat: k.latMax - (sy + 0.5) * k.schritt };
-  };
-  const zelleZuWelt = (zelle) => { const p = zelleZuLonLat(zelle); return zuWelt(p.lon, p.lat); };
-  const weltZuZelle = (x, z) => {
-    const lon = x / kmX + lonMitte;
-    const lat = -z / k.kmProGrad + latMitte;
-    const sx = Math.floor((lon - k.lonMin) / k.schritt);
-    const sy = Math.floor((k.latMax - lat) / k.schritt);
-    if (sx < 0 || sy < 0 || sx >= breite || sy >= hoehe) return -1;
-    return sy * breite + sx;
-  };
+  const land = rasterisiereLand(LAND_GEO, g);
+  schneideKanaele(land, g, MEERENGEN);
 
-  const land = rasterisiereLand(LAND_GEO, { breite, hoehe, lonMin: k.lonMin, latMax: k.latMax, schritt: k.schritt });
+  const hoehen = berechneHoehe(land, g, { kaemme: KAEMME, sockel: SOCKEL, regeln: HOEHE_REGELN, startwert: KARTE.rauschStartwert });
+  const gelaende = berechneGelaende(land, g, hoehen, { zonen: ZONEN, verwackelnZellen: ZONEN_REGELN.verwackelnZellen, startwert: KARTE.rauschStartwert });
 
-  const reichId = new Map(reichDefs.map((r, i) => [r.schluessel, i]));
-  const startzellen = regionDefs.map((r) => naechsteLandzelle(land, breite, hoehe, weltZuZelle(zuWelt(r.lon, r.lat).x, zuWelt(r.lon, r.lat).z)));
-  const region = lasseRegionenWachsen(land, breite, hoehe, startzellen, null);
-  const hauptorte = regionDefs.map((r) => zuWelt(r.lon, r.lat));
-  inselnAnhaengen(region, land, breite, hoehe, zelleZuWelt, hauptorte);
+  const quellen = regionDefs.map((r) => [
+    naechsteLandzelle(land, g, g.lonLatZuZelle(r.lon, r.lat), `Region ${r.name} (${r.ort} ${r.lon}, ${r.lat})`),
+    ...(r.anker ?? []).map(([lon, lat]) => naechsteLandzelle(land, g, g.lonLatZuZelle(lon, lat), `Anker von ${r.name} (${lon}, ${lat})`)),
+  ]);
+  // Ein Hauptort steht auf freiem Feld: nie mitten im Wald oder Sumpf (Stichprobe „Paris = Ebene“).
+  for (const [hauptort] of quellen) if (gelaende[hauptort] === G.WALD || gelaende[hauptort] === G.SUMPF) gelaende[hauptort] = G.EBENE;
+
+  const region = lasseRegionenWachsen(land, breite, hoehe, quellen, berechneWachstumskosten(gelaende, hoehen.hoehenwert));
+  inselnAnhaengen(region, land, breite, hoehe);
+  raeumeSplitterAuf(region, breite, hoehe, quellen);
 
   const flaechen = new Array(regionDefs.length).fill(0);
   for (let i = 0; i < region.length; i++) if (region[i] >= 0) flaechen[region[i]]++;
   const nachbarn = findeNachbarn(region, breite, hoehe, regionDefs.length);
+  const regionGelaende = vorherrschendesGelaende(region, gelaende, regionDefs.length);
 
-  const gelaende = new Uint8Array(land.length);
-  for (let i = 0; i < land.length; i++) gelaende[i] = land[i] ? G.EBENE : G.MEER;
-
+  const reichId = new Map(reichDefs.map((r, i) => [r.schluessel, i]));
   /** @type {Region[]} */
   const regionen = regionDefs.map((r, id) => {
     const rid = reichId.get(r.reich);
     if (rid === undefined) throw new Error(`Region ${r.name}: unbekanntes Reich „${r.reich}“`);
     return {
       id, name: r.name, ort: r.ort, reich: rid, lon: r.lon, lat: r.lat,
-      zelle: startzellen[id], ...hauptorte[id], flaeche: flaechen[id], nachbarn: nachbarn[id],
+      zelle: quellen[id][0], ...g.zuWelt(r.lon, r.lat), flaeche: flaechen[id], nachbarn: nachbarn[id],
+      gelaende: regionGelaende[id],
     };
   });
 
   return {
     breite, hoehe,
-    zellBreite: k.schritt * kmX, zellTiefe: k.schritt * k.kmProGrad,
-    weltBreite: breite * k.schritt * kmX, weltTiefe: hoehe * k.schritt * k.kmProGrad,
-    land, region, gelaende, hoehenwert: new Float32Array(land.length),
+    zellBreite: g.zellBreite, zellTiefe: g.zellTiefe, weltBreite: g.weltBreite, weltTiefe: g.weltTiefe,
+    land, region, gelaende, hoehenwert: hoehen.hoehenwert,
     regionen,
     reiche: reichDefs.map((r, id) => ({ id, ...r })),
-    zuWelt, zelleZuWelt, weltZuZelle,
+    meerengen: erstelleMeerengen(land, region, g, MEERENGEN),
+    zuWelt: g.zuWelt, zelleZuWelt: g.zelleZuWelt, weltZuZelle: g.weltZuZelle,
   };
-}
-
-/**
- * Sucht ab `zelle` spiralförmig die nächste Landzelle (Hauptorte an der Küste fallen sonst ins Meer).
- * @returns {number} Zellindex oder −1, wenn im Umkreis von 6 Zellen kein Land liegt
- */
-function naechsteLandzelle(land, breite, hoehe, zelle) {
-  if (zelle >= 0 && land[zelle]) return zelle;
-  if (zelle < 0) return -1;
-  const x0 = zelle % breite;
-  const y0 = (zelle - x0) / breite;
-  for (let r = 1; r <= 6; r++) {
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        const x = x0 + dx;
-        const y = y0 + dy;
-        if (x < 0 || y < 0 || x >= breite || y >= hoehe) continue;
-        if (land[y * breite + x]) return y * breite + x;
-      }
-    }
-  }
-  return -1;
 }
