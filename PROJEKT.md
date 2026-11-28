@@ -61,9 +61,10 @@ In der Claude-App: Vorschau „bannerland“ (Port 5181).
 | Eingabe | Wirkung |
 |---|---|
 | W A S D / Pfeile | Karte verschieben |
-| rechte oder mittlere Maustaste ziehen | Karte verschieben |
+| rechte oder mittlere Maustaste ziehen (ab 5 px) | Karte verschieben |
 | Mausrad | zoomen (zum Mauszeiger hin) |
-| Linksklick | Region wählen (Regionsfenster) |
+| Linksklick | Heer wählen (Heer-Fenster), sonst Region (Regionsfenster) |
+| Rechtsklick (ohne Ziehen) | gewähltes eigenes Heer zur Region marschieren lassen |
 | Esc | erst Hilfe schließen, dann Auswahl aufheben |
 | Leertaste | Pause an/aus |
 | 1 / 2 / 3 | Tempo 1× / 2× / 4× |
@@ -206,10 +207,13 @@ Region/Modus, Hover/Auswahl als Uniform), `grenzketten.js` + `abstandsfelder.js`
 klicks[], tasten[] }`.
 
 ### Oberfläche — `erstelleHud(wurzel, karte, aktionen)` in `src/ui/hud.js`
-`aktionen = { pause(), tempo(t), modus(m), schliessen(), bauen(region, gebaeude), reichWaehlen(reich) }` (die letzten
-beiden → `{ ok, grund }`) →
+`aktionen = { pause(), tempo(t), modus(m), schliessen(), bauen(region, gebaeude), reichWaehlen(reich), ausbilden(region,
+anzahl), waehleHeer(id) }` (bauen, reichWaehlen, ausbilden
+→ `{ ok, grund }`) →
 `{ aktualisiere(zustand, anzeige), taste(code) → boolean }` mit
-`anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht }` (`ueber`/`zelle` = Region/Zelle unter der
+`anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht, heer, heerUeber, marsch, befehle }`
+(`heer` = gewähltes Heer, `heerUeber` = Heer unter der Maus, `marsch` = { ziel, tage, grund } | null, `befehle` = Zähler
+erfolgreicher Spielerbefehle; `ueber`/`zelle` = Region/Zelle unter der
 Maus oder −1). `taste()` gibt true zurück, wenn das HUD die Taste verbraucht (H = Hilfe, Esc schließt zuerst die
 Hilfe). Das HUD ändert nie selbst den Spielstand.
 
