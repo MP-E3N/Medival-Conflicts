@@ -86,7 +86,9 @@ const GOLD_KLAMMER = /\[\s*(['"])gold\1\s*\]\s*(?:[-+*/%]?=(?!=)|\+\+|--)/g;
 /** Die EINE Datei, die Gold buchen darf (Runde 2, Entscheidung 7; Lehre Kronwege M4) */
 const KASSE = 'src/sim/kasse.js';
 /** Funktionen, die jedes Bild laufen (Namen nach PROJEKT.md §9 und main.js) */
-const BILD_FUNKTIONEN = new Set(['bild', 'zeichnen', 'vorBild', 'aktualisiere', 'update', 'anzeigeAktualisieren']);
+const BILD_FUNKTIONEN = new Set(['bild', 'zeichnen', 'vorBild', 'aktualisiere', 'update', 'anzeigeAktualisieren',
+  // Helfer, die aus einer Bild-Funktion heraus jedes Bild laufen (Abnahme Grafiker Runde 3: Heer-Figuren gleiten)
+  'lagenSchreiben', 'punktAufWeg']);
 /** Neues Objekt (außer `throw new Error`) oder DOM neu bauen/suchen */
 const JE_BILD_VERBOTEN = /(?<!throw\s+)\bnew\s+[A-Z][\w$.]*\s*\(|\.querySelector(?:All)?\s*\(|\.innerHTML\s*=(?!=)|\bcreateElement\s*\(/g;
 
