@@ -8,9 +8,19 @@
 
 /** @param {Record<string, any>} teile */
 export function installiereTesthilfen(teile) {
-  const { karte, zustand, grafik, ansicht, kamera, lauf, tick, anzeigeAktualisieren } = teile;
+  const { karte, zustand, grafik, ansicht, kamera, lauf, tick, anzeigeAktualisieren, spielerBefehl } = teile;
+  /** Region per Name, Hauptort oder ID. */
+  const regionVon = (r) => (typeof r === 'number' ? karte.regionen[r] : karte.regionen.find((x) => x.name === r || x.ort === r));
   const spiel = {
     ...teile,
+    /** Befehl wie ein Knopf ausführen (PROJEKT.md §9 „Befehle“) und zeichnen; gibt { ok, grund } zurück. */
+    befehl(b) { const e = spielerBefehl(b); anzeigeAktualisieren(); return e; },
+    /** Kurzform: spiel.bauen('Paris', 'gutshof') baut für den Spieler. */
+    bauen(region, gebaeude) {
+      const r = regionVon(region);
+      if (!r) return 'unbekannte Region';
+      return spiel.befehl({ art: 'BAUEN', reich: zustand.spieler, region: r.id, gebaeude });
+    },
     /** n Spieltage rechnen und ein Bild zeichnen */
     takt(n = 1) {
       for (let i = 0; i < n; i++) tick(zustand, karte);
@@ -19,7 +29,7 @@ export function installiereTesthilfen(teile) {
     },
     /** Kamera auf eine Region (Name, Hauptort oder ID) setzen und Region wählen */
     zeige(region, abstand = 700) {
-      const r = typeof region === 'number' ? karte.regionen[region] : karte.regionen.find((x) => x.name === region || x.ort === region);
+      const r = regionVon(region);
       if (!r) return 'unbekannte Region';
       kamera.blickAuf(r.x, r.z, abstand);
       lauf.auswahl = r.id;
@@ -28,7 +38,7 @@ export function installiereTesthilfen(teile) {
     },
     /** ganz Europa im Bild */
     europa() { kamera.blickAuf(0, 0, 5200); anzeigeAktualisieren(); },
-    /** Kartenmodus setzen und zeichnen ('politisch' | 'gelaende') */
+    /** Kartenmodus setzen und zeichnen ('politisch' | 'gelaende' | 'einnahmen' | 'ausgaben') */
     modus(name) { ansicht.setzeModus(name); anzeigeAktualisieren(); return ansicht.modus(); },
     /**
      * Bildzeit messen: n Bilder zeichnen, Median/Max in ms und Draw-Calls.

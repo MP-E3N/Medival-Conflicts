@@ -137,15 +137,37 @@ nächsten Küste. Wachstumskosten je Geländeart: `data/gelaende.js` (`wachstum`
 - `farbe.js`: `hexZuRgb('#rrggbb') → [r, g, b]`
 - `pruefsumme.js`: `pruefsumme(...teile) → 0..2³²−1` (FNV-1a über Typed Arrays, Zahlen, Texte, Listen)
 
-### Spielstand — `neuerZustand(karte, spielerReich)` in `src/sim/zustand.js`
-Reines JSON, Verweise nur über IDs. Ändern dürfen ihn nur `tick()` und ab M1 `befehl()`.
+### Spielstand — `neuerZustand(karte, spielerReich)` in `src/sim/zustand.js` (v2 seit Runde 2)
+Reines JSON, Verweise nur über IDs. Ändern dürfen ihn nur `tick()` und `befehl()`. Gold nur über `buche()`
+in `src/sim/kasse.js` (Regel-Prüfer `goldNurKasse`).
 ```
-zustand = { version, tag, spieler, besitz: Reichs-ID je Region }
+zustand = { version: 2, tag, spieler, besitz: Reichs-ID je Region,
+  reiche:   [{ gold (ganzzahlig), hauptstadt (Regions-ID), buch: { monat, vormonat, gesamt } }],
+                                 // buch: Betrag je Buchungsart start/ertrag/gebaeude (+), unterhalt/bau (−)
+  holdings: [{ gebaeude: ['gutshof', …], bau: null | { gebaeude, startTag, fertigTag } }] }
 ```
+Tick: Tag + 1 → fertige Bauten → bei `tag % 30 === 0` Monatsbuchung (erste am 1. Februar).
+
+### Befehle — `src/sim/befehle.js`
+`befehlPruefen(z, k, b) → null | { code, text }` (text ≤ 25 Zeichen fürs HUD) · `befehl(z, k, b) → { ok: true } |
+{ ok: false, grund }` — ein verbotener Befehl ändert nichts. Befehle: `{ art: 'BAUEN', reich, region, gebaeude }`,
+`{ art: 'REICH_WAEHLEN', reich }` (nur Tag 0). Codes: BEFEHL, REICH, REGION, GEBAEUDE, FREMD, FERTIG, IM_BAU,
+BAUPLATZ, KUESTE, BERGLAND, GOLD, NUR_TAG_0, EIGEN, OHNE_LAND.
+
+### Abfragen — `src/sim/abfragen.js` (nur lesen; die EINE Stelle für Zahlen, die Sim und HUD brauchen)
+Alles ganze Zahlen Gold/Monat: `einnahmenRegion(z, k, id)`, `ausgabenRegion`, `grundertrag`, `gebaeudeErtrag`,
+`ertragPosten(z, k, id) → [{ art, name, betrag, buchung }]`, `bilanzReich(z, k, reich) → { einnahmen, ausgaben,
+saldo, posten }`, `kassenbuch(z, reich, 'monat'|'vormonat'|'gesamt')`, `gebaeudeDerRegion(z, k, id, reich =
+spieler) → [{ schluessel, name, stand: 'frei'|'imBau'|'fertig', fortschritt, kosten, wirkung, ertrag, unterhalt,
+bauMonate, erklaerung, grund }]`, `kartenWerte(z, k, 'einnahmen'|'ausgaben', reich = spieler) → werte[]` (Ausgaben
+fremder Regionen = null). Nur bei Tag-/Auswahl-/Befehlswechsel holen, nicht je Bild. Lage (Gelände-Mix, Küste,
+Bergland, Stadt) einmal je Karte in `src/sim/lage.js`. Spielwerte: `data/gebaeude.js`, `data/wirtschaft.js`.
 
 ### Grafik — `erstelleKartenansicht(scene, karte)` in `src/grafik/kartenansicht.js`
 ```
-{ setzeModus('politisch'|'gelaende'), modus(), aktualisiere(besitz), markiere(regionId|−1),
+{ setzeModus('politisch'|'gelaende'|'einnahmen'|'ausgaben'), modus(), aktualisiere(besitz),
+  setzeWerte('einnahmen'|'ausgaben', werte[regionId] | null, spielerReich)   // 5 Stufen, fremde gedämpft
+  markiere(regionId|−1),
   waehle(regionId|−1),
   hoeheBei(x, z) → y (km)            // sichtbare Oberfläche, exakt wie das Mesh — die EINE Höhenregel für
                                      // alles auf der Karte (Holdings, Schilder, Grenzen, Kamera, später Heere)
@@ -167,7 +189,8 @@ Region/Modus, Hover/Auswahl als Uniform), `grenzketten.js` + `abstandsfelder.js`
 klicks[], tasten[] }`.
 
 ### Oberfläche — `erstelleHud(wurzel, karte, aktionen)` in `src/ui/hud.js`
-`aktionen = { pause(), tempo(t), modus(m), schliessen() }` →
+`aktionen = { pause(), tempo(t), modus(m), schliessen(), bauen(region, gebaeude), reichWaehlen(reich) }` (die letzten
+beiden → `{ ok, grund }`) →
 `{ aktualisiere(zustand, anzeige), taste(code) → boolean }` mit
 `anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht }` (`ueber`/`zelle` = Region/Zelle unter der
 Maus oder −1). `taste()` gibt true zurück, wenn das HUD die Taste verbraucht (H = Hilfe, Esc schließt zuerst die
@@ -175,7 +198,7 @@ Hilfe). Das HUD ändert nie selbst den Spielstand.
 
 ### Testhilfen — `window.spiel`
 `spiel.takt(n)` rechnet n Spieltage und zeichnet · `spiel.zeige('Paris')` Kamera auf Region + wählen ·
-`spiel.europa()` Gesamtansicht · `spiel.modus('gelaende')` · `spiel.bildzeit(n)` → Median/Max ms, Draw-Calls,
+`spiel.europa()` Gesamtansicht · `spiel.modus('einnahmen')` · `spiel.bauen('Paris', 'gutshof')` / `spiel.befehl(b)` → { ok, grund } · `spiel.bildzeit(n)` → Median/Max ms, Draw-Calls,
 Dreiecke (nur CPU); `spiel.bildzeit(n, { gpu: true })` wartet je Bild auf die GPU (ganze Bildzeit) · `spiel.zelleUnter(x, y)` / `spiel.regionUnter(x, y)` (Gerätekoordinaten) · `spiel.karte`,
 `spiel.zustand`, `spiel.ansicht`, `spiel.kamera`.
 

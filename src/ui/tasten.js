@@ -28,6 +28,9 @@ export const TASTEN = Object.freeze({
   PAUSE: taste(['Space'], 'Leertaste', 'Pause an/aus', 'pause'),
   FILTER_REICHE: taste(['KeyP'], 'P', 'Kartenfilter Reiche', 'filter'),
   FILTER_GELAENDE: taste(['KeyG'], 'G', 'Kartenfilter Gelände', 'filter'),
+  // WARUM E/U (Runde 2): A gehört zu WASD; E = Einnahmen, U = Unterhalt/Ausgaben.
+  FILTER_EINNAHMEN: taste(['KeyE'], 'E', 'Kartenfilter Einnahmen', 'filter'),
+  FILTER_AUSGABEN: taste(['KeyU'], 'U', 'Kartenfilter Ausgaben', 'filter'),
   HILFE: taste(['KeyH'], 'H', 'Diese Hilfe an/aus', 'hilfe'),
 });
 
@@ -37,7 +40,8 @@ export const TEMPO_TASTEN = Object.freeze(TEMPI.map((t, i) => taste([`Digit${i +
 /** Reihenfolge in der Hilfe (wie PROJEKT.md §6). */
 export const TASTEN_LISTE = Object.freeze([
   TASTEN.VERSCHIEBEN, TASTEN.ZIEHEN, TASTEN.ZOOM, TASTEN.WAEHLEN, TASTEN.ESC, TASTEN.PAUSE,
-  ...TEMPO_TASTEN, TASTEN.FILTER_REICHE, TASTEN.FILTER_GELAENDE, TASTEN.HILFE,
+  ...TEMPO_TASTEN, TASTEN.FILTER_REICHE, TASTEN.FILTER_GELAENDE, TASTEN.FILTER_EINNAHMEN, TASTEN.FILTER_AUSGABEN,
+  TASTEN.HILFE,
 ]);
 
 /**

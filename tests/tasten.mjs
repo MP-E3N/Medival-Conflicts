@@ -56,7 +56,7 @@ const HILFE_SOLL = [
   'Esc | Hilfe zu, sonst Auswahl weg',
   'Leertaste | Pause an/aus',
   '1 / 2 / 3 | Tempo 1× / 2× / 4×',
-  'P / G | Kartenfilter Reiche / Gelände',
+  'P / G / E / U | Kartenfilter Reiche / Gelände / Einnahmen / Ausgaben',
   'H | Diese Hilfe an/aus',
 ];
 const hilfe = hilfeZeilen().map((z) => `${z.anzeige} | ${z.wirkung}`);

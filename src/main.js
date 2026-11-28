@@ -9,6 +9,8 @@ import * as THREE from 'three';
 import { erstelleKarte } from './sim/karte/erzeugen.js';
 import { neuerZustand } from './sim/zustand.js';
 import { tick } from './sim/tick.js';
+import { befehl } from './sim/befehle.js';
+import { kartenWerte } from './sim/abfragen.js';
 import { erstelleRenderer } from './grafik/renderer.js';
 import { erstelleKartenansicht } from './grafik/kartenansicht.js';
 import { erstelleKamera } from './grafik/kamera.js';
@@ -34,16 +36,42 @@ const lauf = { pause: true, tempo: 1, auswahl: -1, rest: 0 };
 /** Was das HUD je Bild anzeigen soll (PROJEKT.md §9 „Oberfläche“). Ein Objekt, wird wiederverwendet. */
 const anzeige = { auswahl: -1, ueber: -1, zelle: -1, tempo: 1, pause: true, modus: 'politisch', mausPx: null, zieht: false };
 
+/** Spieltag, für den die Kartenfilter-Werte zuletzt gesetzt wurden (−1 = neu setzen). */
+let werteTag = -1;
+
+/**
+ * Führt einen Spielerbefehl aus (der EINZIGE Weg, wie Knöpfe den Spielstand ändern) und markiert die
+ * Kartenfilter-Werte als veraltet.
+ * @param {object} b Befehl laut PROJEKT.md §9 „Befehle“
+ * @returns {{ ok: boolean, grund?: { code: string, text: string } }}
+ */
+function spielerBefehl(b) {
+  const ergebnis = befehl(zustand, karte, b);
+  if (ergebnis.ok) werteTag = -1;
+  return ergebnis;
+}
+
+/** Kamera auf die Hauptstadt des Spielers (Startansicht, nach der Reichswahl). */
+function zurHauptstadt(abstand = 1400) {
+  const id = zustand.reiche[zustand.spieler].hauptstadt;
+  const r = karte.regionen[id];
+  if (r) kamera.blickAuf(r.x, r.z, abstand);
+}
+
 const hud = erstelleHud(/** @type {HTMLElement} */ (document.getElementById('hud')), karte, {
   pause: () => { lauf.pause = !lauf.pause; },
   tempo: (t) => { lauf.tempo = t; lauf.pause = false; },
   modus: (m) => ansicht.setzeModus(/** @type {any} */ (m)),
   schliessen: () => { lauf.auswahl = -1; },
+  bauen: (region, gebaeude) => spielerBefehl({ art: 'BAUEN', reich: zustand.spieler, region, gebaeude }),
+  reichWaehlen: (reich) => {
+    const ergebnis = spielerBefehl({ art: 'REICH_WAEHLEN', reich });
+    if (ergebnis.ok) zurHauptstadt();
+    return ergebnis;
+  },
 });
 
-// Startansicht: eigenes Reich in der Mitte.
-const hauptstadt = karte.regionen.find((r) => r.reich === zustand.spieler);
-if (hauptstadt) kamera.blickAuf(hauptstadt.x, hauptstadt.z, 1400);
+zurHauptstadt();
 
 // ── Auswahl per Strahl gegen die Karte (Relief: siehe ansicht.zelleUnter) ─────
 const strahl = new THREE.Raycaster();
@@ -69,6 +97,8 @@ function tasteAusfuehren(code) {
   else if (trifft(TASTEN.ESC, code)) lauf.auswahl = -1;
   else if (trifft(TASTEN.FILTER_REICHE, code)) ansicht.setzeModus('politisch');
   else if (trifft(TASTEN.FILTER_GELAENDE, code)) ansicht.setzeModus('gelaende');
+  else if (trifft(TASTEN.FILTER_EINNAHMEN, code)) ansicht.setzeModus('einnahmen');
+  else if (trifft(TASTEN.FILTER_AUSGABEN, code)) ansicht.setzeModus('ausgaben');
   else {
     const stufe = TEMPO_TASTEN.findIndex((t) => trifft(t, code));
     if (stufe >= 0) { lauf.tempo = TEMPI[stufe]; lauf.pause = false; }
@@ -92,6 +122,13 @@ function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false }) {
   const zelle = e.maus && !e.zieht ? zelleUnter(e.maus.x, e.maus.y) : -1;
   const ueber = zelle < 0 ? -1 : karte.region[zelle];
   ansicht.aktualisiere(zustand.besitz);
+  // WARUM nur bei neuem Spieltag oder nach einem Befehl: kartenWerte legt Listen an; Bauten werden an beliebigen
+  // Tagen fertig, deshalb je Tag statt je Monat. setzeWerte selbst kehrt bei gleichen Werten sofort zurück.
+  if (zustand.tag !== werteTag) {
+    werteTag = zustand.tag;
+    ansicht.setzeWerte('einnahmen', kartenWerte(zustand, karte, 'einnahmen'), zustand.spieler);
+    ansicht.setzeWerte('ausgaben', kartenWerte(zustand, karte, 'ausgaben'), zustand.spieler);
+  }
   ansicht.markiere(ueber);
   ansicht.waehle(lauf.auswahl);
   Object.assign(anzeige, {
@@ -125,4 +162,4 @@ function bild(jetzt) {
 requestAnimationFrame(bild);
 document.getElementById('laden')?.remove();
 
-installiereTesthilfen({ karte, zustand, grafik, ansicht, kamera, hud, lauf, regionUnter, zelleUnter, tick, anzeigeAktualisieren });
+installiereTesthilfen({ karte, zustand, grafik, ansicht, kamera, hud, lauf, regionUnter, zelleUnter, tick, anzeigeAktualisieren, spielerBefehl });
