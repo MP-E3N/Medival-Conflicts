@@ -5,6 +5,8 @@
 - Eine Rechnung, eine Stelle: Unterhalt-Formel stand in Kronwege dreimal da → Lese-Funktionen in src/sim/abfragen.js.
 - Balance per Langlauf messen: Kronwege brauchte eine Wohnraum-Grenze, sonst überall Hunger (M2); Ausbau brachte nur 0,3 G/Tag, bis die Pacht kam (M4).
 - Umbau und Regeländerung trennen; erst Umbau mit alten Zahlen beweisen, dann Regel ändern (Kronwege M4a).
+- Bewegungsregeln erst über alle Paare auf der echten Karte messen (Runde 3: 11 von 67 Regionen unerreichbar).
+- Anzeige und Tick rufen dieselbe Funktion mit denselben Ganzzahlen → exakt stetig (Runde 3: `gehe`, `schrittKosten`).
 
 ## Einträge
 (Beobachtung → Ursache → Änderung → Messung → Lehre)
@@ -23,3 +25,22 @@
 - **Lehre:** Ziele zur Ausbauzeit für alle Reichsgrößen getrennt prüfen, nicht nur für das Spielerreich; Startgold
   und billigstes Gebäude zusammen festlegen. Die erste Messung der eigenen Invariante war falsch rot (Startgold im
   ersten Monat vergessen) → Gegenprobe immer ab Tag 0 einschließlich der Startbuchung.
+
+### 2026-11-28 · Runde 3 · M2 Heere (Wegfindung, Marsch, Sold)
+- **Beobachtung:** Mit der Kickoff-Regel „nur eigenes Land + Meerengen“ waren 11 von 67 Regionen unerreichbar (England
+  kam nicht in die Normandie, weil das Dover-Ufer in Flandern liegt). Im Langlauf trat erst keine Desertion auf:
+  Frankreich bildete aus, bis der Überschuss genau 0 war, das Gold blieb bei 0.
+- **Ursache:** Die Regel war am Atlas gedacht, nicht an der Karte gemessen (Ufer-Region der Meerenge, Besitz der
+  Küsten). Ausbilden ist goldgedeckt und der Sold steigt in Schritten von 2 Gold: Schulden entstehen nur, wenn die
+  letzte Ausbildung den Überschuss überspringt (ungerade Einnahmen) oder später Einnahmen wegfallen (M3).
+- **Änderung:** Seefahrt (Meer wie Ebene, Einschiffen 3 Tage, Landen nur an eigener Küste). EIN Marschgesetz `gehe()`
+  für Tick, Ankunftstag, Tagesweg und heerPosition, EINE Kostenregel `schrittKosten()` für Suche und Tick. Messung der
+  Desertion mit England (71 Gold Einnahmen).
+- **Messung:** 310/310 Reichspaare erreichbar, Weg warm Ø 0,6 ms / max 4,1 ms (kalt 6,8 ms); London→Rouen 15 Tage,
+  Konstantinopel→Athen 28 Tage; 20 Jahre mit Bauer, Ausbilder, Marschierer: 0 Kassen-/Heer-Verstöße, 1.300 Mann
+  desertiert, zwei Läufe und JSON-Rundlauf mitten im Schritt gleich; Tagesweg 200 Tage ohne Bruch (3.361 Vergleiche
+  im Marsch).
+- **Lehre:** Erreichbarkeit vor jeder Bewegungsregel über ALLE Paare messen, nicht über Beispielwege. Stetigkeit
+  entsteht von selbst, wenn Anzeige und Tick dieselbe Funktion mit denselben Ganzzahlen rufen — dann ist sie exakt
+  (gleiche Gleitkommazahl), nicht nur „fast gleich“. Ein Szenario für einen Grenzfall (Desertion) muss so gewählt
+  sein, dass er wirklich eintritt; sonst ist der Test falsch grün.

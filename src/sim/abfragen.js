@@ -3,11 +3,13 @@
  *
  * ZWECK:    Ertrag, Unterhalt, Bilanz, Gebäudestand und Kartenwerte je Region — die Monatsbuchung (wirtschaft.js)
  *           bucht genau diese Zahlen, also zeigt das HUD immer, was wirklich gebucht wird.
- * LIEST:    zustand (besitz, holdings, reiche, tag), src/sim/lage.js, data/gebaeude.js, data/wirtschaft.js
+ * LIEST:    zustand (besitz, holdings, reiche, tag, heere), src/sim/lage.js, data/gebaeude.js, data/wirtschaft.js
  * SCHREIBT: nichts
- * LIEFERT:  grundertrag · gebaeudeErtrag · einnahmenRegion · ausgabenRegion (ganze Zahlen, Gold je Monat)
+ * LIEFERT:  grundertrag · gebaeudeErtrag · einnahmenRegion · ausgabenRegion (ganze Zahlen, Gold je Monat;
+ *             ausgabenRegion = Gebäudeunterhalt, der Sold steht nur in bilanzReich — Runde 3, Entscheidung 3)
  *           ertragPosten(z, k, id) → [{ art, name, betrag, buchung }]
  *           bilanzReich(z, k, reich) → { einnahmen, ausgaben, saldo, posten: [{ schluessel, name, betrag }] }
+ *           Heer-Abfragen: src/sim/abfragen-heere.js
  *           gebaeudeDerRegion(z, k, id, reich = Spieler) → je Gebäude in Datenreihenfolge { schluessel, name,
  *             stand, fortschritt, kosten, wirkung, ertrag, unterhalt, bauMonate, erklaerung, grund }
  *           kartenWerte(z, k, modus, reich = Spieler) → werte[] je Region
@@ -24,6 +26,7 @@ import { GRUNDERTRAG, ERTRAGSPOSTEN, BUCHUNGSARTEN } from '../../data/wirtschaft
 import { TAGE_PRO_MONAT } from '../../data/zeit.js';
 import { lageDerKarte } from './lage.js';
 import { befehlPruefen, GEBAEUDE_NACH_SCHLUESSEL } from './befehle.js';
+import { soldReich } from './heere.js';
 import { klemme } from '../kern/mathe.js';
 import { saldoText } from '../kern/format.js';
 
@@ -75,6 +78,7 @@ function wirkungsBetrag(def, lage, grund) {
   if (w.art === 'grundertrag') return Math.round(grund * Number(w.prozent) / PROZENT);
   if (w.art === 'fest') return Number(w.betrag);
   if (w.art === 'bergland') return Math.round(Number(w.faktor) * lage.bergland);
+  if (w.art === 'keine') return 0; // Kaserne: schaltet nur das Ausbilden frei
   throw new Error(`Gebäude ${def.schluessel}: unbekannte Wirkung „${w.art}“`);
 }
 
@@ -133,12 +137,12 @@ export function ertragPosten(zustand, karte, id) {
 // ── Reich ─────
 
 /**
- * Regelmäßige Monatsbilanz eines Reichs (ohne Startgold und Bauten — die sind einmalig).
+ * Regelmäßige Monatsbilanz eines Reichs (ohne Startgold, Bauten und Ausbildung — die sind einmalig).
  * @returns {{ einnahmen: number, ausgaben: number, saldo: number, posten: { schluessel: string, name: string, betrag: number }[] }}
- *          ausgaben ist positiv; in `posten` steht der Unterhalt mit Minus (wie er gebucht wird)
+ *          ausgaben ist positiv (Unterhalt + Sold); in `posten` stehen Unterhalt und Sold mit Minus (wie gebucht)
  */
 export function bilanzReich(zustand, karte, reich) {
-  const summe = { ertrag: 0, gebaeude: 0, unterhalt: 0 };
+  const summe = { ertrag: 0, gebaeude: 0, unterhalt: 0, sold: -soldReich(zustand, reich) };
   for (let id = 0; id < zustand.besitz.length; id++) {
     if (zustand.besitz[id] !== reich) continue;
     const grund = rechneGrund(zustand, karte, id, null);
@@ -149,7 +153,7 @@ export function bilanzReich(zustand, karte, reich) {
   const posten = BUCHUNGSARTEN.filter((a) => a.regelmaessig)
     .map((a) => ({ schluessel: a.schluessel, name: a.name, betrag: summe[a.schluessel] ?? 0 }));
   const einnahmen = summe.ertrag + summe.gebaeude;
-  const ausgaben = -summe.unterhalt;
+  const ausgaben = -summe.unterhalt - summe.sold;
   return { einnahmen, ausgaben, saldo: einnahmen - ausgaben, posten };
 }
 
@@ -186,7 +190,7 @@ export function gebaeudeDerRegion(zustand, karte, id, reich = zustand.spieler) {
     const ertrag = wirkungsBetrag(def, lage, grund);
     return {
       schluessel: def.schluessel, name: def.name, stand: fertig ? 'fertig' : bau ? 'imBau' : 'frei', fortschritt,
-      kosten: def.kosten, wirkung: `${saldoText(ertrag)} Gold`, ertrag, unterhalt: def.unterhalt,
+      kosten: def.kosten, wirkung: def.wirkungText ?? `${saldoText(ertrag)} Gold`, ertrag, unterhalt: def.unterhalt,
       bauMonate: def.bauTage / TAGE_PRO_MONAT, erklaerung: def.erklaerung,
       grund: befehlPruefen(zustand, karte, { art: 'BAUEN', reich, region: id, gebaeude: def.schluessel }),
     };

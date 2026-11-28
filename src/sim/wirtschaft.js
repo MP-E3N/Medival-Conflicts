@@ -3,15 +3,18 @@
  *
  * ZWECK:    tick.js ruft beides in fester Reihenfolge auf. Die Zahlen kommen aus abfragen.js, das Gold fließt nur
  *           über buche() (kasse.js) — so bucht die Simulation genau das, was das HUD anzeigt.
- * LIEST:    zustand.holdings, zustand.besitz, zustand.tag, src/sim/abfragen.js
+ * LIEST:    zustand.holdings, zustand.besitz, zustand.tag, zustand.heere, src/sim/abfragen.js
  * SCHREIBT: zustand.holdings[id].gebaeude/bau; Gold und Kassenbuch über kasse.js
  * LIEFERT:  beendeBauten(zustand) · bucheMonat(zustand, karte)
  * REGEL:    Protokoll Runde 2, Entscheidung 8: Tag + 1 → fertige Bauten → Monatsbuchung, erst buchen, dann den
  *           Monat abschließen. Ein Gebäude, das am Buchungstag fertig wird, zählt in dieser Buchung schon voll.
+ *           Ab M2 (Runde 3) bucht jedes Reich nach den Holdings den Sold seiner Heere; das Gold darf dadurch negativ
+ *           werden (Folge: Desertion, heere.js).
  * DEBUG:    `spiel.zustand.holdings.filter((h) => h.bau)` · Kassenbuch: siehe kasse.js
  */
 import { grundertrag, gebaeudeErtrag, ausgabenRegion } from './abfragen.js';
 import { buche, schliesseMonat } from './kasse.js';
+import { soldReich } from './heere.js';
 
 /**
  * Stellt jeden Bau fertig, dessen fertigTag erreicht ist.
@@ -27,8 +30,8 @@ export function beendeBauten(zustand) {
 }
 
 /**
- * Monatsende: Jede Holding bringt ihrem Besitzer Grundertrag und Gebäude-Ertrag, ihr Unterhalt wird abgezogen.
- * Danach wird der Monat aller Reiche abgeschlossen.
+ * Monatsende: Jede Holding bringt ihrem Besitzer Grundertrag und Gebäude-Ertrag, ihr Unterhalt wird abgezogen;
+ * dann zahlt jedes Reich den Sold. Danach wird der Monat aller Reiche abgeschlossen.
  * @param {import('./zustand.js').Zustand} zustand wird verändert
  * @param {import('./karte/erzeugen.js').Karte} karte
  */
@@ -39,5 +42,6 @@ export function bucheMonat(zustand, karte) {
     buche(zustand, reich, 'gebaeude', gebaeudeErtrag(zustand, karte, id));
     buche(zustand, reich, 'unterhalt', -ausgabenRegion(zustand, karte, id));
   }
+  for (let reich = 0; reich < zustand.reiche.length; reich++) buche(zustand, reich, 'sold', -soldReich(zustand, reich));
   schliesseMonat(zustand);
 }

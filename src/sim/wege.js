@@ -1,0 +1,225 @@
+/**
+ * wege.js — Wegfindung der Heere: Zellen-A* über eigenes Land und Meer, Meerengen als direkte Überfahrt.
+ *
+ * ZWECK:    Findet den günstigsten Marschweg von einer Zelle zu einer anderen und liefert die EINE Kostenregel je
+ *           Schritt, nach der auch der Tick die Heere bewegt (schrittKosten).
+ * LIEST:    karte.land, karte.region, karte.gelaende, karte.meerengen, zustand.besitz, data/heere.js (MARSCH)
+ * SCHREIBT: nichts im Spielstand (Suchpuffer je Karte in einer WeakMap, Protokoll Runde 3, Entscheidung 2)
+ * LIEFERT:  sucheWeg(zustand, karte, reich, start, ziel) → Zellen [start … ziel] | null
+ *           schrittKosten(karte, von, nach) → Marschpunkte (Meter, ganzzahlig)
+ *           restKosten(karte, pfad, schritt, punkte) → Marschpunkte bis zum Ziel
+ * REGEL:    Protokoll Runde 3, Entscheidungen 1 und 2. Land nur, wenn es `reich` gehört; Meer immer; der Schritt
+ *           Land → Meer kostet das Einschiffen; Meerengen verbinden ihre Ufer ohne Einschiffen. Diagonal nur, wenn eine
+ *           gerade Nachbarzelle passierbar ist und dasselbe Medium (Land/Meer) hat wie das Ziel.
+ * WARUM deterministisch: Kosten sind ganze Meter, Gleichstand im Haufen → kleinere Zelle, Heuristik mit Math.sqrt
+ *           (Math.hypot rundet je Browser verschieden) — sonst wählen zwei Rechner bei gleich teuren Wegen verschieden.
+ * DEBUG:    `sucheWeg(spiel.zustand, spiel.karte, 1, londonZelle, rouenZelle)` · Messskript heere-mess.mjs (Scratch)
+ */
+import { MARSCH } from '../../data/heere.js';
+import { GELAENDE_ARTEN, G } from '../../data/gelaende.js';
+import { Haufen } from '../kern/haufen.js';
+
+/** Geometrie: km → m (Marschpunkte sind Meter, damit alle Kosten ganze Zahlen sind). */
+const METER_JE_KM = 1000;
+/** Prozentangaben in data/heere.js beziehen sich auf 100. */
+const PROZENT = 100;
+/** Die 8 Nachbarn einer Zelle als [dx, dy]; gerade zuerst. */
+const NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+/**
+ * @typedef {Object} Netz  feste Kosten und Suchpuffer je Karte (nie im Spielstand)
+ * @property {number} breite @property {number} anzahl Zellen
+ * @property {number} dx @property {number} dz @property {number} dd  Meter je gerader/diagonaler Schritt
+ * @property {Uint16Array} prozent  Marsch-Prozent je Zelle (Meer = seeProzent)
+ * @property {number} einschiffen   Marschpunkte für den Schritt Land → Meer
+ * @property {number} minProzent    kleinstes Prozent überhaupt (für die Heuristik)
+ * @property {Map<number, { ziel: number, kosten: number }[]>} engen  Überfahrten je Uferzelle
+ * @property {Map<number, number>} engeKosten  Schlüssel von × anzahl + nach → Marschpunkte
+ * @property {Float64Array} g @property {Int32Array} vor @property {Uint32Array} gesehen @property {Uint32Array} fertig
+ * @property {number} lauf  Nummer der laufenden Suche (Stempel statt Puffer leeren)
+ * @property {Int32Array} nachbar @property {Float64Array} nachbarKosten  Nachbarn der gerade untersuchten Zelle
+ * @property {Haufen} offen  offene Zellen der laufenden Suche (Rang 0, Wert = Zelle → Gleichstand: kleinere Zelle)
+ */
+
+/** @type {WeakMap<object, Netz>} */
+const NETZE = new WeakMap();
+
+/** @param {import('./karte/erzeugen.js').Karte} karte @returns {Netz} */
+function netzDerKarte(karte) {
+  let netz = NETZE.get(karte);
+  if (netz) return netz;
+  const anzahl = karte.breite * karte.hoehe;
+  const dx = Math.round(karte.zellBreite * METER_JE_KM);
+  const dz = Math.round(karte.zellTiefe * METER_JE_KM);
+  const prozent = new Uint16Array(anzahl);
+  const proGelaende = GELAENDE_ARTEN.map((g, i) => (i === G.MEER ? MARSCH.seeProzent : MARSCH.gelaendeProzent[g.schluessel]));
+  for (let i = 0; i < anzahl; i++) prozent[i] = karte.land[i] ? proGelaende[karte.gelaende[i]] : MARSCH.seeProzent;
+  netz = {
+    breite: karte.breite, anzahl, dx, dz, dd: Math.round(Math.sqrt(dx * dx + dz * dz)), prozent,
+    einschiffen: MARSCH.einschiffenTage * MARSCH.tempoMeter, minProzent: Math.min(...proGelaende),
+    engen: new Map(), engeKosten: new Map(),
+    g: new Float64Array(anzahl), vor: new Int32Array(anzahl), gesehen: new Uint32Array(anzahl), fertig: new Uint32Array(anzahl), lauf: 0,
+    // Platz für die Nachbarn einer Zelle: 8 Richtungen + höchstens jede Meerenge in beide Richtungen
+    nachbar: new Int32Array(NACHBARN.length + 2 * karte.meerengen.length),
+    nachbarKosten: new Float64Array(NACHBARN.length + 2 * karte.meerengen.length),
+    offen: new Haufen(), // wird je Suche geleert, behält aber seinen Speicher
+  };
+  for (const m of karte.meerengen) verbindeUfer(netz, m.zellen[0], m.zellen[1]);
+  NETZE.set(karte, netz);
+  return netz;
+}
+
+/**
+ * Trägt eine Meerenge als Überfahrt in beide Richtungen ein: Strecke zwischen den Uferzellen zum See-Prozent.
+ * WARUM nicht bei Nachbarzellen: Die verbindet schon der gewöhnliche Schritt; zwei Kostenregeln für dasselbe Paar
+ * hießen zwei Wahrheiten.
+ */
+function verbindeUfer(netz, a, b) {
+  const ax = a % netz.breite;
+  const bx = b % netz.breite;
+  const sx = Math.abs(ax - bx);
+  const sy = Math.abs((a - ax) / netz.breite - (b - bx) / netz.breite);
+  if (sx <= 1 && sy <= 1) return;
+  const kosten = Math.round(Math.sqrt((sx * netz.dx) ** 2 + (sy * netz.dz) ** 2) * MARSCH.seeProzent / PROZENT);
+  for (const [von, nach] of [[a, b], [b, a]]) {
+    if (!netz.engen.has(von)) netz.engen.set(von, []);
+    netz.engen.get(von).push({ ziel: nach, kosten });
+    netz.engeKosten.set(von * netz.anzahl + nach, kosten);
+  }
+}
+
+/**
+ * Kosten eines gewöhnlichen Schritts zur Nachbarzelle — die EINE Formel für Suche und Tick.
+ * @param {Netz} netz @param {Uint8Array} land @param {number} von @param {number} nach
+ * @param {number} sx @param {number} sy Schritt in x und y (0 = keiner; nur ob ≠ 0 zählt)
+ * @returns {number} Marschpunkte
+ */
+function nachbarKosten(netz, land, von, nach, sx, sy) {
+  const strecke = sx && sy ? netz.dd : sx ? netz.dx : netz.dz;
+  const kosten = Math.round(strecke * netz.prozent[nach] / PROZENT);
+  return land[von] && !land[nach] ? kosten + netz.einschiffen : kosten;
+}
+
+/**
+ * Marschpunkte für einen Schritt eines Pfads (Nachbarzelle oder Meerenge).
+ * @param {import('./karte/erzeugen.js').Karte} karte
+ * @param {number} von @param {number} nach
+ * @returns {number}
+ */
+export function schrittKosten(karte, von, nach) {
+  const netz = netzDerKarte(karte);
+  const ax = von % netz.breite;
+  const bx = nach % netz.breite;
+  const sx = Math.abs(ax - bx);
+  const sy = Math.abs((von - ax) / netz.breite - (nach - bx) / netz.breite);
+  if (sx <= 1 && sy <= 1) return nachbarKosten(netz, karte.land, von, nach, sx, sy);
+  const kosten = netz.engeKosten.get(von * netz.anzahl + nach);
+  if (kosten === undefined) throw new Error(`schrittKosten: ${von} → ${nach} ist weder Nachbar noch Meerenge`);
+  return kosten;
+}
+
+/**
+ * Marschpunkte vom Stand (schritt, punkte) bis ans Ende des Pfads.
+ * @param {import('./karte/erzeugen.js').Karte} karte
+ * @param {number[]} pfad @param {number} schritt Index der aktuellen Zelle @param {number} punkte schon gegangen
+ * @returns {number}
+ */
+export function restKosten(karte, pfad, schritt, punkte) {
+  let summe = -punkte;
+  for (let i = schritt; i < pfad.length - 1; i++) summe += schrittKosten(karte, pfad[i], pfad[i + 1]);
+  return summe;
+}
+
+/**
+ * Günstigster Weg für ein Heer von `reich`. Die Startzelle muss nicht passierbar sein (ein Heer darf losziehen,
+ * wo es steht); jede weitere Landzelle muss `reich` gehören.
+ * @param {import('./zustand.js').Zustand} zustand
+ * @param {import('./karte/erzeugen.js').Karte} karte
+ * @param {number} reich @param {number} start @param {number} ziel Zellen
+ * @returns {number[]|null} Zellen von start bis ziel (beide eingeschlossen) oder null = kein Weg
+ */
+export function sucheWeg(zustand, karte, reich, start, ziel) {
+  const netz = netzDerKarte(karte);
+  const { land, region } = karte;
+  const besitz = zustand.besitz;
+  const geht = (c) => (land[c] ? besitz[region[c]] === reich : true);
+  const lauf = ++netz.lauf;
+  const { g, vor, gesehen, fertig, offen } = netz;
+  offen.leeren();
+  const schaetze = heuristik(netz, ziel);
+  const merke = (n, kosten, c) => {
+    if (gesehen[n] === lauf && kosten >= g[n]) return;
+    gesehen[n] = lauf;
+    g[n] = kosten;
+    vor[n] = c;
+    offen.rein(kosten + schaetze(n), 0, n); // Rang 0 → Gleichstand entscheidet die kleinere Zelle
+  };
+  merke(start, 0, -1);
+  const { nachbar, nachbarKosten: kosten } = netz;
+  while (offen.groesse > 0) {
+    const c = offen.raus();
+    if (fertig[c] === lauf) continue;
+    fertig[c] = lauf;
+    if (c === ziel) return pfadBis(vor, ziel);
+    const anzahl = folgeNachbarn(netz, karte, c, geht);
+    for (let i = 0; i < anzahl; i++) merke(nachbar[i], g[c] + kosten[i], c);
+  }
+  return null;
+}
+
+/**
+ * Schreibt jeden passierbaren Nachbarn und jede Überfahrt von `c` mit Kosten in netz.nachbar / netz.nachbarKosten.
+ * WARUM Puffer statt Rückruf: Die Suche besucht bis zu 10.000 Zellen; ein neuer Rückruf je Zelle kostete messbar Zeit.
+ * @returns {number} Anzahl der eingetragenen Nachbarn
+ */
+function folgeNachbarn(netz, karte, c, geht) {
+  const { breite, land } = karte;
+  const cx = c % breite;
+  const cy = (c - cx) / breite;
+  let anzahl = 0;
+  for (const [sx, sy] of NACHBARN) {
+    const x = cx + sx;
+    const y = cy + sy;
+    if (x < 0 || y < 0 || x >= breite || y >= karte.hoehe) continue;
+    const n = y * breite + x;
+    if (!geht(n)) continue;
+    if (sx && sy) {
+      const a = cy * breite + x;
+      const b = y * breite + cx;
+      if (!((geht(a) && land[a] === land[n]) || (geht(b) && land[b] === land[n]))) continue;
+    }
+    netz.nachbar[anzahl] = n;
+    netz.nachbarKosten[anzahl++] = nachbarKosten(netz, land, c, n, sx, sy);
+  }
+  const engen = netz.engen.get(c);
+  if (engen) {
+    for (const e of engen) {
+      if (!geht(e.ziel)) continue;
+      netz.nachbar[anzahl] = e.ziel;
+      netz.nachbarKosten[anzahl++] = e.kosten;
+    }
+  }
+  return anzahl;
+}
+
+/**
+ * Heuristik zum Ziel: Luftlinie in Metern × kleinstes Prozent, abgerundet → nie zu hoch (A* bleibt genau).
+ * @returns {(n: number) => number}
+ */
+function heuristik(netz, ziel) {
+  const zx = ziel % netz.breite;
+  const zy = (ziel - zx) / netz.breite;
+  return (n) => {
+    const nx = n % netz.breite;
+    const mx = (nx - zx) * netz.dx;
+    const mz = ((n - nx) / netz.breite - zy) * netz.dz;
+    return Math.floor(Math.sqrt(mx * mx + mz * mz) * netz.minProzent / PROZENT);
+  };
+}
+
+/** @returns {number[]} Zellen vom Start (vor = −1) bis `ziel` */
+function pfadBis(vor, ziel) {
+  const pfad = [];
+  for (let c = ziel; c >= 0; c = vor[c]) pfad.push(c);
+  return pfad.reverse();
+}

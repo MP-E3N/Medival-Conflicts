@@ -1,9 +1,10 @@
 /**
  * gebaeude.js — die Gebäude einer Holding: Kosten, Bauzeit, Wirkung, Unterhalt, Bedingung.
  *
- * ZWECK:  Wenige, klar lesbare Gebäude (PROJEKT.md §3). In M1 nur solche, die Gold bringen; Kaserne kommt mit M2,
- *         Mauern mit M3. Jedes Gebäude steht je Holding höchstens einmal, und je Holding läuft ein Bau zur Zeit.
- * REGEL:  Protokoll Runde 2, Entscheidung 5: Median-Amortisation je Typ 30–60 Monate, höchstens 30 % nicht
+ * ZWECK:  Wenige, klar lesbare Gebäude (PROJEKT.md §3). Vier bringen Gold (M1), die Kaserne (M2) schaltet das
+ *         Ausbilden frei, Mauern kommen mit M3. Jedes Gebäude steht je Holding höchstens einmal, und je Holding läuft
+ *         ein Bau zur Zeit.
+ * REGEL:  Protokoll Runde 2, Entscheidung 5: Median-Amortisation je Gold-Gebäude 30–60 Monate, höchstens 30 % nicht
  *         lohnende Bauplätze (> 120 Monate) je Typ, Ausbau nicht vor Monat 36. Reihenfolge = Anzeige im
  *         Regionsfenster; nur hinten anhängen (Schlüssel stehen im Spielstand).
  * FELDER: kosten (Gold, sofort beim Baubeginn) · bauTage (Spieltage, 30 = 1 Monat) · unterhalt (Gold je Monat,
@@ -12,6 +13,8 @@
  *                      'grundertrag' → prozent vom Grundertrag (ohne Gebäude, also keine Zinseszinsen)
  *                      'fest'        → betrag
  *                      'bergland'    → faktor × Anteil Hügel + Gebirge an der Region (0..1)
+ *                      'keine'       → kein Gold (Kaserne: schaltet AUSBILDEN frei, data/heere.js)
+ *         wirkungText (optional): Text der Wirkung im Regionsfenster statt „+12 Gold“.
  *         bedingung.art: 'kueste' (Region grenzt ans Meer) · 'bergland' (Anteil Hügel + Gebirge ≥ ab)
  * WARUM diese Zahlen: Langlauf Runde 2 über 20 Jahre (Bericht der Spielmechanik). Median-Amortisation Gutshof 33,
  *        Markt 56, Hafen 45, Bergwerk 56 Monate; nicht lohnend 11 % / 11 % / 0 % / 0 %; Ausbau mit gierigem Bauer
@@ -20,10 +23,10 @@
  */
 
 /**
- * @typedef {{ art: 'land'|'grundertrag'|'fest'|'bergland', faktor?: number, prozent?: number, betrag?: number }} Wirkung
+ * @typedef {{ art: 'land'|'grundertrag'|'fest'|'bergland'|'keine', faktor?: number, prozent?: number, betrag?: number }} Wirkung
  * @typedef {{ art: 'kueste'|'bergland', ab?: number }} Bedingung
  * @typedef {{ schluessel: string, name: string, kosten: number, bauTage: number, unterhalt: number,
- *   wirkung: Wirkung, bedingung: Bedingung|null, erklaerung: string }} GebaeudeDef
+ *   wirkung: Wirkung, wirkungText?: string, bedingung: Bedingung|null, erklaerung: string }} GebaeudeDef
  */
 
 /** @type {GebaeudeDef[]} */
@@ -47,5 +50,11 @@ export const GEBAEUDE = [
     schluessel: 'bergwerk', name: 'Bergwerk', kosten: 450, bauTage: 180, unterhalt: 3,
     wirkung: { art: 'bergland', faktor: 30 }, bedingung: { art: 'bergland', ab: 0.25 },
     erklaerung: 'Ertrag nach dem Anteil an Hügeln und Gebirge, erst ab einem Viertel Bergland.',
+  },
+  {
+    // M2 (Runde 3): kostet genau das Startgold → an Tag 0 entweder Gutshof oder Kaserne.
+    schluessel: 'kaserne', name: 'Kaserne', kosten: 300, bauTage: 90, unterhalt: 2,
+    wirkung: { art: 'keine' }, wirkungText: 'Truppen ausbilden', bedingung: null,
+    erklaerung: 'Hier kannst du Truppen ausbilden, eine Ausbildung zur Zeit. Bringt selbst kein Gold.',
   },
 ];

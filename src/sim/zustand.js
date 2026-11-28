@@ -1,19 +1,24 @@
 /**
  * zustand.js — der Spielstand: alles, was sich im Spiel ändert.
  *
- * ZWECK:    Legt den Startzustand an. Die Karte selbst steht NICHT im Spielstand (E-003).
- * LIEST:    karte.regionen, karte.reiche, src/sim/lage.js (Start-Hauptstädte), data/wirtschaft.js (START_GOLD)
+ * ZWECK:    Legt den Startzustand an: Kasse und Hauptstadt je Reich, Holdings, Startheere. Die Karte selbst steht
+ *           NICHT im Spielstand (E-003).
+ * LIEST:    karte.regionen, karte.reiche, src/sim/lage.js (Start-Hauptstädte), src/sim/abfragen.js (Einnahmen für
+ *           die Startheere), data/wirtschaft.js (START_GOLD)
  * SCHREIBT: nur den neuen Zustand
- * REGEL:    PROJEKT.md „Schnittstellen → Spielstand“. Reines JSON (speicherbar), Verweise nur über IDs.
- *           Ändern dürfen ihn nur tick.js und befehle.js — nie Grafik oder Oberfläche. Gold nur über kasse.js.
- * DEBUG:    `JSON.stringify(spiel.zustand).length` · `spiel.zustand.reiche[spiel.zustand.spieler]`
+ * REGEL:    PROJEKT.md „Schnittstellen → Spielstand“. Reines JSON (speicherbar), Verweise nur über IDs, nur ganze
+ *           Zahlen. Ändern dürfen ihn nur tick.js und befehle.js — nie Grafik oder Oberfläche. Gold nur über kasse.js.
+ *           v3 ohne Umwandlung alter Stände (Laden kommt in M5, Protokoll Runde 3, Entscheidung 9).
+ * DEBUG:    `JSON.stringify(spiel.zustand).length` · `spiel.zustand.reiche[spiel.zustand.spieler]` · `spiel.zustand.heere`
  */
 import { lageDerKarte } from './lage.js';
 import { neueKasse, buche } from './kasse.js';
+import { bilanzReich } from './abfragen.js';
+import { neuesHeer, startheerStaerke } from './heere.js';
 import { START_GOLD } from '../../data/wirtschaft.js';
 
-/** Format des Spielstands (bei jeder Formatänderung +1). v2 = Runde 2: Kasse, Hauptstadt, Holdings. */
-export const SPIELSTAND_VERSION = 2;
+/** Format des Spielstands (bei jeder Formatänderung +1). v2 = Runde 2: Kasse, Hauptstadt, Holdings. v3 = Runde 3: Heere. */
+export const SPIELSTAND_VERSION = 3;
 
 /**
  * @typedef {Object} Bau
@@ -23,14 +28,22 @@ export const SPIELSTAND_VERSION = 2;
  */
 
 /**
+ * @typedef {Object} Ausbildung
+ * @property {number} anzahl    Mann (Vielfaches von 100)
+ * @property {number} startTag  Spieltag des Befehls
+ * @property {number} fertigTag ab diesem Spieltag stehen die Truppen in der Garnison des Besitzers
+ */
+
+/**
  * @typedef {Object} Holding
  * @property {string[]} gebaeude fertige Gebäude (Schlüssel, in der Reihenfolge der Fertigstellung)
  * @property {Bau|null} bau      laufender Bau oder null (höchstens einer je Holding)
+ * @property {Ausbildung|null} ausbildung laufende Ausbildung oder null (höchstens eine je Holding)
  */
 
 /**
  * @typedef {Object} ReichStand
- * @property {number} gold          ganze Zahl, darf erst ab M2 (Sold) negativ werden
+ * @property {number} gold          ganze Zahl; darf durch Sold negativ werden (dann Desertion, heere.js)
  * @property {number} hauptstadt    Regions-ID (−1 = Reich ohne Land)
  * @property {import('./kasse.js').Kassenbuch} buch
  */
@@ -43,6 +56,8 @@ export const SPIELSTAND_VERSION = 2;
  * @property {number[]} besitz    Reichs-ID je Region
  * @property {ReichStand[]} reiche je Reichs-ID
  * @property {Holding[]} holdings je Regions-ID
+ * @property {import('./heere.js').Heer[]} heere  nach ID sortiert
+ * @property {number} naechsteHeerId  ID des nächsten neuen Heers (IDs werden nie wiederverwendet)
  */
 
 /**
@@ -59,8 +74,15 @@ export function neuerZustand(karte, spielerReich) {
     spieler: spielerReich,
     besitz: karte.regionen.map((r) => r.reich),
     reiche: karte.reiche.map((r) => ({ ...neueKasse(), hauptstadt: starthauptstadt[r.id] })),
-    holdings: karte.regionen.map(() => ({ gebaeude: [], bau: null })),
+    holdings: karte.regionen.map(() => ({ gebaeude: [], bau: null, ausbildung: null })),
+    heere: [],
+    naechsteHeerId: 0,
   };
   for (const r of karte.reiche) buche(zustand, r.id, 'start', START_GOLD);
+  // Startheer in der Hauptstadt, Größe nach den Einnahmen an Tag 0 (Runde 3, Entscheidung 3)
+  for (const r of karte.reiche) {
+    const hauptstadt = zustand.reiche[r.id].hauptstadt;
+    if (hauptstadt >= 0) neuesHeer(zustand, r.id, startheerStaerke(bilanzReich(zustand, karte, r.id).einnahmen), hauptstadt, null);
+  }
   return zustand;
 }

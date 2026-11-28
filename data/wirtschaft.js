@@ -74,4 +74,6 @@ export const BUCHUNGSARTEN = [
   { schluessel: 'gebaeude', name: 'Gebäude', richtung: 1, regelmaessig: true },
   { schluessel: 'unterhalt', name: 'Unterhalt', richtung: -1, regelmaessig: true },
   { schluessel: 'bau', name: 'Bauten', richtung: -1, regelmaessig: false },
+  { schluessel: 'sold', name: 'Sold', richtung: -1, regelmaessig: true },          // M2: Heere je Monat
+  { schluessel: 'ausbildung', name: 'Ausbildung', richtung: -1, regelmaessig: false }, // M2: Befehl AUSBILDEN
 ];

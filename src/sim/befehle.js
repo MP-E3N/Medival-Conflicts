@@ -3,33 +3,32 @@
  *
  * ZWECK:    Erst prüfen (`befehlPruefen` → Grund in einer Zeile für das HUD), dann ausführen (`befehl`).
  *           Ein verbotener Befehl ändert NICHTS am Spielstand.
- * LIEST:    zustand, src/sim/lage.js (Küste, Bergland), data/gebaeude.js
+ * LIEST:    zustand, src/sim/lage.js (Küste, Bergland), data/gebaeude.js; Heer-Befehle in befehle-heere.js
  * SCHREIBT: zustand.holdings[id].bau, zustand.spieler; Gold nur über buche() (kasse.js)
  * LIEFERT:  befehlPruefen(zustand, karte, befehl) → null | { code, text }
  *           befehl(zustand, karte, befehl) → { ok: true } | { ok: false, grund: { code, text } }
  *           bedingungErfuellt(def, lage) · GEBAEUDE_NACH_SCHLUESSEL
- * REGEL:    Protokoll Runde 2, Entscheidungen 2 und 9. Befehle:
+ * REGEL:    Protokoll Runde 2, Entscheidungen 2 und 9; Runde 3, Entscheidung 3. Befehle:
  *             { art: 'BAUEN', reich, region, gebaeude }  — reich muss die Region besitzen
  *             { art: 'REICH_WAEHLEN', reich }            — nur an Tag 0, ändert nur `spieler`
- *           Grund-Codes: BEFEHL, REICH, REGION, GEBAEUDE, FREMD, FERTIG, IM_BAU, BAUPLATZ, KUESTE, BERGLAND,
- *           GOLD, NUR_TAG_0, EIGEN, OHNE_LAND. Der Text ist deutsch und höchstens 25 Zeichen lang (HUD-Zeile).
+ *             { art: 'AUSBILDEN', … } und { art: 'MARSCHIEREN', … } — siehe befehle-heere.js
+ *           Grund-Codes hier: BEFEHL, REICH, REGION, GEBAEUDE, FREMD, FERTIG, IM_BAU, BAUPLATZ, KUESTE, BERGLAND,
+ *           GOLD, NUR_TAG_0, EIGEN, OHNE_LAND; die Heer-Codes stehen in befehle-heere.js. Der Text ist deutsch und
+ *           höchstens 25 Zeichen lang (HUD-Zeile).
  * WARUM Code + Text: KI und Tests prüfen den Code, das HUD zeigt den Text — Umformulieren bricht nichts.
  * DEBUG:    `befehlPruefen(spiel.zustand, spiel.karte, { art: 'BAUEN', reich: 0, region: 0, gebaeude: 'markt' })`
  */
 import { GEBAEUDE } from '../../data/gebaeude.js';
 import { lageDerKarte } from './lage.js';
 import { buche } from './kasse.js';
+import { grund, istId } from './grund.js';
+import { pruefeAusbilden, ausbilden, planeMarsch, marschiere } from './befehle-heere.js';
 import { goldText } from '../kern/format.js';
 
 /** Gebäude nach Schlüssel. WARUM Map: `'constructor' in {}` ist wahr — ein Objekt hielte das für ein Gebäude. */
 export const GEBAEUDE_NACH_SCHLUESSEL = new Map(GEBAEUDE.map((g) => [g.schluessel, g]));
 
-/** @typedef {{ code: string, text: string }} Grund */
-
-/** @param {string} code @param {string} text @returns {Grund} */
-function grund(code, text) {
-  return { code, text };
-}
+/** @typedef {import('./grund.js').Grund} Grund */
 
 /**
  * Darf das Gebäude in einer Region mit dieser Lage stehen?
@@ -42,11 +41,6 @@ export function bedingungErfuellt(def, lage) {
   if (def.bedingung.art === 'kueste') return lage.kueste;
   if (def.bedingung.art === 'bergland') return lage.bergland >= (def.bedingung.ab ?? 0);
   throw new Error(`Gebäude ${def.schluessel}: unbekannte Bedingung „${def.bedingung.art}“`);
-}
-
-/** @returns {boolean} ganze Zahl im Bereich 0 … anzahl − 1 */
-function istId(wert, anzahl) {
-  return Number.isInteger(wert) && wert >= 0 && wert < anzahl;
 }
 
 // ── Prüfen ─────
@@ -62,6 +56,8 @@ export function befehlPruefen(zustand, karte, b) {
   if (!b || typeof b !== 'object') return grund('BEFEHL', 'Unbekannter Befehl');
   if (b.art === 'BAUEN') return pruefeBauen(zustand, karte, b);
   if (b.art === 'REICH_WAEHLEN') return pruefeReichWaehlen(zustand, b);
+  if (b.art === 'AUSBILDEN') return pruefeAusbilden(zustand, karte, b);
+  if (b.art === 'MARSCHIEREN') return planeMarsch(zustand, karte, b).grund;
   return grund('BEFEHL', 'Unbekannter Befehl');
 }
 
@@ -108,15 +104,24 @@ function pruefeReichWaehlen(zustand, b) {
  * @param {import('./karte/erzeugen.js').Karte} karte
  * @param {any} b Befehl
  * @returns {{ ok: true } | { ok: false, grund: Grund }}
+ * WARUM MARSCHIEREN vorab: Prüfen und Ausführen brauchen denselben Weg — so wird er nur einmal gesucht.
  */
 export function befehl(zustand, karte, b) {
+  if (b && typeof b === 'object' && b.art === 'MARSCHIEREN') {
+    const plan = planeMarsch(zustand, karte, b);
+    if (plan.grund) return { ok: false, grund: plan.grund };
+    marschiere(zustand, b, /** @type {number[]} */ (plan.pfad));
+    return { ok: true };
+  }
   const g = befehlPruefen(zustand, karte, b);
   if (g) return { ok: false, grund: g };
   if (b.art === 'BAUEN') {
     const def = /** @type {import('../../data/gebaeude.js').GebaeudeDef} */ (GEBAEUDE_NACH_SCHLUESSEL.get(b.gebaeude));
     buche(zustand, b.reich, 'bau', -def.kosten);
     zustand.holdings[b.region].bau = { gebaeude: def.schluessel, startTag: zustand.tag, fertigTag: zustand.tag + def.bauTage };
-  } else {
+  } else if (b.art === 'AUSBILDEN') {
+    ausbilden(zustand, b);
+  } else if (b.art === 'REICH_WAEHLEN') {
     zustand.spieler = b.reich;
   }
   return { ok: true };

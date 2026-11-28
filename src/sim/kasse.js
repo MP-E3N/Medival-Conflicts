@@ -8,6 +8,8 @@
  * LIEFERT:  neueKasse() → { gold, buch } · buche(zustand, reich, art, betrag) · schliesseMonat(zustand)
  * REGEL:    Protokoll Runde 2, Entscheidungen 7–8; Regel-Prüfer `goldNurKasse` (`.gold` schreibt nur diese Datei).
  *           Invariante: gold === Σ buch.gesamt (das Startgold ist selbst eine Buchung).
+ *           buche() prüft keine Deckung: Ob Gold reicht, prüft befehlPruefen (GOLD). Der Sold (ab M2) wird immer
+ *           gebucht und darf das Gold negativ machen — die Folge (Desertion) regelt heere.js, nicht die Kasse.
  * WARUM kein Einzelbuchungs-Logbuch: 33 Reiche × 3 Buchungen × 100 Holdings je Monat wüchse ohne Ende; das Buch hat
  *           je Art einen Betrag für den laufenden Monat, den Vormonat und seit Spielbeginn — feste Größe, reines JSON.
  * DEBUG:    `spiel.zustand.reiche[spiel.zustand.spieler].buch`

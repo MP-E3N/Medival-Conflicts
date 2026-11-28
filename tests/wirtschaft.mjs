@@ -133,7 +133,9 @@ for (let id = 0; id < karte.regionen.length; id++) {
 pruefe('Ertrag − Unterhalt und Kosten im HUD = gemessene Buchung, an jedem Bauplatz', hudAbweichung.length === 0,
   hudAbweichung.slice(0, 4).join(', '));
 console.log('Amortisation (gemessen, Monate nach Fertigstellung) je Typ:');
-for (const def of GEBAEUDE) {
+// WARUM ohne Kaserne (Runde 3, Entscheidung 7): Sie bringt absichtlich kein Gold (wirkung 'keine'), sondern schaltet
+// das Ausbilden frei — eine Amortisation in Gold gibt es für sie nicht. Das Ziel 30–60 Monate gilt für Gold-Gebäude.
+for (const def of GEBAEUDE.filter((g) => g.wirkung.art !== 'keine')) {
   const m = amortJeTyp.get(def.schluessel).sort((a, b) => a - b);
   const median = m[Math.floor(m.length / 2)];
   const ueber = m.filter((x) => x > MAX_AMORT_MONATE).length;
