@@ -17,7 +17,7 @@
  */
 import { MARSCH } from '../../data/heere.js';
 import { GELAENDE_ARTEN, G } from '../../data/gelaende.js';
-import { Haufen } from './karte/haufen.js';
+import { Haufen } from '../kern/haufen.js';
 
 /** Geometrie: km → m (Marschpunkte sind Meter, damit alle Kosten ganze Zahlen sind). */
 const METER_JE_KM = 1000;
@@ -38,6 +38,7 @@ const NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-
  * @property {Float64Array} g @property {Int32Array} vor @property {Uint32Array} gesehen @property {Uint32Array} fertig
  * @property {number} lauf  Nummer der laufenden Suche (Stempel statt Puffer leeren)
  * @property {Int32Array} nachbar @property {Float64Array} nachbarKosten  Nachbarn der gerade untersuchten Zelle
+ * @property {Haufen} offen  offene Zellen der laufenden Suche (Rang 0, Wert = Zelle → Gleichstand: kleinere Zelle)
  */
 
 /** @type {WeakMap<object, Netz>} */
@@ -61,6 +62,7 @@ function netzDerKarte(karte) {
     // Platz für die Nachbarn einer Zelle: 8 Richtungen + höchstens jede Meerenge in beide Richtungen
     nachbar: new Int32Array(NACHBARN.length + 2 * karte.meerengen.length),
     nachbarKosten: new Float64Array(NACHBARN.length + 2 * karte.meerengen.length),
+    offen: new Haufen(), // wird je Suche geleert, behält aber seinen Speicher
   };
   for (const m of karte.meerengen) verbindeUfer(netz, m.zellen[0], m.zellen[1]);
   NETZE.set(karte, netz);
@@ -142,20 +144,20 @@ export function sucheWeg(zustand, karte, reich, start, ziel) {
   const besitz = zustand.besitz;
   const geht = (c) => (land[c] ? besitz[region[c]] === reich : true);
   const lauf = ++netz.lauf;
-  const { g, vor, gesehen, fertig } = netz;
-  const offen = new Haufen();
+  const { g, vor, gesehen, fertig, offen } = netz;
+  offen.leeren();
   const schaetze = heuristik(netz, ziel);
   const merke = (n, kosten, c) => {
     if (gesehen[n] === lauf && kosten >= g[n]) return;
     gesehen[n] = lauf;
     g[n] = kosten;
     vor[n] = c;
-    offen.rein(kosten + schaetze(n), n, n);
+    offen.rein(kosten + schaetze(n), 0, n); // Rang 0 → Gleichstand entscheidet die kleinere Zelle
   };
   merke(start, 0, -1);
   const { nachbar, nachbarKosten: kosten } = netz;
   while (offen.groesse > 0) {
-    const c = offen.raus()[1];
+    const c = offen.raus();
     if (fertig[c] === lauf) continue;
     fertig[c] = lauf;
     if (c === ziel) return pfadBis(vor, ziel);
