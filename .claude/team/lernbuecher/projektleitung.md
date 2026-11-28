@@ -23,3 +23,9 @@
 - Beobachtung: Spieltest mit echten Zahlen fand zwei Soll-Punkte, die mit Testwerten unsichtbar waren (Petrol ≈ Meer, „Anderer Bau läuft“ statt „Nur an der Küste“). → Lehre: Spieltest immer mit echtem Spielablauf (Reich wählen, bauen, Zeit laufen lassen), nicht nur mit spiel.* vorbereitet.
 - Beobachtung: Im verdeckten Fenster läuft gar kein requestAnimationFrame → Zeit steht. → Lehre: Zeit im Spieltest mit spiel.takt(n) vorspulen und das als Umgebung, nicht als Fehler werten.
 - Lehre: Agenten mit sehr großem Kontext (> ~500 k) für kleine Aufträge lieber frisch starten.
+
+### 2026-11-28 · Runde 3 (M2 Heere)
+- Lehre: Experten mit großem Kontext frisch starten (Brief + Lernbuch + Protokolle) — funktioniert, günstiger, kein Wissensverlust.
+- Lehre: Bei neuen Bewegungs-/Erreichbarkeitsregeln die Frühwarnung „über alle Paare messen“ lassen — fand hier 11 unerreichbare Regionen vor dem Bauen (→ Seefahrt).
+- Lehre: Regeln, die zwei Schichten brauchen (holdingPunkt, Anzahllisten), im Kickoff einem Besitzer geben und zuerst liefern lassen; sonst baut jeder eine eigene Kopie.
+- Lehre: Gleiten = Sim liefert einmal je Tag eine Tagesstrecke, Grafik interpoliert mit lauf.rest. Keine Sim-Abfrage je Bild.

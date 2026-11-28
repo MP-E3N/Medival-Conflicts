@@ -1,36 +1,37 @@
 # HANDOFF — Bannerland
 
 ## ▶ Einstieg nach einem Neustart
-1. Lies `CLAUDE.md`, dann diese Datei, dann `PROJEKT.md` (§4 Meilensteine, §9 Schnittstellen).
+1. Lies `CLAUDE.md`, dann diese Datei, dann `PROJEKT.md` (§4 Meilensteine, §6 Steuerung, §9 Schnittstellen).
 2. Jede Runde nach `Projekte/.claude/skills/bannerland-team/SKILL.md` („folge der Bannerland-Routine“).
-3. Vorschau „bannerland“ (Port 5181), Tests `npm test`, Regeln `npm run regeln` (0 Fehler, 0 Warnungen).
-4. Letzte Runde: `.claude/team/protokolle/2026-11-28-runde2.md`. Remote: github.com/MP-E3N/Medival-Conflicts
-   (gepusht ist der Stand nach Runde 1; Push nur auf Wunsch).
+3. Vorschau „bannerland“ (Port 5181), Tests `npm test` (328 ok, ~2,8 s), Regeln `npm run regeln` (0 Fehler/Warnungen).
+4. Letzte Runde: `.claude/team/protokolle/2026-11-28-runde3.md`. Remote: github.com/MP-E3N/Medival-Conflicts
+   (gepusht ist der Stand nach M1, 5b4a6c1; Push nur auf Wunsch).
+5. **Experten frisch starten** (Brief + Lernbuch + Protokolle) — bewährt in Runde 3.
 
-## Stand 2026-11-28 — M0 „Karte“ + M1 „Wirtschaft“ gebaut
-- **M0 Karte:** Europa um 1200, 100 Regionen (IDs eingefroren), 33 Reiche, Gelände/Höhen/Meerengen, 3D-Relief,
-  Burgen, Namen, Kamera, Filter Reiche/Gelände. Nutzer: „sieht gut aus“.
-- **M1 Wirtschaft:** Spielstand v2 (Gold je Reich, Gebäude je Holding, Kassenbuch), Gold nur über `buche()`
-  (`src/sim/kasse.js`), Grundertrag je Holding 5–24 Gold/Monat, 4 Gebäude (Gutshof 300, Markt 500, Hafen 450 an
-  der Küste, Bergwerk 450 im Bergland), Startgold 300, Reichswahl an Tag 0 („Als … spielen“ im Regionsfenster),
-  Filter Einnahmen (E, Moosgrün) / Ausgaben (U, Umbra), Gold in der Leiste mit Aufschlüsselung.
-- **Team:** Lead-Programmierer nimmt jeden Branch ab; bewährt: Schnittstellen-Gerüst vor der Bauphase, „kern/Sim
-  zuerst“ mergen, eigene Vorschau je Bau-Experte (5191/5192), Mutationsproben gegen falsch grüne Tests.
-- Agenten-Kontexte aus Runde 1/2 sind groß → ab Runde 3 Experten frisch starten (Brief + Lernbuch).
+## Stand 2026-11-28 — M0 Karte, M1 Wirtschaft, M2 Heere gebaut
+- **M0/M1:** Europa um 1200 (100 Regionen, 33 Reiche, Relief), Gold je Holding, 5 Gebäude (mit Kaserne), Reichswahl
+  an Tag 0, Filter Reiche/Gelände/Einnahmen/Ausgaben. Nutzer: beides „sieht gut aus“.
+- **M2 Heere:** Startheer je Reich in der Hauptstadt (200–1.200 Mann), Kaserne → Ausbilden 100/200/300 Mann (25 Gold
+  je 100, 30 Tage), Sold 2 Gold je 100 Mann/Monat, bei Schulden −10 % je Heer. Linksklick wählt das Heer, **Rechtsklick
+  (ohne Ziehen) schickt es** über eigenes Land, Meerengen und See (Einschiffen 3 Tage); Ankunft = stationiert,
+  gleiche Holding → zusammengelegt. Figuren gleiten, Route weiß, Vorschau „7 Tage Marsch“ am Zeiger. KI-Reiche
+  zahlen Sold, bewegen sich aber erst ab M4.
 
 ## Nächste Schritte
-1. **Nutzer-Abnahme M1** (Reich wählen, bauen, Filter Einnahmen/Ausgaben; Befunde als nummerierte Liste).
-2. **Pflege nach M1** (Lead, verhaltensneutral) — gesammelte Kann-Punkte:
-   - `src/ui/holding.js:41` Bauzeit selbst gerechnet statt `bauMonate`; `:39/41` `title` aus data ungeschützt im
-     Template (Oberfläche)
-   - Tabellengröße 256/255 in `werteskala.js` und `faerbung.js` → eine exportierte Konstante (Grafiker)
-   - Messgold in Tests über Buchungsart `start` → Hilfe `messGold` (Prüfer)
-   - Laufzeitgrenze als Teamregel: `npm test` < 10 s, jede Datei < 1 s (heute ~2,6 s)
-   - Bau, der am Buchungstag fertig wird, macht den angezeigten Saldo für einen Monat ungenau (Kann, ggf. Hinweis im Tooltip)
-3. **M2 Heere:** Heere ausbilden (Kaserne), Unterhalt (Sold), per Rechtsklick verlegen (Wegfindung, Seewege aus
-   `karte.meerengen`), in Holdings stationieren. Dabei prüfen, ob `lage.js` als Kartenfeld in die Karte wandert.
-   KI-Reiche horten bis M4 Gold (Frankreich ohne Bau ≈ 17.600 nach 20 Jahren) — in M2/M4 im Blick behalten.
+1. **Nutzer-Abnahme M2** (Heer wählen, Rechtsklick-Marsch, Kaserne bauen, ausbilden; Befunde nummeriert).
+2. **Pflege nach M2** (Lead) — gesammelte Punkte:
+   - Soll: Anzahlliste 100/200/300 doppelt (`src/ui/truppen.js:33` und `ausbildungDerRegion`) → eine exportierte Liste
+   - Kann: Marsch-Vorschau je Zielregion zwischenspeichern (`heerauswahl.js`)
+   - Kann: Abdeckungstest je Befehlsart statt je Code; Heer-Befehlstests eigene Zwischenzeile in der Ausgabe
+   - Kann: Kaserne-`wirkungText` kürzen („Ausbildung“), damit die Zeile nicht umbricht
+   - Kann: Route glätten (Treppen entlang der Zellen) — nur Grafik
+   - Kann: `heerweg.js:109` senkrechter Strahl; `heere.js` `kmJePx` mit Leinwand- statt Fensterhöhe
+   - Kann: `tageBisAnkunft` mit WARUM-Zeile; Heuristik in `wege.js` konsistent runden
+   - Kann (aus M1): Saldo am Buchungstag ungenau
+3. **M3 Krieg:** Krieg erklären (ein Knopf), Heere in feindlichem Land (freie Wege bis ~25 ms → ggf. Wegnetz des Leads),
+   Schlacht berechnet, Belagerung, Einnahme → Herrschaftsbereich (W7), Frieden.
 
 ## Offen / Fragen an den Nutzer
-- Annahme zu W7 „Herrschaftsbereich aneignen“ bestätigen (PROJEKT.md §1) — wird in M3 gebraucht.
+- **W7 bestätigen** (wird in M3 gebraucht): Eroberte Region gehört sofort dem Eroberer, bringt zunächst weniger Gold
+  und wird über einige Monate voll eingegliedert?
 - Königreich Jerusalem fehlt (Akkon-Region zu klein); Nordskandinavien fehlt in den Geodaten (endet bei 62° N).

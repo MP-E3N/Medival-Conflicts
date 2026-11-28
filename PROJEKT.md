@@ -42,7 +42,7 @@ Region wechselt dann den Besitzer, und der **Herrschaftsbereich** wächst. KI-Re
 |---|---|---|
 | **M0 Karte** | Europa um 1200: 100 Regionen, 33 Reiche, Gelände + Relief, Grenzen, Holdings, Namen, Kamera, Auswahl, Filter Reiche/Gelände, schlichtes HUD | **gebaut in Runde 1** (2026-11-28), Abnahme durch den Nutzer offen; danach Pflege-Durchgang |
 | **M1 Wirtschaft** | Reich wählen (Tag 0), Gold je Holding (monatlich), 4 Gebäude (Gutshof, Markt, Hafen, Bergwerk), Einnahmen/Ausgaben in Leiste und Regionsfenster, Filter Einnahmen/Ausgaben | **gebaut in Runde 2** (2026-11-28), Abnahme durch den Nutzer offen |
-| M2 Heere | Heere ausbilden, Unterhalt, per Rechtsklick verlegen (Wegfindung, Seewege), in Holdings stationieren | offen |
+| **M2 Heere** | Kaserne + Ausbilden (100–300 Mann), Startheere, Sold, Desertion bei Schulden, per Rechtsklick verlegen (Wegfindung über Land, Seefahrt, Meerengen), in Holdings stationieren (zusammengelegt), Heer-Fenster | **gebaut in Runde 3** (2026-11-28), Abnahme durch den Nutzer offen |
 | M3 Krieg | Krieg erklären, Schlacht berechnen, Belagerung, Einnahme → Herrschaftsbereich, Frieden | offen |
 | M4 KI-Reiche | KI baut, bildet aus, erklärt Kriege, verteidigt | offen |
 | M5 Rund machen | Siegbedingung, Speichern/Laden, Balance, Spieltest | offen |
@@ -88,12 +88,12 @@ Begründungen: `docs/ENTSCHEIDUNGEN.md`. Recherche zum Genre: `docs/RECHERCHE.md
 ## 8. Aufbau
 | Datei/Ordner | Inhalt | Besitzer |
 |---|---|---|
-| `index.html`, `src/main.js`, `src/eingabe.js`, `src/testhilfen.js` | Seite, Hauptschleife, Eingabe, `window.spiel` | Projektleitung |
+| `index.html`, `src/main.js`, `src/eingabe.js`, `src/heerauswahl.js`, `src/testhilfen.js` | Seite, Hauptschleife, Eingabe, Heer-Auswahl und Route, `window.spiel` | Projektleitung |
 | `src/kern/`, `tools/`, `docs/CODESTIL.md` | gemeinsame Hilfsfunktionen, Regel-Prüfer, Codestil | Lead-Programmierer |
 | `src/sim/karte/`, `data/karte.js`, `data/regionen.js`, `data/reiche.js`, `data/gelaende.js`, `data/gebirge.js`, `data/geo/` | Europa-Raster, Regionen, Reiche, Gelände, Höhen | Kartenbauer |
 | `src/grafik/` | Renderer, 3D-Karte, Relief, Meer, Grenzen, Holdings, Beschriftung, Kamera | Grafiker |
 | `src/ui/`, `src/style.css` | HUD, Regionsfenster, Filterleiste, Hilfe | Oberfläche |
-| `src/sim/` (außer `karte/`, `ki/`), `data/zeit.js`, ab M1 `data/gebaeude.js`, `data/einheiten.js` | Spielstand, Tick, Kalender, Befehle, Wirtschaft, Heere, Krieg | Spielmechanik (ab M1; bis dahin Projektleitung) |
+| `src/sim/` (außer `karte/`, `ki/`), `data/zeit.js`, `data/gebaeude.js`, `data/wirtschaft.js`, `data/heere.js` | Spielstand, Tick, Kalender, Befehle, Wirtschaft, Heere, Wegfindung, später Krieg | Spielmechanik |
 | `src/sim/ki/` | KI-Reiche | KI (ab M4) |
 | `tests/` | Tests ohne Browser | Prüfer |
 
@@ -244,3 +244,4 @@ Start pausiert. Werte in `data/zeit.js`.
 | 2026-11-28 | Aufbau | Projekt angelegt, Recherche, Grundgerüst (Europa-Raster, 37 Roh-Regionen, flache Karte, Kamera, HUD), Team mit Lead-Programmierer, Kickoff Runde 1 |
 | 2026-11-28 | Runde 1 | M0 gebaut: Lead geschult (bestanden) + `src/kern/` + Regel-Prüfer; Kartenbauer 100 Regionen/33 Reiche/Gelände/Höhen/Meerengen; Grafiker Relief, Shader-Grenzen, Burgen, Schilder, Kamera; Oberfläche schlichtes HUD (9 Teile); Prüfer 103 Tests. Schnittstellen §9 erweitert (punktUnter, zelleUnter, vorBild, HUD-Anzeigeobjekt, meerengen, anker, Kern) |
 | 2026-11-28 | Pflege + Runde 2 | Pflege nach M0 (zentrale Tastentabelle, Höhenregel-Tests, Regel `jeBild`); M1 gebaut: Spielstand v2, Kasse (`buche`, Regel `goldNurKasse`), Befehle BAUEN/REICH_WAEHLEN, Abfragen, 4 Gebäude, Wertefilter (Moosgrün/Umbra), HUD mit Gold und Holding (12 Teile), 221+ Tests. Gepusht nach github.com/MP-E3N/Medival-Conflicts (Stand Runde 1) |
+| 2026-11-28 | Pflege + Runde 3 | Pflege nach M1 (Haufen in kern, tageText, Regeln nurLesen-z/karteImport/Laufzeit); M2 gebaut: Spielstand v3, Wegfindung mit Seefahrt (Entscheidung: sonst 11/67 Regionen unerreichbar), Kaserne/Ausbilden/Sold/Desertion, Heer-Figuren mit Gleiten und Route, Rechtsklick-Marsch, Heer-Fenster und Truppen, 328 Tests. Gepusht: Stand M1 (5b4a6c1) |
