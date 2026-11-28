@@ -3,14 +3,16 @@
  *
  * ZWECK:  punktAufWeg/wegLaenge (Ränder, Weglänge 0, Klemmung, Versatz im Puffer), stellplatz ab Rang 4,
  *         staerkeStufe genau an den Schwellen, strahlZuSaeule (Treffer, daneben, Klemmung, hinter der Kamera,
- *         senkrechter Strahl stetig), Übergang beim Umlenken (uebergangsArt je Fall, uebergangsFaktor).
+ *         senkrechter Strahl stetig), Übergang beim Umlenken (uebergangsArt je Fall, uebergangsFaktor),
+ *         verdeckt (Grenze bei VERDECKT_RADIEN, Grat davor, frei von oben, Strahl ohne Boden).
  * REGEL:  Erwartete Werte von Hand gerechnet (3-4-5-Dreiecke), nicht mit derselben Formel nachgerechnet.
  * DEBUG:  `node tests/grafik-heerweg.mjs`
  */
 import {
   STAERKE_SCHWELLEN, STELLPLAETZE, staerkeStufe, stellplatz, wegLaenge, punktAufWeg, strahlZuSaeule,
-  UEBERGANG, uebergangsArt, uebergangsFaktor,
+  UEBERGANG, uebergangsArt, uebergangsFaktor, VERDECKT_RADIEN, verdeckt,
 } from '../src/grafik/heerweg.js';
+import { erstelleHoehenfeld, SOCKEL } from '../src/grafik/hoehe.js';
 import { pruefe, bericht } from './hilfen.mjs';
 
 const EPS = 1e-9;
@@ -100,5 +102,34 @@ pruefe('uebergangsFaktor: 1 beim Start, 0 bei Tagesende, linear dazwischen',
   nah(uebergangsFaktor(0.2, 0.2), 1) && nah(uebergangsFaktor(1, 0.2), 0) && nah(uebergangsFaktor(0.6, 0.2), 0.5));
 pruefe('uebergangsFaktor: geklemmt (vor dem Start 1, nach Tagesende 0) und Start bei 1 → 0, kein NaN',
   nah(uebergangsFaktor(0.1, 0.2), 1) && nah(uebergangsFaktor(1.5, 0.2), 0) && uebergangsFaktor(1, 1) === 0);
+
+// ── verdeckt: EINE Regel für heerUnter und holdingUnter (Runde 4, Soll 2 der Abnahme) ─────
+// MESSAUFBAU: kleine Karte 21 × 9 Zellen à 10 km, ganz Land, flach auf SOCKEL; Spalte 10 (x = 0) ist ein Grat.
+const B = 21;
+const T = 9;
+const hoehenwert = new Float32Array(B * T);
+for (let j = 0; j < T; j++) hoehenwert[j * B + 10] = 1;
+const feld = erstelleHoehenfeld({
+  breite: B, hoehe: T, land: new Uint8Array(B * T).fill(1), region: new Int16Array(B * T), hoehenwert,
+  zellBreite: 10, zellTiefe: 10, weltBreite: B * 10, weltTiefe: T * 10,
+});
+const boden = { x: 0, y: 0, z: 0 };
+const R = 1; // Pick-Radius km
+// Senkrecht von 10 km über dem flachen Boden (x = 50): Boden bei t = 10 → verdeckt erst, wenn das Ziel > 10 + 3 R liegt.
+const oben = { x: 50, y: SOCKEL + 10, z: 0 };
+const runter = { x: 0, y: -1, z: 0 };
+pruefe(`verdeckt: Ziel ${VERDECKT_RADIEN - 0.1} Radien hinter dem Boden → nicht verdeckt (eigener Fuß)`,
+  !verdeckt(feld, oben, runter, 10 + (VERDECKT_RADIEN - 0.1) * R, R, boden));
+pruefe(`verdeckt: Ziel ${VERDECKT_RADIEN + 0.1} Radien hinter dem Boden → verdeckt`,
+  verdeckt(feld, oben, runter, 10 + (VERDECKT_RADIEN + 0.1) * R, R, boden));
+// Flacher Blick über den 35 km hohen Grat auf eine Figur bei x = 50 → der Grat steht davor.
+const vorGrat = { x: -80, y: 20, z: 0 };
+const zurFigur = norm(130, SOCKEL + 1 - 20, 0);
+const tFigur = Math.sqrt(130 ** 2 + (SOCKEL + 1 - 20) ** 2);
+pruefe('verdeckt: Grat (35 km) zwischen Kamera und Figur → verdeckt', verdeckt(feld, vorGrat, zurFigur, tFigur, R, boden),
+  `Boden bei x ${boden.x.toFixed(1)}`);
+pruefe('verdeckt: dieselbe Figur von oben gesehen → frei',
+  !verdeckt(feld, { x: 50, y: 60, z: 30 }, norm(0, SOCKEL + 1 - 60, -30), Math.sqrt((SOCKEL + 1 - 60) ** 2 + 30 ** 2), R, boden));
+pruefe('verdeckt: Strahl nach oben trifft keinen Boden → nicht verdeckt', !verdeckt(feld, oben, { x: 0, y: 1, z: 0 }, 5, R, boden));
 
 bericht('grafik-heerweg');

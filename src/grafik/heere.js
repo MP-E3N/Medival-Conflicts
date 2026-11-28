@@ -22,10 +22,10 @@
  * DEBUG:   spiel.ansicht.info().heere / .uebergaenge, spiel.ansicht.heerLage(id)
  */
 import * as THREE from 'three';
-import { hoeheBei, strahlTreffer } from './hoehe.js';
+import { hoeheBei } from './hoehe.js';
 import { massstabBei } from './holdings.js';
 import { heerTeile, MASSE } from './heerfigur.js';
-import { staerkeStufe, wegLaenge, punktAufWeg, strahlZuSaeule, holdingAm, stellplatzBei } from './heerweg.js';
+import { staerkeStufe, wegLaenge, punktAufWeg, strahlZuSaeule, verdeckt, holdingAm, stellplatzBei } from './heerweg.js';
 import { erstelleUebergaenge } from './heeruebergang.js';
 import { klemme, mische } from '../kern/mathe.js';
 
@@ -218,11 +218,7 @@ export function erstelleHeere(karte, feld, orte, bild) {
         const radius = Math.max(MASSE.radius * f, PICK_MIN_PX * bild.kmJePx * saeule.t);
         if (saeule.abstand <= radius && saeule.t < besteT) { beste = i; besteT = saeule.t; besterRadius = radius; }
       }
-      if (beste < 0) return -1;
-      if (strahlTreffer(feld, o, d, boden)) {
-        const tBoden = (boden.x - o.x) * d.x + (boden.y - o.y) * d.y + (boden.z - o.z) * d.z;
-        if (tBoden < besteT - 3 * besterRadius) return -1; // ein Berg steht davor
-      }
+      if (beste < 0 || verdeckt(feld, o, d, besteT, besterRadius, boden)) return -1;
       return ids[beste];
     },
     /**
