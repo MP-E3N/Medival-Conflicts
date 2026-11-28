@@ -3,57 +3,51 @@
 ## ▶ Einstieg nach einem Neustart
 1. Lies `CLAUDE.md`, dann diese Datei, dann `PROJEKT.md` (§4 Meilensteine, §6 Steuerung, §9 Schnittstellen).
 2. Jede Runde nach `Projekte/.claude/skills/bannerland-team/SKILL.md` („folge der Bannerland-Routine“).
-3. Vorschau „bannerland“ (Port 5181), Tests `npm test` (328 ok, ~2,8 s), Regeln `npm run regeln` (0 Fehler/Warnungen).
-4. Letzte Runde: `.claude/team/protokolle/2026-11-28-runde3.md`. Remote: github.com/MP-E3N/Medival-Conflicts
-   (gepusht ist der Stand nach M2 inkl. dieser Datei; Push nur auf Wunsch).
-5. **Experten frisch starten** (Brief + Lernbuch + Protokolle) — bewährt in Runde 3.
+3. Vorschau „bannerland“ (Port 5181), Tests `npm test` (472 ok, ~3,7 s), Regeln `npm run regeln` (0 Fehler/Warnungen).
+4. Letzte Runde: `.claude/team/protokolle/2026-11-28-runde4.md`. Remote: github.com/MP-E3N/Medival-Conflicts
+   (gepusht ist der Stand nach M2 = 3453bef; **Runde 4 nur lokal committet**, Push nur auf Wunsch).
+5. **Experten frisch starten** (Brief + Lernbuch + Protokolle) — bewährt in Runde 3 und 4.
 
-## Stand 2026-11-28 — M0 Karte, M1 Wirtschaft, M2 Heere gebaut
+## Stand 2026-11-28 — M0, M1, M2 und M2b gebaut
 - **M0/M1:** Europa um 1200 (100 Regionen, 33 Reiche, Relief), Gold je Holding, 5 Gebäude (mit Kaserne), Reichswahl
   an Tag 0, Filter Reiche/Gelände/Einnahmen/Ausgaben. Nutzer: beides „sieht gut aus“.
-- **M2 Heere:** Startheer je Reich in der Hauptstadt (200–1.200 Mann), Kaserne → Ausbilden 100/200/300 Mann (25 Gold
-  je 100, 30 Tage), Sold 2 Gold je 100 Mann/Monat, bei Schulden −10 % je Heer. Linksklick wählt das Heer, **Rechtsklick
-  (ohne Ziehen) schickt es** über eigenes Land, Meerengen und See (Einschiffen 3 Tage); Ankunft = stationiert,
-  gleiche Holding → zusammengelegt. Figuren gleiten, Route weiß, Vorschau „7 Tage Marsch“ am Zeiger. KI-Reiche
-  zahlen Sold, bewegen sich aber erst ab M4. **Nutzer-Abnahme M2: „sieht gut aus“** (2026-11-28).
+- **M2 Heere:** Startheere, Kaserne → Ausbilden, Sold, Desertion bei Schulden, Seefahrt, Heer-Fenster. Nutzer: „sieht
+  gut aus“, zu Beginn von Runde 4: „funktioniert soweit alles“.
+- **M2b Freie Bewegung (Runde 4, W10), Nutzer-Abnahme offen:**
+  - **Rechtsklick** mit gewähltem Heer: auf eine **Burg** = dorthin und stationieren · aufs **Feld** = dorthin und
+    **Feldlager** (keine Garnison, Sold gleich) · auf ein eigenes stehendes Heer = zusammenlegen. Ersetzt die Route.
+  - **Strg + Rechtsklick** hängt einen **Wegpunkt** an (höchstens 8 Klicks offen); mit gehaltener Strg zeigt die blasse
+    Vorschau ab dem letzten Wegpunkt. Rechtsklick ohne Strg aufs Endziel = direkt hin, Halte weg.
+  - Weiter **nur eigenes Land**; Meer ist Weg, kein Lagerplatz („Nicht auf dem Meer“).
+  - Karte: Route mit hellen Wegpunkt-Marken, Vorschau-Linie gleichzeitig, Figur gleitet beim Umlenken statt zu springen.
+  - HUD: „In Paris stationiert“ / „Feldlager · Flandern“ / „Nach Brügge · noch 18 Tage · 1 Wegpunkt“ (Ankunftsdatum
+    jetzt nur im Tooltip); Zeiger „Troyes · 7 Tage Marsch“ / „Champagne · 5 Tage, Lager“ / „Champagne · + Wegpunkt ·
+    22 Tage“; Hilfe-Zeile „Strg + Rechtsklick · Wegpunkt anhängen“.
+  - **Strg + W** (Tab schließen) lässt sich nicht abfangen → solange Strg gehalten wird, fragt der Browser vor dem
+    Verlassen nach; Strg + S/D/A/P … sind abgefangen.
 
-## ▶ Neuer Nutzerwunsch (2026-11-28, nach Abnahme M2) — W10 / Meilenstein M2b „Freie Bewegung“
-> „Armeen sollen auch frei bewegt werden, nicht immer nur von Burg zu Burg. Wenn ich STRG drücke, sollen Wegpunkte
-> gesetzt werden, die die Armee dann abläuft.“
-
-Was das heute bedeutet und was zu bauen ist:
-- **Heute:** `MARSCHIEREN` kennt nur `ziel` = Regions-ID; der Pfad endet immer am Hauptort (`holdingPunkt`). Ein Heer
-  steht deshalb nur in Holdings (`region ≥ 0`) oder ist unterwegs (`region = −1`).
-- **Freie Bewegung:** Rechtsklick auf **jeden Punkt** (Zelle) schickt das Heer genau dorthin. Ein Heer kann danach
-  auf freiem Feld stehen (neuer Zustand „lagert“ — nicht stationiert, keine Garnison). Rechtsklick direkt auf eine
-  Holding/Burg bleibt „dorthin marschieren und stationieren“ wie bisher.
-- **Wegpunkte mit Strg:** **Strg + Rechtsklick** hängt einen Wegpunkt an den laufenden bzw. geplanten Marsch an;
-  das Heer läuft die Punkte der Reihe nach ab. Rechtsklick ohne Strg ersetzt die Route wie bisher. Die Route auf
-  der Karte zeigt alle Wegpunkte (z. B. kleine Marker), die Vorschau am Zeiger rechnet ab dem letzten Wegpunkt.
-- **Betroffen:** Spielmechanik (`MARSCHIEREN` mit `ziel` als Zelle oder Liste von Wegpunkten, Spielstand v4,
-  `heereAnsicht`/`heerInfo`/`marschVorschau` mit Wegpunkten, Tests), Projektleitung (`eingabe.js`: Strg beim
-  Rechtsklick mitliefern; `heerauswahl.js`/`main.js`: Zelle statt Region als Ziel, Wegpunkte sammeln), Grafiker
-  (Wegpunkt-Marker, Figur auf freiem Feld ohne Stellplatz), Oberfläche (Heer-Fenster „lagert bei …“ / „3 Wegpunkte“,
-  Zeiger-Hinweis, Hilfe-Zeile „Strg + Rechtsklick | Wegpunkt anhängen“ in `tasten.js` + `tests/tasten.mjs`).
-- **Offen beim Kickoff klären:** Gilt in M2 weiter „nur eigenes Land“ (dann ist ein Punkt in fremdem Land kein Ziel)?
-  Sold/Versorgung auf freiem Feld wie in der Holding? Ein Heer in der Holding gilt als Garnison, eines daneben nicht.
-- Vorbild im Schwesterprojekt Kronwege (Spieltest 2): dort Shift + Rechtsklick = Wegpunkt anhängen, Heere frei mit
-  Raster-Wegfindung (`sim/heer/marsch.js`) — hier ausdrücklich **Strg** (Nutzerwunsch).
-
-## Nächste Schritte
-1. **Runde 4 = M2b „Freie Bewegung“** (W10, siehe oben) — zusammen mit der Pflege nach M2 (Lead, vor der Bauphase).
-2. **Pflege nach M2** (Lead) — gesammelte Punkte:
-   - Soll: Anzahlliste 100/200/300 doppelt (`src/ui/truppen.js:33` und `ausbildungDerRegion`) → eine exportierte Liste
-   - Kann: Marsch-Vorschau je Zielregion zwischenspeichern (`heerauswahl.js`)
-   - Kann: Abdeckungstest je Befehlsart statt je Code; Heer-Befehlstests eigene Zwischenzeile in der Ausgabe
-   - Kann: Kaserne-`wirkungText` kürzen („Ausbildung“), damit die Zeile nicht umbricht
-   - Kann: Route glätten (Treppen entlang der Zellen) — nur Grafik
-   - Kann: `heerweg.js:109` senkrechter Strahl; `heere.js` `kmJePx` mit Leinwand- statt Fensterhöhe
-   - Kann: `tageBisAnkunft` mit WARUM-Zeile; Heuristik in `wege.js` konsistent runden
+## ▶ Nächste Schritte
+1. **Nutzer testet M2b** — offene Fragen an ihn:
+   - Gefällt Rechtsklick Burg = stationieren / Feld = lagern? Trefferfläche der Burg passend?
+   - Ankunftsdatum nur noch im Tooltip (Fenster sonst 3 Zeilen) — ok oder zurück ins Fenster?
+   - Strg + W: reicht die Rückfrage, oder lieber eine andere Taste für Wegpunkte (z. B. Umschalt)?
+2. **M3 Krieg** (W4, W7): Krieg erklären, Heere in feindlichem Land (freie Ziele und Wegpunkte gelten dann auch dort;
+   Suche ohne Weg flutet heute das Meer, 29–39 ms → Erreichbarkeit je Reich vormerken), Schlacht berechnet, Belagerung,
+   Einnahme → Herrschaftsbereich, Frieden. Regel nötig: Feldlager in Land, das den Besitzer wechselt.
+3. **Pflege-Liste** (gesammelt, nichts davon dringend):
+   - Soll: Route glätten (Treppen) — braucht EINE Regel für Tagesweg und Route in `kern/` (Grafiker, eigene Runde)
+   - Kann: Vorschau in Wüstenreichen bis ~12 ms (Almohaden, Ayyubiden) → Suchbaum je Startpunkt (Spielmechanik)
+   - Kann: `tests/tasten.mjs` prüft `ctrlKey` per Text → über `tools/zerleger.mjs` ohne Kommentare
+   - Kann: Zeiger über einer eigenen Heer-Figur zeigt „Heer · 800 Mann“ statt „zusammenlegen · n Tage“
+   - Kann: Fern verdeckt ein Feldlager direkt neben einer Burg die Burg
+   - Kann: `heerUnter` wählt bei Überlappung nach t statt nach Abstand; `holdings.unter` ohne Node-Test
+   - Kann: Testhilfen — Zahl = Region bei `bauen`, = Zelle bei `marsch`
+   - Kann: `VORSCHAU_ABSTAND_MS` aus `heerauswahl.js` exportieren, `tests/heerauswahl.mjs` importiert ihn (heute doppelt)
+   - Kann: Test-Hilfe `feld()` steht in drei Testdateien → `tests/hilfen.mjs`; zwei Prüfungen in `heere-feld.mjs`
+     prüfen die innere Pfad-Darstellung statt Verhalten (Lead)
+   - Beobachten: Testlaufzeit 2,7 → 3,7 s in dieser Runde (Grenze 10 s)
+   - Kann: eine Ausnahme im HUD hält heute die ganze Bildschleife an (`requestAnimationFrame` am Ende von `bild`)
    - Kann (aus M1): Saldo am Buchungstag ungenau
-3. **M3 Krieg:** Krieg erklären (ein Knopf), Heere in feindlichem Land (freie Wege bis ~25 ms → ggf. Wegnetz des Leads),
-   Schlacht berechnet, Belagerung, Einnahme → Herrschaftsbereich (W7), Frieden. Baut auf M2b auf (freie Ziele und
-   Wegpunkte gelten dann auch in feindlichem Land).
 
 ## Offen / Fragen an den Nutzer
 - **W7 bestätigen** (wird in M3 gebraucht): Eroberte Region gehört sofort dem Eroberer, bringt zunächst weniger Gold

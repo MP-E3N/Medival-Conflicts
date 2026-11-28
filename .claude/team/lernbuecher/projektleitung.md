@@ -29,3 +29,9 @@
 - Lehre: Bei neuen Bewegungs-/Erreichbarkeitsregeln die Frühwarnung „über alle Paare messen“ lassen — fand hier 11 unerreichbare Regionen vor dem Bauen (→ Seefahrt).
 - Lehre: Regeln, die zwei Schichten brauchen (holdingPunkt, Anzahllisten), im Kickoff einem Besitzer geben und zuerst liefern lassen; sonst baut jeder eine eigene Kopie.
 - Lehre: Gleiten = Sim liefert einmal je Tag eine Tagesstrecke, Grafik interpoliert mit lauf.rest. Keine Sim-Abfrage je Bild.
+
+### 2026-11-28 · Runde 4 (M2b Freie Bewegung)
+- Beobachtung: Nach dem Sim-Merge war main im Browser eingefroren, bis die Oberfläche kam. → Ursache: Formatwechsel (`ziel` entfernt) bricht Leser in drei Schichten; eine Ausnahme im HUD fliegt vor requestAnimationFrame. → Änderung: Oberfläche und Prüfer auf meinem Branch (Sim + Verdrahtung) gestartet, während der Lead abnahm. → Lehre: Bei Formatwechseln über Schichten alle Leser parallel auf einem gemeinsamen Branch bauen lassen und zusammen mergen.
+- Lehre: Die eigene Verdrahtung (heerauswahl.js) vor dem Merge in Node mit einer Attrappe der Ansicht prüfen (17/17) — fand dabei, dass Rouen 1200 englisch ist (Testdaten falsch, nicht der Code).
+- Lehre: Strg als Spieltaste braucht Browser-Schutz: Kürzel der Spieltasten abfangen, Strg + W nur per beforeunload (nur mit gehaltener Strg, sonst fragt jedes Vite-Neuladen).
+- Lehre: Eigene Skripte nie per PowerShell Get-Content/-replace umschreiben (Umlaute kaputt) → Edit-Werkzeug.

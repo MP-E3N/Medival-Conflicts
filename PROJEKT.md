@@ -20,7 +20,7 @@ eigene Zahlen (E-002). Gebaut von einem KI-Entwicklerteam (`.claude/team/TEAM.md
 | W7 | Herrschaftsbereich aneignen (eroberte Regionen werden Teil des eigenen Reichs, Grenzen wandern) | M3 |
 | W8 | Filter für Kartenansichten: Gelände, Einnahmen, Ausgaben (dazu: Reiche) | M0 (Reiche, Gelände), M1 (Einnahmen, Ausgaben) |
 | W9 | Ein **simples HUD**, nicht so zugestopft wie bei KoH2 | ab M0, in jeder Runde geprüft |
-| W10 | Armeen **frei** bewegen, nicht nur von Burg zu Burg; mit **Strg** Wegpunkte setzen, die das Heer der Reihe nach abläuft (Nutzerwunsch 2026-11-28 nach M2) | M2b (nächste Runde) |
+| W10 | Armeen **frei** bewegen, nicht nur von Burg zu Burg; mit **Strg** Wegpunkte setzen, die das Heer der Reihe nach abläuft (Nutzerwunsch 2026-11-28 nach M2) | M2b (Runde 4) |
 
 **Annahme zu W7** (bitte bestätigen oder korrigieren): Eine eingenommene Region gehört sofort dem Eroberer und
 färbt sich um. Sie bringt zunächst weniger Gold und wird über einige Monate voll eingegliedert.
@@ -44,7 +44,7 @@ Region wechselt dann den Besitzer, und der **Herrschaftsbereich** wächst. KI-Re
 | **M0 Karte** | Europa um 1200: 100 Regionen, 33 Reiche, Gelände + Relief, Grenzen, Holdings, Namen, Kamera, Auswahl, Filter Reiche/Gelände, schlichtes HUD | **gebaut in Runde 1** (2026-11-28), Abnahme durch den Nutzer offen; danach Pflege-Durchgang |
 | **M1 Wirtschaft** | Reich wählen (Tag 0), Gold je Holding (monatlich), 4 Gebäude (Gutshof, Markt, Hafen, Bergwerk), Einnahmen/Ausgaben in Leiste und Regionsfenster, Filter Einnahmen/Ausgaben | **gebaut in Runde 2** (2026-11-28), Abnahme durch den Nutzer offen |
 | **M2 Heere** | Kaserne + Ausbilden (100–300 Mann), Startheere, Sold, Desertion bei Schulden, per Rechtsklick verlegen (Wegfindung über Land, Seefahrt, Meerengen), in Holdings stationieren (zusammengelegt), Heer-Fenster | **gebaut in Runde 3** (2026-11-28), vom Nutzer abgenommen („sieht gut aus“) |
-| M2b Freie Bewegung | Heere auf jeden Punkt der Karte schicken (nicht nur zu Holdings), Strg + Rechtsklick hängt Wegpunkte an, Route zeigt alle Wegpunkte (W10) | offen — nächste Runde |
+| **M2b Freie Bewegung** | Heere auf jeden Punkt eigenen Landes schicken (Burg = stationieren, Feld = Feldlager), Strg + Rechtsklick hängt Wegpunkte an (höchstens 8), Route mit Wegpunkt-Marken + Vorschau, Gleiten beim Umlenken, Zusammenlegen/Teilen im Lager | **gebaut in Runde 4** (2026-11-28), Abnahme durch den Nutzer offen |
 | M3 Krieg | Krieg erklären, Schlacht berechnen, Belagerung, Einnahme → Herrschaftsbereich, Frieden | offen |
 | M4 KI-Reiche | KI baut, bildet aus, erklärt Kriege, verteidigt | offen |
 | M5 Rund machen | Siegbedingung, Speichern/Laden, Balance, Spieltest | offen |
@@ -66,7 +66,8 @@ In der Claude-App: Vorschau „bannerland“ (Port 5181).
 | rechte oder mittlere Maustaste ziehen (ab 5 px) | Karte verschieben |
 | Mausrad | zoomen (zum Mauszeiger hin) |
 | Linksklick | Heer wählen (Heer-Fenster), sonst Region (Regionsfenster) |
-| Rechtsklick (ohne Ziehen) | gewähltes eigenes Heer zur Region marschieren lassen |
+| Rechtsklick (ohne Ziehen) | gewähltes eigenes Heer marschieren lassen: auf eine Burg = stationieren, aufs Feld = Feldlager, auf ein eigenes stehendes Heer = zusammenlegen; ersetzt die Route |
+| Strg + Rechtsklick | Wegpunkt an die Route anhängen (höchstens 8); Strg gehalten = Vorschau ab dem letzten Wegpunkt |
 | Esc | erst Hilfe schließen, dann Auswahl aufheben |
 | Leertaste | Pause an/aus |
 | 1 / 2 / 3 | Tempo 1× / 2× / 4× |
@@ -143,7 +144,7 @@ nächsten Küste. Wachstumskosten je Geländeart: `data/gelaende.js` (`wachstum`
 - `farbe.js`: `hexZuRgb('#rrggbb') → [r, g, b]`
 - `pruefsumme.js`: `pruefsumme(...teile) → 0..2³²−1` (FNV-1a über Typed Arrays, Zahlen, Texte, Listen)
 
-### Spielstand — `neuerZustand(karte, spielerReich)` in `src/sim/zustand.js` (v2 seit Runde 2)
+### Spielstand — `neuerZustand(karte, spielerReich)` in `src/sim/zustand.js` (v2 seit Runde 2, v3 Heere, v4 Lager/Wegpunkte)
 Reines JSON, Verweise nur über IDs. Ändern dürfen ihn nur `tick()` und `befehl()`. Gold nur über `buche()`
 in `src/sim/kasse.js` (Regel-Prüfer `goldNurKasse`).
 ```
@@ -160,19 +161,35 @@ Tick: Tag + 1 → fertige Bauten → bei `tag % 30 === 0` Monatsbuchung (erste a
 `{ art: 'REICH_WAEHLEN', reich }` (nur Tag 0). Codes: BEFEHL, REICH, REGION, GEBAEUDE, FREMD, FERTIG, IM_BAU,
 BAUPLATZ, KUESTE, BERGLAND, GOLD, NUR_TAG_0, EIGEN, OHNE_LAND.
 
-### Heere (M2) — `src/sim/heere.js`, `wege.js`, `befehle-heere.js`, `abfragen-heere.js`, `data/heere.js`
-Spielstand v3: `heere: [{ id, reich, staerke, region (−1 = unterwegs), marsch: null | { ziel, pfad: [Zellen],
-schritt, punkte } }]` (nach ID sortiert, IDs nie wiederverwendet), `naechsteHeerId`, `holdings[].ausbildung`.
+### Heere (M2, M2b) — `src/sim/heere.js`, `wege.js`, `befehle-heere.js`, `abfragen-heere.js`, `data/heere.js`
+Spielstand v4: `heere: [{ id, reich, staerke, region, lager, marsch }]` — **genau eins** gesetzt: `region` ≥ 0 =
+Garnison dieser Holding, `lager` ≥ 0 = Feldlager auf dieser Zelle (nie Meer, fremdes Land oder Hauptort), `marsch =
+{ pfad: [Zellen], schritt, punkte, wegpunkte: [Index in pfad] }` (Zwischenhalte, Ziel = letzte Zelle). Nur `setzeOrt`
+(heere.js) schreibt den Ort und wirft bei ≠ 1. Liste nach ID sortiert, IDs nie wiederverwendet, `naechsteHeerId`,
+`holdings[].ausbildung`.
 Befehle: `{ art: 'AUSBILDEN', reich, region, anzahl: 100|200|300 }` (Kaserne nötig, 25 Gold je 100, 30 Tage),
-`{ art: 'MARSCHIEREN', reich, heer, ziel, anzahl? }` (nur eigenes Land, Seefahrt: Einschiffen 3 Tage, Landen an
-eigener Küste; `anzahl` teilt ab). Codes zusätzlich: HEER, KASERNE, ANZAHL, AUSBILDUNG, SCHON_DA, KEIN_WEG.
-Ankunft in eigener Garnison → zusammengelegt (Garnison behält ihre ID). Sold 2 Gold je 100 Mann/Monat (in
-`bilanzReich`); Gold < 0 nach der Monatsbuchung → −10 % je Heer. Marsch 25 km/Tag × Geländefaktor.
-Abfragen: `holdingPunkt(k, id)` (EINE Regel für Burg- und Heer-Standort), `heereDesReichs`, `heereInRegion`,
-`heerInfo(z, k, id)`, `marschVorschau(z, k, heer, ziel) → { grund, tage, ankunftTag, pfad }` (sucht einen Weg →
-nur bei Wechsel), `ausbildungDerRegion(z, k, id, reich?)`, `heereAnsicht(z, k)` (Tagesweg je Heer, täglich und
-nach Befehlen), `heerPosition(…, tagesAnteil, ziel)` (Tests). Verdrahtung: `src/heerauswahl.js` (Projektleitung).
-Steuerung: Linksklick wählt Heer vor Region, **Rechtsklick ohne Ziehen** = marschieren, Ziehen ab 5 px = Kamera.
+`{ art: 'MARSCHIEREN', reich, heer, zelle, anhaengen?: true, anzahl? }` — `zelle` = Ziel (eine Burg = ihre
+Hauptort-Zelle `karte.regionen[r].zelle`); nur eigenes Land, Seefahrt (Einschiffen 3 Tage, Landen an eigener Küste);
+`anhaengen` hängt einen Wegpunkt an (bei stehendem Heer = gewöhnlicher Marsch; kürzt den Pfad ab `schritt`, behält
+`punkte` → kein Sprung); ohne `anhaengen` neu ab der aktuellen Zelle (aufs eigene Endziel bei offenen Halten = „direkt
+dorthin, Halte weg“); `anzahl` teilt ab (stationiert oder im Lager). Höchstens `MARSCH.hoechstWegpunkte` = 8 offene
+Halte inkl. Ziel. Codes in Reihenfolge: REICH, HEER, FREMD, ZELLE, ANZAHL, MEER, FREMD, ANZAHL, SCHON_DA, WEGPUNKTE,
+KEIN_WEG (alle außer KEIN_WEG ohne Suche). Dazu KASERNE, AUSBILDUNG, GOLD (AUSBILDEN).
+Ankunft: Hauptort-Zelle → Garnison, sonst Feldlager; ein eigenes Heer am selben Ort → zusammengelegt (das stehende
+behält seine ID). Zwischenhalte sind kein Halt. Sold 2 Gold je 100 Mann/Monat (in `bilanzReich`, im Lager gleich);
+Gold < 0 nach der Monatsbuchung → −10 % je Heer. Marsch 25 km/Tag × Geländefaktor.
+Abfragen: `holdingPunkt(k, id)` (EINE Regel für Burg- und Heer-Standort), `holdingAnZelle(k, zelle) → Region | −1`
+(EINE Regel „ist das eine Burg?“), `heereDesReichs`, `heereInRegion` (nur Garnisonen), `heerInfo(z, k, id) → { id,
+reich, staerke, sold, lage: 'stationiert'|'lager'|'marsch', region, lager, zielZelle, zielHolding (−1 = Feld),
+wegpunkte (Zellen der offenen Zwischenhalte, ohne Ziel), tage, ankunftTag, pfad }`, `marschVorschau(z, k, befehl)`
+(derselbe Befehl wie der Rechtsklick) `→ { grund, tage (gesamt bis zum neuen Ende), ankunftTag, pfad (nur die neue
+Etappe) }` — sucht einen Weg → nur bei Wechsel und gedrosselt, `ausbildungDerRegion(z, k, id, reich?)`,
+`heereAnsicht(z, k) → [{ id, reich, staerke, region, lager, zielZelle, weg }]` (Lager: `weg` = ein Punkt; täglich und
+nach Befehlen), `heerPosition(…, tagesAnteil, ziel)` (Tests). `schrittKosten(c, c)` wirft.
+Verdrahtung: `src/heerauswahl.js` (Projektleitung) — `befehlFuer(zelle, strg)` baut den EINEN Befehl für Vorschau und
+Rechtsklick; Vorschau nur bei Wechsel von Heer/Zielzelle/Strg/Tag/Befehl, höchstens alle 50 ms (Nachlauf).
+Steuerung: Linksklick wählt Heer vor Region; **Rechtsklick ohne Ziehen** = marschieren, Ziel in der Reihenfolge
+Heer → Burg → Feld (`main.js: zielZelleUnter`); **Strg + Rechtsklick** = Wegpunkt; Ziehen ab 5 px = Kamera.
 
 ### Abfragen — `src/sim/abfragen.js` (nur lesen; die EINE Stelle für Zahlen, die Sim und HUD brauchen)
 Alles ganze Zahlen Gold/Monat: `einnahmenRegion(z, k, id)`, `ausgabenRegion`, `grundertrag`, `gebaeudeErtrag`,
@@ -193,20 +210,31 @@ Bergland, Stadt) einmal je Karte in `src/sim/lage.js`. Spielwerte: `data/gebaeud
                                      // alles auf der Karte (Holdings, Schilder, Grenzen, Kamera, später Heere)
   punktUnter(strahl, ziel) → ziel | null   // Strahl gegen Relief/Meer, ohne neues Objekt je Aufruf
   zelleUnter(strahl) → zelle | −1    // mit Küstenkorrektur (sichtbare Küste ≠ Rasterkante)
-  vorBild(camera, abstand)           // je Bild vor dem Zeichnen (Schilder, Burggröße)
+  // Heere (M2/M2b):
+  setzeHeere(liste, tag?)            // Liste aus heereAnsicht, täglich + nach Befehlen; tag → Gleiten beim Umlenken
+  waehleHeer(id|−1), heerUnter(strahl) → Heer-ID | −1
+  holdingUnter(strahl) → Region | −1 // Burg unter der Maus (Radius max(0,55 Burgbreiten, 6 px)) → stationieren
+  zeigeRoute(punkte | null, { wegpunkte: [x, z, …] })   // Weltpunkte; Ziel = letzter Punkt; Marken für alle Halte
+  zeigeVorschau(punkte | null)       // blasse zweite Linie, gleichzeitig mit der Route
+  vorBild(camera, abstand, tagesAnteil?)  // je Bild vor dem Zeichnen (Schilder, Burggröße, Gleiten der Heere)
   // nur zum Debuggen: teile (Relief, Meer, Holdings, Schilder), info() → Kennzahlen, entsorge() → alles freigeben
 }
 ```
 Aufbau (Grafiker): `hoehe.js` (die Höhenregel, three-frei), `relief.js` + `reliefshader.js` (Gitter 1:1 auf den
 Zellmitten, Grenzen und Küste im Shader aus Abstandsfeldern), `faerbung.js` (Zell-Textur fest, Farbtabelle je
 Region/Modus, Hover/Auswahl als Uniform), `grenzketten.js` + `abstandsfelder.js` (three-frei), `meer.js`,
-`holdings.js` (Burg + Banner, 2 Instanzen), `schilder.js` + `schilder.css` (CSS2D, ≤ 40), `kamera.js`, `stil.js`.
+`holdings.js` (Burg + Banner, 2 Instanzen, `unter` = Burg-Treffer), `schilder.js` + `schilder.css` (CSS2D, ≤ 40),
+`kamera.js`, `stil.js`; Heere: `heere.js` (Figuren, Ring, Gleiten), `heerfigur.js` (Meshes), `heerweg.js` (three-freie
+Rechnungen inkl. `verdeckt`), `heeruebergang.js` (Gleiten beim Umlenken, three-frei), `route.js` (Linie, 2×: Marsch +
+Vorschau), `wegmarken.js` (Halte/Ziel/Vorschau-Ende, 1 InstancedMesh). Höchstens 10 Draw-Calls mit allem.
 `erstelleRenderer(canvas)` → `{ renderer, scene, camera, zeichnen() }` ·
 `erstelleKamera(camera, karte, ansicht)` → `{ update(dt, eingabe), blickAuf(x, z, abstand?), ziel(), abstand() }`
 
 ### Eingabe — `erstelleEingabe(canvas)` in `src/eingabe.js`
-`lese()` → `{ x, z, rad, ziehenX, ziehenZ, zieht, maus: {x,y}|null (Gerätekoordinaten), mausPx: {x,y}|null, rechtsklicks[] (ohne Ziehen; Ziehen erst ab 5 px),
-klicks[], tasten[] }`.
+`lese()` → `{ x, z, rad, ziehenX, ziehenZ, zieht, strg (gehalten), maus: {x,y}|null (Gerätekoordinaten), mausPx:
+{x,y}|null, rechtsklicks: [{ x, y, strg }] (ohne Ziehen; Ziehen erst ab 5 px), klicks[], tasten[] }`. Strg + Spieltaste
+wirkt im Spiel, das Browser-Kürzel wird abgefangen (Liste aus `ui/tasten.js`); Strg + W lässt sich nicht abfangen →
+`beforeunload` fragt nach, solange Strg gehalten wird (im fertigen Build immer).
 
 ### Oberfläche — `erstelleHud(wurzel, karte, aktionen)` in `src/ui/hud.js`
 `aktionen = { pause(), tempo(t), modus(m), schliessen(), bauen(region, gebaeude), reichWaehlen(reich), ausbilden(region,
@@ -214,14 +242,19 @@ anzahl), waehleHeer(id) }` (bauen, reichWaehlen, ausbilden
 → `{ ok, grund }`) →
 `{ aktualisiere(zustand, anzeige), taste(code) → boolean }` mit
 `anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht, heer, heerUeber, marsch, befehle }`
-(`heer` = gewähltes Heer, `heerUeber` = Heer unter der Maus, `marsch` = { ziel, tage, grund } | null, `befehle` = Zähler
+(`heer` = gewähltes Heer, `heerUeber` = Heer unter der Maus, `marsch` = { zelle, region (−1 = Meer), zielHolding (−1 =
+Feld), tage (gesamt), grund, anhaengen (Strg und Heer marschiert) } | null — neues Objekt nur bei echtem Wechsel, null
+bei SCHON_DA, `befehle` = Zähler
 erfolgreicher Spielerbefehle; `ueber`/`zelle` = Region/Zelle unter der
 Maus oder −1). `taste()` gibt true zurück, wenn das HUD die Taste verbraucht (H = Hilfe, Esc schließt zuerst die
 Hilfe). Das HUD ändert nie selbst den Spielstand.
 
 ### Testhilfen — `window.spiel`
 `spiel.takt(n)` rechnet n Spieltage und zeichnet · `spiel.zeige('Paris')` Kamera auf Region + wählen ·
-`spiel.europa()` Gesamtansicht · `spiel.modus('einnahmen')` · `spiel.bauen('Paris', 'gutshof')` / `spiel.befehl(b)` → { ok, grund } · `spiel.heere()` · `spiel.marsch(heerId, 'Rouen')` · `spiel.bildzeit(n)` → Median/Max ms, Draw-Calls,
+`spiel.europa()` Gesamtansicht · `spiel.modus('einnahmen')` · `spiel.bauen('Paris', 'gutshof')` / `spiel.befehl(b)` → { ok, grund } · `spiel.heere()`
+(Lage, Lager, Zielzelle, Wegpunkte) · `spiel.marsch(heerId, 'Brügge' | zelle, { strg })` (Text = Burg dieser Region,
+Zahl = **Zelle**; strg = Wegpunkt anhängen) · `spiel.feld('Flandern')` → eine Feldzelle der Region (kein Hauptort) ·
+`spiel.zielZelleUnter(x, y, heer)` · `spiel.bildzeit(n)` → Median/Max ms, Draw-Calls,
 Dreiecke (nur CPU); `spiel.bildzeit(n, { gpu: true })` wartet je Bild auf die GPU (ganze Bildzeit) · `spiel.zelleUnter(x, y)` / `spiel.regionUnter(x, y)` (Gerätekoordinaten) · `spiel.karte`,
 `spiel.zustand`, `spiel.ansicht`, `spiel.kamera`.
 
@@ -248,3 +281,4 @@ Start pausiert. Werte in `data/zeit.js`.
 | 2026-11-28 | Pflege + Runde 2 | Pflege nach M0 (zentrale Tastentabelle, Höhenregel-Tests, Regel `jeBild`); M1 gebaut: Spielstand v2, Kasse (`buche`, Regel `goldNurKasse`), Befehle BAUEN/REICH_WAEHLEN, Abfragen, 4 Gebäude, Wertefilter (Moosgrün/Umbra), HUD mit Gold und Holding (12 Teile), 221+ Tests. Gepusht nach github.com/MP-E3N/Medival-Conflicts (Stand Runde 1) |
 | 2026-11-28 | Pflege + Runde 3 | Pflege nach M1 (Haufen in kern, tageText, Regeln nurLesen-z/karteImport/Laufzeit); M2 gebaut: Spielstand v3, Wegfindung mit Seefahrt (Entscheidung: sonst 11/67 Regionen unerreichbar), Kaserne/Ausbilden/Sold/Desertion, Heer-Figuren mit Gleiten und Route, Rechtsklick-Marsch, Heer-Fenster und Truppen, 328 Tests. Gepusht: Stand M1 (5b4a6c1) |
 | 2026-11-28 | Abnahme M2 | Nutzer: „sieht gut aus“ → gepusht; neuer Wunsch W10 (freie Bewegung, Strg-Wegpunkte) → Meilenstein M2b, Details in HANDOFF.md |
+| 2026-11-28 | Pflege + Runde 4 | Pflege nach M2 (Abdeckung je Befehlsart, Kaserne-Text, Anzahlliste aus einer Quelle, Verdeckungsregel einmal, Bildmaße an einer Stelle); M2b gebaut: Spielstand v4 (Garnison/Feldlager/Marsch, `setzeOrt`), Befehl mit `zelle` + `anhaengen` (`ziel` entfernt), Wegpunkte (≤ 8), `holdingAnZelle`, Rechtsklick Heer → Burg → Feld, Strg-Wegpunkte mit Vorschau ab dem letzten Halt (gedrosselt), Wegmarken + zweite Linie + Burg-Treffer + Gleiten beim Umlenken, HUD „Feldlager · …“/„+ Wegpunkt“, Strg-Schutz (Kürzel, `beforeunload`) |

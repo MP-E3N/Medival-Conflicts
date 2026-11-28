@@ -57,3 +57,7 @@ Lead-Programmierer zusammen. Lokale Runden-Commits sind erlaubt, **Push nur auf 
 
 ## Gelernte Regeln
 (Neue Erkenntnis oder wiederholter Fehler → hier eine Regel mit Datum ergänzen.)
+- 2026-11-28 (Runde 4): Ändert ein Feld seine Bedeutung, wird es **entfernt und neu benannt**, nie umgedeutet
+  (`ziel` → `zelle`/`zielZelle`) — alte Leser werden dann laut rot statt still falsch.
+- 2026-11-28 (Runde 4): Billige Ablehnungen (Meer, fremdes Land, Grenzen) **vor** jede Suche; teuer sind die Ziele,
+  die es nicht gibt (Suche flutet das Meer).

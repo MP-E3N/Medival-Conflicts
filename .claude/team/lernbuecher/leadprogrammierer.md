@@ -118,3 +118,11 @@
 - **Lehre:** „Klammern ohne Text-Leeren“ sah nur der Selbsttest, denn die echten Quellen haben keine Klammer im
   Text. Regel 12 gilt auch für Testhilfen: Eine Ableitung über echte Quellen beweist nur, was diese Quellen
   zufällig enthalten.
+
+### 2026-11-28 · Runde 4 · Abnahmen (Grafiker, Spielmechanik, Projektleitung, Oberfläche, Prüfer)
+(eingetragen von der Projektleitung nach dem Vorschlag in der letzten Abnahme)
+- **Beobachtung:** Eine eigene Mutationsprobe überschrieb eine `const` → der Test stürzte ab statt zu urteilen.
+- **Änderung:** Probe mit gültigem Code wiederholt (Übergang nach Index statt ID → 3 rot).
+- **Lehre:** Eine Mutation muss gültiger Code sein; wirft sie, ist „rot“ ein Absturz und keine Aussage über den Test.
+- **Lehre:** Bei Formatwechseln je Abnahme per grep über ALLE offenen Branches zusammen nach dem alten Feld suchen
+  (hier `ziel`): die Abstürze lagen in Dateien, die erst ein späterer Branch umstellte.
