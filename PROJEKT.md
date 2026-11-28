@@ -20,6 +20,7 @@ eigene Zahlen (E-002). Gebaut von einem KI-Entwicklerteam (`.claude/team/TEAM.md
 | W7 | Herrschaftsbereich aneignen (eroberte Regionen werden Teil des eigenen Reichs, Grenzen wandern) | M3 |
 | W8 | Filter für Kartenansichten: Gelände, Einnahmen, Ausgaben (dazu: Reiche) | M0 (Reiche, Gelände), M1 (Einnahmen, Ausgaben) |
 | W9 | Ein **simples HUD**, nicht so zugestopft wie bei KoH2 | ab M0, in jeder Runde geprüft |
+| W10 | Armeen **frei** bewegen, nicht nur von Burg zu Burg; mit **Strg** Wegpunkte setzen, die das Heer der Reihe nach abläuft (Nutzerwunsch 2026-11-28 nach M2) | M2b (nächste Runde) |
 
 **Annahme zu W7** (bitte bestätigen oder korrigieren): Eine eingenommene Region gehört sofort dem Eroberer und
 färbt sich um. Sie bringt zunächst weniger Gold und wird über einige Monate voll eingegliedert.
@@ -42,7 +43,8 @@ Region wechselt dann den Besitzer, und der **Herrschaftsbereich** wächst. KI-Re
 |---|---|---|
 | **M0 Karte** | Europa um 1200: 100 Regionen, 33 Reiche, Gelände + Relief, Grenzen, Holdings, Namen, Kamera, Auswahl, Filter Reiche/Gelände, schlichtes HUD | **gebaut in Runde 1** (2026-11-28), Abnahme durch den Nutzer offen; danach Pflege-Durchgang |
 | **M1 Wirtschaft** | Reich wählen (Tag 0), Gold je Holding (monatlich), 4 Gebäude (Gutshof, Markt, Hafen, Bergwerk), Einnahmen/Ausgaben in Leiste und Regionsfenster, Filter Einnahmen/Ausgaben | **gebaut in Runde 2** (2026-11-28), Abnahme durch den Nutzer offen |
-| **M2 Heere** | Kaserne + Ausbilden (100–300 Mann), Startheere, Sold, Desertion bei Schulden, per Rechtsklick verlegen (Wegfindung über Land, Seefahrt, Meerengen), in Holdings stationieren (zusammengelegt), Heer-Fenster | **gebaut in Runde 3** (2026-11-28), Abnahme durch den Nutzer offen |
+| **M2 Heere** | Kaserne + Ausbilden (100–300 Mann), Startheere, Sold, Desertion bei Schulden, per Rechtsklick verlegen (Wegfindung über Land, Seefahrt, Meerengen), in Holdings stationieren (zusammengelegt), Heer-Fenster | **gebaut in Runde 3** (2026-11-28), vom Nutzer abgenommen („sieht gut aus“) |
+| M2b Freie Bewegung | Heere auf jeden Punkt der Karte schicken (nicht nur zu Holdings), Strg + Rechtsklick hängt Wegpunkte an, Route zeigt alle Wegpunkte (W10) | offen — nächste Runde |
 | M3 Krieg | Krieg erklären, Schlacht berechnen, Belagerung, Einnahme → Herrschaftsbereich, Frieden | offen |
 | M4 KI-Reiche | KI baut, bildet aus, erklärt Kriege, verteidigt | offen |
 | M5 Rund machen | Siegbedingung, Speichern/Laden, Balance, Spieltest | offen |
@@ -245,3 +247,4 @@ Start pausiert. Werte in `data/zeit.js`.
 | 2026-11-28 | Runde 1 | M0 gebaut: Lead geschult (bestanden) + `src/kern/` + Regel-Prüfer; Kartenbauer 100 Regionen/33 Reiche/Gelände/Höhen/Meerengen; Grafiker Relief, Shader-Grenzen, Burgen, Schilder, Kamera; Oberfläche schlichtes HUD (9 Teile); Prüfer 103 Tests. Schnittstellen §9 erweitert (punktUnter, zelleUnter, vorBild, HUD-Anzeigeobjekt, meerengen, anker, Kern) |
 | 2026-11-28 | Pflege + Runde 2 | Pflege nach M0 (zentrale Tastentabelle, Höhenregel-Tests, Regel `jeBild`); M1 gebaut: Spielstand v2, Kasse (`buche`, Regel `goldNurKasse`), Befehle BAUEN/REICH_WAEHLEN, Abfragen, 4 Gebäude, Wertefilter (Moosgrün/Umbra), HUD mit Gold und Holding (12 Teile), 221+ Tests. Gepusht nach github.com/MP-E3N/Medival-Conflicts (Stand Runde 1) |
 | 2026-11-28 | Pflege + Runde 3 | Pflege nach M1 (Haufen in kern, tageText, Regeln nurLesen-z/karteImport/Laufzeit); M2 gebaut: Spielstand v3, Wegfindung mit Seefahrt (Entscheidung: sonst 11/67 Regionen unerreichbar), Kaserne/Ausbilden/Sold/Desertion, Heer-Figuren mit Gleiten und Route, Rechtsklick-Marsch, Heer-Fenster und Truppen, 328 Tests. Gepusht: Stand M1 (5b4a6c1) |
+| 2026-11-28 | Abnahme M2 | Nutzer: „sieht gut aus“ → gepusht; neuer Wunsch W10 (freie Bewegung, Strg-Wegpunkte) → Meilenstein M2b, Details in HANDOFF.md |
