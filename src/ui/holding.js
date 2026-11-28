@@ -8,7 +8,7 @@
  * LIEST:   src/sim/abfragen.js (gebaeudeDerRegion, ertragPosten, einnahmenRegion, ausgabenRegion),
  *          src/sim/befehle.js (befehlPruefen für REICH_WAEHLEN), src/sim/kalender.js, data/gebaeude.js,
  *          data/wirtschaft.js (ERTRAGSPOSTEN), src/kern/format.js
- * LIEFERT: erstelleHolding(eltern, karte, aktionen, nachBefehl) → { aktualisiere(zustand, id, neu) }
+ * LIEFERT: erstelleHolding(eltern, karte, aktionen) → { aktualisiere(zustand, id, neu) }
  * REGEL:   Gebäudezeilen werden EINMAL für alle Typen aus data/gebaeude.js gebaut; danach ändern sich nur
  *          Klassen und Texte (sonst gehen Klicks bei laufendem Spiel verloren). Kein `disabled`: gesperrte
  *          Knöpfe bleiben klickbar, der Befehl lehnt ab und der Grund steht in der Zeile.
@@ -50,9 +50,10 @@ const gebaeudeZeile = (g) => `
  * @param {HTMLElement} eltern das Regionsfenster
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
  * @param {{ bauen: (region: number, gebaeude: string) => any, reichWaehlen: (reich: number) => any }} aktionen
- * @param {() => void} nachBefehl meldet dem HUD „Spielstand geändert → neu holen“
+ *   WARUM kein Rückruf „Befehl lief“ mehr: main.js zählt erfolgreiche Befehle (`anzeige.befehle`), hud.js macht
+ *   daraus einen neuen `stand` — auch für Befehle, die nicht von einem Knopf kommen (Rechtsklick = Marsch).
  */
-export function erstelleHolding(eltern, karte, aktionen, nachBefehl) {
+export function erstelleHolding(eltern, karte, aktionen) {
   const el = baue(`
     <section class="holding">
       <div class="ertrag">
@@ -78,9 +79,9 @@ export function erstelleHolding(eltern, karte, aktionen, nachBefehl) {
   let region = -1;   // Region, für die gerade Knöpfe und Texte stehen
   let waehlbar = -1; // Reich hinter „Als … spielen“
   zeilen.forEach((zl, i) => {
-    zl.knopf.onclick = () => { aktionen.bauen(region, GEBAEUDE[i].schluessel); nachBefehl(); };
+    zl.knopf.onclick = () => aktionen.bauen(region, GEBAEUDE[i].schluessel);
   });
-  waehlen.onclick = () => { aktionen.reichWaehlen(waehlbar); nachBefehl(); };
+  waehlen.onclick = () => aktionen.reichWaehlen(waehlbar);
 
   /** Ertragszeile und ihre Aufschlüsselung. @param {import('../sim/zustand.js').Zustand} z @param {boolean} eigen */
   function schreibeErtrag(z, id, eigen) {
