@@ -5,9 +5,12 @@
  *          verschmolzen und als InstancedMesh gezeichnet; das Banner ist ein zweites InstancedMesh, dessen
  *          Instanzfarbe den Besitzer zeigt. Zusammen 2 Draw-Calls für alle Holdings.
  * LIEST:   karte.regionen (x, z, zelle), karte.reiche[].farbe, Höhenfeld; besitz[] (nur lesen)
- * LIEFERT: erstelleHoldings(karte, feld) → { gruppe, setzeBesitz(besitz), vorBild(abstand), orte, entsorge() }
+ * LIEFERT: erstelleHoldings(karte, feld) → { gruppe, setzeBesitz(besitz), vorBild(abstand), orte, entsorge() } ·
+ *          massstabBei(abstand) → Burgbreite in km (dieselbe Zoomregel gilt für die Heer-Figuren, heere.js) ·
+ *          teil(geometrie, farbe, x, y, z) (Modellbaustein) · REIHENFOLGE_MODELLE
  * REGEL:   Größe folgt dem Zoom (ungefähr gleich viele Bildpunkte bei jedem Abstand); Matrizen werden nur neu
  *          geschrieben, wenn sich der Maßstab merklich ändert. Höhe nur über hoeheBei (eine Höhenregel).
+ *          Zeichenreihenfolge 2: nach Route und Auswahl-Ring (1, ohne Tiefentest), damit Burgen sie überdecken.
  * WARUM Standort-Prüfung: region.x/z ist das rohe lon/lat des Hauptorts; Küstenstädte (Venedig,
  *          Konstantinopel) liegen damit im Wasser → dann gilt die Mitte der Landzelle region.zelle.
  */
@@ -29,6 +32,17 @@ const MASSSTAB_SCHWELLE = 0.01;
 /** Landanteil, ab dem die Burg am rohen Hauptort stehen darf (darunter: Mitte der Landzelle). */
 const FESTES_LAND = 0.75;
 const FARBEN = { sockel: '#6e5c43', mauer: '#d8cdb4', turm: '#e8dfca', dach: '#7a3b2e', stange: '#3a2f24' };
+/** Zeichenreihenfolge der Modelle auf der Karte (Burgen, Heere); Route und Ring liegen mit 1 darunter. */
+export const REIHENFOLGE_MODELLE = 2;
+
+/**
+ * Burgbreite in km für einen Kameraabstand — die EINE Zoomregel für alles, was neben der Burg steht.
+ * @param {number} abstand Kameraabstand in km @returns {number} km
+ */
+export function massstabBei(abstand) {
+  const t = klemme(Math.log(abstand / ABSTAND_NAH) / Math.log(ABSTAND_FERN / ABSTAND_NAH), 0, 1);
+  return klemme(abstand * mische(BREITE_JE_ABSTAND.nah, BREITE_JE_ABSTAND.fern, t), BREITE_MIN, BREITE_MAX);
+}
 
 /**
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
@@ -45,7 +59,10 @@ export function erstelleHoldings(karte, feld) {
   const banner = new THREE.InstancedMesh(bannerGeo, bannerMaterial, anzahl);
   const farbe = new THREE.Color();
   for (let i = 0; i < anzahl; i++) banner.setColorAt(i, farbe.set('#ffffff')); // Instanzfarbe vor dem ersten Bild anlegen
-  for (const m of [burgen, banner]) m.frustumCulled = false; // WARUM: Hüllkugel der Instanzen ändert sich mit dem Maßstab
+  for (const m of [burgen, banner]) {
+    m.frustumCulled = false; // WARUM: Hüllkugel der Instanzen ändert sich mit dem Maßstab
+    m.renderOrder = REIHENFOLGE_MODELLE;
+  }
   const gruppe = new THREE.Group();
   gruppe.name = 'holdings';
   gruppe.add(burgen, banner);
@@ -79,8 +96,7 @@ export function erstelleHoldings(karte, feld) {
     },
     /** @param {number} abstand Kameraabstand in km */
     vorBild(abstand) {
-      const t = klemme(Math.log(abstand / ABSTAND_NAH) / Math.log(ABSTAND_FERN / ABSTAND_NAH), 0, 1);
-      const s = klemme(abstand * mische(BREITE_JE_ABSTAND.nah, BREITE_JE_ABSTAND.fern, t), BREITE_MIN, BREITE_MAX);
+      const s = massstabBei(abstand);
       if (Math.abs(s - massstab) > massstab * MASSSTAB_SCHWELLE) setzeMassstab(s);
     },
     entsorge() { burgGeo.dispose(); bannerGeo.dispose(); burgMaterial.dispose(); bannerMaterial.dispose(); burgen.dispose(); banner.dispose(); },
@@ -94,8 +110,12 @@ function standort(karte, feld, r) {
   return { x, y: hoeheBei(feld, x, z), z };
 }
 
-/** Teil der Burg: Geometrie verschieben und einfärben (Vertexfarben, damit alles EINE Geometrie bleibt). */
-function teil(geometrie, farbe, x, y, z) {
+/**
+ * Teil eines Modells (Burg, Heer-Figur): Geometrie verschieben und einfärben (Vertexfarben, damit alles EINE
+ * Geometrie bleibt). @param {THREE.BufferGeometry} geometrie @param {string} farbe '#rrggbb'
+ * @param {number} x @param {number} y @param {number} z @returns {THREE.BufferGeometry} geometrie
+ */
+export function teil(geometrie, farbe, x, y, z) {
   geometrie.translate(x, y, z);
   const c = new THREE.Color(farbe);
   const n = geometrie.attributes.position.count;

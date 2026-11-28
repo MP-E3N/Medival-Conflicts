@@ -1,0 +1,119 @@
+/**
+ * heerweg.js — Rechnungen für die Heer-Figuren ohne three: Lage auf der Tagesstrecke, Stellplätze neben der Burg,
+ *              Stärke-Stufe, Strahl gegen eine Figur.
+ *
+ * ZWECK:   heere.js zeichnet, hier wird gerechnet. Alles schreibt in ein übergebenes `ziel` (keine neuen Objekte),
+ *          weil es jedes Bild für bis zu 256 Heere läuft.
+ * LIEFERT: STAERKE_SCHWELLEN, STELLPLAETZE, staerkeStufe(staerke), stellplatz(rang, ziel), wegLaenge(puffer, anfang, anzahl),
+ *          punktAufWeg(puffer, anfang, anzahl, laenge, anteil, ziel), strahlZuSaeule(o, d, x, y, z, hoehe, ziel)
+ * REGEL:   Kein three, kein DOM → in Node testbar. Wege sind flache Listen [x0, z0, x1, z1, …] in km
+ *          (PROJEKT.md §9 „Grafik“, Runde 3 Entscheidung 4: `weg` aus heereAnsicht, Tagesbeginn → Tagesende).
+ * WARUM Lage nach Streckenlänge: Die Sim liefert je Tag die erreichten Zellmitten; gleichmäßig entlang dieser
+ *          Kette gleiten heißt, die Figur bleibt genau auf der gezeichneten Route und springt am Tageswechsel nicht
+ *          (Ende Tag t = Anfang Tag t+1, sichert die Sim).
+ */
+import { klemme } from '../kern/mathe.js';
+
+/** Stärke-Schwellen (Mann) für die Bannerhöhe: darunter Stufe 0, ab der ersten Stufe 1, ab der zweiten Stufe 2. */
+export const STAERKE_SCHWELLEN = [500, 1000];
+
+/**
+ * Stellplätze neben der Burg in Burgbreiten (Burg reicht ±0,55). +z = Süden = zur Kamera hin.
+ * WARUM vorn rechts zuerst: Die Kamera blickt immer nach Norden; vorn verdeckt die Burg die Figur nicht, rechts
+ * bleibt der Burgwimpel (links am Bergfried) frei.
+ */
+export const STELLPLAETZE = [[1.25, 0.65], [-1.25, 0.65], [1.4, -0.5], [-1.4, -0.5]];
+/** Ab dem 5. Heer derselben Holding: weitere Plätze in einer Reihe nach rechts, so weit auseinander (Burgbreiten). */
+const REIHE_ABSTAND = 1.1;
+
+/** @param {number} staerke Mann @returns {0|1|2} */
+export function staerkeStufe(staerke) {
+  if (staerke < STAERKE_SCHWELLEN[0]) return 0;
+  return staerke < STAERKE_SCHWELLEN[1] ? 1 : 2;
+}
+
+/**
+ * Stellplatz Nummer `rang` (0 = erster) neben der Burg, in Burgbreiten.
+ * @param {number} rang @param {{ x: number, z: number }} ziel @returns {{ x: number, z: number }} ziel
+ */
+export function stellplatz(rang, ziel) {
+  if (rang < STELLPLAETZE.length) {
+    ziel.x = STELLPLAETZE[rang][0];
+    ziel.z = STELLPLAETZE[rang][1];
+  } else {
+    ziel.x = STELLPLAETZE[0][0] + (rang - STELLPLAETZE.length + 1) * REIHE_ABSTAND;
+    ziel.z = STELLPLAETZE[0][1];
+  }
+  return ziel;
+}
+
+/**
+ * Länge eines Wegs in km.
+ * @param {ArrayLike<number>} puffer flache Liste x, z, … @param {number} anfang Index des ersten x
+ * @param {number} anzahl Punkte @returns {number}
+ */
+export function wegLaenge(puffer, anfang, anzahl) {
+  let laenge = 0;
+  for (let i = 1; i < anzahl; i++) {
+    const a = anfang + 2 * (i - 1);
+    const dx = puffer[a + 2] - puffer[a];
+    const dz = puffer[a + 3] - puffer[a + 1];
+    laenge += Math.sqrt(dx * dx + dz * dz);
+  }
+  return laenge;
+}
+
+/**
+ * Punkt bei `anteil` (0 = Tagesbeginn, 1 = Tagesende) der Weglänge. Ein Punkt oder Länge 0 → dieser Punkt.
+ * @param {ArrayLike<number>} puffer @param {number} anfang @param {number} anzahl Punkte (≥ 1)
+ * @param {number} laenge aus wegLaenge @param {number} anteil 0..1 (wird geklemmt)
+ * @param {{ x: number, z: number }} ziel @returns {{ x: number, z: number }} ziel
+ */
+export function punktAufWeg(puffer, anfang, anzahl, laenge, anteil, ziel) {
+  ziel.x = puffer[anfang];
+  ziel.z = puffer[anfang + 1];
+  if (anzahl < 2 || !(laenge > 0)) return ziel;
+  let rest = klemme(anteil, 0, 1) * laenge;
+  for (let i = 1; i < anzahl; i++) {
+    const a = anfang + 2 * (i - 1);
+    const dx = puffer[a + 2] - puffer[a];
+    const dz = puffer[a + 3] - puffer[a + 1];
+    const l = Math.sqrt(dx * dx + dz * dz);
+    if (rest <= l || i === anzahl - 1) {
+      const t = l > 0 ? Math.min(1, rest / l) : 1;
+      ziel.x = puffer[a] + dx * t;
+      ziel.z = puffer[a + 1] + dz * t;
+      return ziel;
+    }
+    rest -= l;
+  }
+  return ziel;
+}
+
+/**
+ * Kleinster Abstand zwischen einem Strahl und einer senkrechten Säule (Figur: Fuß bei y, Höhe `hoehe`).
+ * Verfahren: nächste Punkte zweier Geraden, Säulenstück auf [0, hoehe] geklemmt, dann der Strahlpunkt dazu.
+ * @param {{ x: number, y: number, z: number }} o Strahlursprung
+ * @param {{ x: number, y: number, z: number }} d Richtung (normiert)
+ * @param {number} x @param {number} y @param {number} z Fuß der Säule
+ * @param {number} hoehe km
+ * @param {{ t: number, abstand: number }} ziel t = Strecke entlang des Strahls, abstand = km zur Säule
+ * @returns {{ t: number, abstand: number }} ziel (t < 0: Säule liegt hinter der Kamera)
+ */
+export function strahlZuSaeule(o, d, x, y, z, hoehe, ziel) {
+  const wx = o.x - x;
+  const wy = o.y - y;
+  const wz = o.z - z;
+  const dw = d.x * wx + d.y * wy + d.z * wz;
+  const nenner = 1 - d.y * d.y; // 0, wenn der Strahl senkrecht fällt
+  let s = nenner > 1e-9 ? (wy - d.y * dw) / nenner : y - o.y;
+  s = klemme(s, 0, hoehe);
+  // Strahlpunkt, der dem Säulenpunkt (x, y + s, z) am nächsten liegt
+  const t = d.x * (x - o.x) + d.y * (y + s - o.y) + d.z * (z - o.z);
+  const px = o.x + d.x * t - x;
+  const py = o.y + d.y * t - (y + s);
+  const pz = o.z + d.z * t - z;
+  ziel.t = t;
+  ziel.abstand = Math.sqrt(px * px + py * py + pz * pz);
+  return ziel;
+}

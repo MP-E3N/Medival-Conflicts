@@ -45,3 +45,18 @@
   → Name erst auf die waagerechte Strecke durch den Anker mittig setzen, dann auf die Breite verkleinern, erst
   unter 10 px weglassen; 25 % Überstand erlaubt → 20 Namen, „Lombardischer Bund“ über Burgund fällt weg.
   Lehre: Erst verkleinern, dann weglassen; eine Regel gegen ein Einzelbild prüfen, bevor sie gilt.
+
+### Runde 3 (2026-11-28) — Heer-Figuren
+- **Figur in Burggröße war nicht lesbar** (Banner nah ~4 px, fern schwarzer Punkt) → Größe aus der Burg-Regel, aber
+  Figur 1,6 Burgbreiten, Körper in hellen Steintönen, Banner fern bis ×1,6 (logarithmisch ab 1000 km), Banner
+  unbeleuchtet (Vorderseite zeigt nach Süden, Sonne im NW) mit dunklem Rahmen (Reichsfarbe × Grau). Messung: Bild
+  fern zeigt alle Reichsfarben. Lehre: Größe eines neuen Symbols am Bild bei fern UND nah festlegen, nicht aus dem
+  Nachbarmodell übernehmen.
+- **Ankunft in belegter Holding sprang um eine Burgbreite** (Bildsprung 6,6× des Mittels bei 700 km) → Weg-Ende
+  bekam festen Stellplatz 0, am nächsten Tag galt Rang 1 → Rang an Weg-Enden nach derselben Regel wie stationiert.
+  Messung: Naht (Lage Tagesende ↔ nächster Tagesanfang) 0 km bei 150/700/5200 km. Lehre: „Sprung“ als Naht messen
+  (Anteil 1 gegen nächsten Tag 0), nicht nur als Bildschritt — fern ist der Bildschritt am Ab-/Ankunftstag 2,8×
+  größer, weil der Stellplatz-Versatz (~47 km) zur Tagesstrecke (25 km) dazukommt; das ist Tempo, kein Sprung.
+- **Sonst:** Picking analytisch gegen Säulen 80/80 bei 150/700/2500 km, 3–6 µs; vorBild der Heere ~18 µs für 80
+  gleitende (ohne Änderung: frühe Rückkehr); Route mit festem Puffer (LineSegments2, `setPositions` nur einmal) →
+  Speicher nach 12× gleich (7 Geometrien); 8 Draw-Calls, GPU-Median 1,0 ms wie ohne Heere.
