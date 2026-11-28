@@ -185,7 +185,7 @@ Region/Modus, Hover/Auswahl als Uniform), `grenzketten.js` + `abstandsfelder.js`
 `erstelleKamera(camera, karte, ansicht)` → `{ update(dt, eingabe), blickAuf(x, z, abstand?), ziel(), abstand() }`
 
 ### Eingabe — `erstelleEingabe(canvas)` in `src/eingabe.js`
-`lese()` → `{ x, z, rad, ziehenX, ziehenZ, zieht, maus: {x,y}|null (Gerätekoordinaten), mausPx: {x,y}|null,
+`lese()` → `{ x, z, rad, ziehenX, ziehenZ, zieht, maus: {x,y}|null (Gerätekoordinaten), mausPx: {x,y}|null, rechtsklicks[] (ohne Ziehen; Ziehen erst ab 5 px),
 klicks[], tasten[] }`.
 
 ### Oberfläche — `erstelleHud(wurzel, karte, aktionen)` in `src/ui/hud.js`
