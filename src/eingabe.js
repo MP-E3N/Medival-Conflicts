@@ -54,8 +54,9 @@ export function erstelleEingabe(canvas) {
     mausSetzen(e);
     if (zieht) {
       // WARUM Anteil der Bildhöhe: dann bewegt sich die Karte bei jeder Fenstergröße gleich weit mit.
-      ziehenX += e.movementX / r.height;
-      ziehenZ += e.movementY / r.height;
+      const hoeheBild = canvas.clientHeight || 1;
+      ziehenX += e.movementX / hoeheBild;
+      ziehenZ += e.movementY / hoeheBild;
     }
   });
   // WARUM pointerleave: Über dem HUD (eigene Elemente) soll weder Hover-Name noch Markierung erscheinen.
