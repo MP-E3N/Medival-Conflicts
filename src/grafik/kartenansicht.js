@@ -52,7 +52,7 @@ export function erstelleKartenansicht(scene, karte) {
   const treffer = { x: 0, y: 0, z: 0 };
 
   return {
-    // orte = Burg-Standort je Region (bis holdingPunkt der Sim da ist; Testheere bauen damit ihre Wege)
+    // orte = Burg-Standort je Region (= holdingPunkt der Sim, mit Höhe y) — Debug und Testheere
     teile: { relief, meer: meer.mesh, holdings: holdings.gruppe, schilder: schilder.gruppe, heere: heere.gruppe, route: route.linie, orte: holdings.orte },
     /** @param {'politisch'|'gelaende'|'einnahmen'|'ausgaben'} name */
     setzeModus: (name) => faerbung.setzeModus(name),

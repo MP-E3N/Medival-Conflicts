@@ -15,10 +15,10 @@
  * DEBUG:   spiel.ansicht.info().heere, spiel.ansicht.heerLage(id)
  */
 import * as THREE from 'three';
-import { hoeheBei, landAnteil, strahlTreffer, KUESTEN_SCHWELLE } from './hoehe.js';
+import { hoeheBei, strahlTreffer } from './hoehe.js';
 import { massstabBei, REIHENFOLGE_MODELLE } from './holdings.js';
 import { figurGeometrie, bannerGeometrie, ringGeometrie, MASSE } from './heerfigur.js';
-import { staerkeStufe, stellplatz, wegLaenge, punktAufWeg, strahlZuSaeule, STELLPLAETZE } from './heerweg.js';
+import { staerkeStufe, wegLaenge, punktAufWeg, strahlZuSaeule, holdingAm, stellplatzBei } from './heerweg.js';
 import { klemme, mische } from '../kern/mathe.js';
 
 /** Höchstens so viele Heere werden gezeichnet (Rest: info().ueberlauf). */
@@ -34,8 +34,6 @@ const FIGUR_ANTEIL = 1.6;
 const BANNER_FERN = { ab: 1000, abstand: 5000, faktor: 1.6 };
 /** Banner nach hinten gekippt, damit es bei steiler Kamera (42–60°) nicht zum Strich verkürzt. */
 const BANNER_NEIGUNG_GRAD = 30;
-/** km: so nah am Holding-Punkt gilt ein Weg-Ende als „in der Holding“. */
-const HOLDING_TOLERANZ = 0.5;
 /** Erst ab dieser relativen Maßstabsänderung neu schreiben (wie holdings.js → Stellplätze passen zur Burg). */
 const MASSSTAB_SCHWELLE = 0.01;
 /** Picking: Figur mindestens so viele Bildpunkte breit treffbar (Radius). */
@@ -47,7 +45,7 @@ const RING_FARBE = '#ffffff';
 /**
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
  * @param {import('./hoehe.js').Hoehenfeld} feld
- * @param {{ x: number, z: number }[]} orte Burg-Standort je Region (holdings.orte; später holdingPunkt der Sim)
+ * @param {{ x: number, z: number }[]} orte Burg-Standort je Region (holdings.orte = holdingPunkt der Sim)
  */
 export function erstelleHeere(karte, feld, orte) {
   const { gruppe, figuren, banner, ring, entsorge } = zeichenteile();
@@ -63,12 +61,15 @@ export function erstelleHeere(karte, feld, orte) {
   const wegLaengen = new Float32Array(KAPAZITAET);
   /** Holding (Region) und Stellplatz-Rang am Weg-Anfang und -Ende; −1 = kein Stellplatz */
   const platz = new Int16Array(KAPAZITAET * 4);
+  /** Stellplatz-Versatz in Burgbreiten am Weg-Anfang (x, z) und -Ende (x, z); neu nur nach setze/Maßstabwechsel */
+  const versatz = new Float32Array(KAPAZITAET * 4);
   const lagen = new Float32Array(KAPAZITAET * 3); // zuletzt gezeichneter Fuß x, y, z (Picking, Ring)
   let anzahl = 0;
   let ueberlauf = 0;
   let gewaehlt = -1;      // Heer-ID
   let gewaehltIndex = -1;
   let neu = true;
+  let versatzNeu = true;
   let massstab = 0;       // Burgbreite in km, wie holdings.js gezeichnet
   let anteil = -1;
   let kmJePx = 0;         // km je Bildpunkt je km Abstand (für den Picking-Mindestradius)
@@ -84,29 +85,6 @@ export function erstelleHeere(karte, feld, orte) {
   const ve = { x: 0, z: 0 };
   const saeule = { t: 0, abstand: 0 };
   const boden = { x: 0, y: 0, z: 0 };
-
-  /** Region, deren Holding-Punkt höchstens HOLDING_TOLERANZ entfernt ist, sonst −1 (täglich, ≤ 100 Vergleiche). */
-  function holdingAm(x, z) {
-    for (let r = 0; r < orte.length; r++) {
-      const dx = orte[r].x - x;
-      const dz = orte[r].z - z;
-      if (dx * dx + dz * dz <= HOLDING_TOLERANZ * HOLDING_TOLERANZ) return r;
-    }
-    return -1;
-  }
-
-  /** Stellplatz `rang` der Holding `region` bei Maßstab s (Burgbreiten) → ziel; bevorzugt Plätze an Land. */
-  function stellplatzBei(region, rang, s, ziel) {
-    if (region < 0) { ziel.x = 0; ziel.z = 0; return ziel; }
-    const o = orte[region];
-    let anLand = 0;
-    for (let k = 0; k < STELLPLAETZE.length; k++) {
-      stellplatz(k, ziel);
-      if (landAnteil(feld, o.x + ziel.x * s, o.z + ziel.z * s) >= KUESTEN_SCHWELLE && anLand++ === rang) return ziel;
-    }
-    // WARUM Rückfall: An Küsten und kleinen Inseln liegen nicht genug Plätze an Land → Reihenfolge wie gewohnt.
-    return stellplatz(rang, ziel);
-  }
 
   /** Tagesweg in den eigenen Puffer übernehmen (höchstens MAX_WEG_PUNKTE). @returns {number} Punkte */
   function wegUebernehmen(i, weg) {
@@ -128,6 +106,16 @@ export function erstelleHeere(karte, feld, orte) {
     return rang;
   }
 
+  /** Stellplatz-Versatz aller Heere für Maßstab s (Landprüfung hängt vom Maßstab ab) — nicht je Bild. */
+  function versatzRechnen(s) {
+    for (let i = 0; i < anzahl; i++) {
+      const q = 4 * i;
+      stellplatzBei(feld, orte, platz[q], platz[q + 1], s, va);
+      stellplatzBei(feld, orte, platz[q + 2], platz[q + 3], s, ve);
+      versatz[q] = va.x; versatz[q + 1] = va.z; versatz[q + 2] = ve.x; versatz[q + 3] = ve.z;
+    }
+  }
+
   /** Lage aller Figuren für Tagesanteil a, Maßstab s und Bannerfaktor b schreiben. */
   function lagenSchreiben(a, s, b) {
     const f = s * FIGUR_ANTEIL;
@@ -135,10 +123,8 @@ export function erstelleHeere(karte, feld, orte) {
       const n = wegAnzahl[i];
       const q = 4 * i;
       punktAufWeg(wege, i * MAX_WEG_PUNKTE * 2, Math.max(1, n), wegLaengen[i], a, p);
-      stellplatzBei(platz[q], platz[q + 1], s, va);
-      stellplatzBei(platz[q + 2], platz[q + 3], s, ve);
-      const x = p.x + mische(va.x, ve.x, a) * s;
-      const z = p.z + mische(va.z, ve.z, a) * s;
+      const x = p.x + mische(versatz[q], versatz[q + 2], a) * s;
+      const z = p.z + mische(versatz[q + 1], versatz[q + 3], a) * s;
       const y = hoeheBei(feld, x, z);
       lagen[3 * i] = x; lagen[3 * i + 1] = y; lagen[3 * i + 2] = z;
       const g = n > 0 ? f : 0; // Heer ohne Weg: unsichtbar statt am Kartenursprung
@@ -171,15 +157,15 @@ export function erstelleHeere(karte, feld, orte) {
         stufe[i] = staerkeStufe(h.staerke);
         banner.setColorAt(i, reichFarben[h.reich] ?? weiss);
         if (h.region >= 0 && orte[h.region]) {
-          // Stationiert: an der Burg (Burg-Standort statt Sim-Punkt, damit Burg und Figur nie auseinanderliegen)
-          wege[o] = orte[h.region].x; wege[o + 1] = orte[h.region].z; wegAnzahl[i] = 1;
+          // Stationiert: weg = ein Punkt = holdingPunkt der Sim (dort steht auch die Burg, holdings.js)
+          wegAnzahl[i] = wegUebernehmen(i, h.weg?.length >= 2 ? h.weg : [orte[h.region].x, orte[h.region].z]);
           platz[q] = platz[q + 2] = h.region;
           platz[q + 1] = platz[q + 3] = rangVon(liste, i, h.region);
         } else {
           const n = wegUebernehmen(i, h.weg ?? []);
           wegAnzahl[i] = n;
-          platz[q] = n > 0 ? holdingAm(wege[o], wege[o + 1]) : -1;
-          platz[q + 2] = n > 0 ? holdingAm(wege[o + 2 * n - 2], wege[o + 2 * n - 1]) : -1;
+          platz[q] = n > 0 ? holdingAm(orte, wege[o], wege[o + 1]) : -1;
+          platz[q + 2] = n > 0 ? holdingAm(orte, wege[o + 2 * n - 2], wege[o + 2 * n - 1]) : -1;
           platz[q + 1] = rangVon(liste, i, platz[q]);
           platz[q + 3] = rangVon(liste, i, platz[q + 2]);
         }
@@ -189,6 +175,7 @@ export function erstelleHeere(karte, feld, orte) {
       figuren.count = banner.count = anzahl;
       figuren.visible = banner.visible = anzahl > 0;
       neu = true;
+      versatzNeu = true;
     },
     /** @param {number} id gewähltes Heer, −1 = keins */
     waehle(id) {
@@ -233,6 +220,7 @@ export function erstelleHeere(karte, feld, orte) {
       const a = klemme(tagesAnteil, 0, 1);
       const neuerMassstab = Math.abs(s - massstab) > massstab * MASSSTAB_SCHWELLE;
       if (neuerMassstab) massstab = s;
+      if (versatzNeu || neuerMassstab) { versatzRechnen(massstab); versatzNeu = false; }
       if (!neu && !neuerMassstab && a === anteil) return;
       neu = false;
       anteil = a;
