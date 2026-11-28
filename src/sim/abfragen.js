@@ -8,9 +8,12 @@
  * LIEFERT:  grundertrag · gebaeudeErtrag · einnahmenRegion · ausgabenRegion (ganze Zahlen, Gold je Monat)
  *           ertragPosten(z, k, id) → [{ art, name, betrag, buchung }]
  *           bilanzReich(z, k, reich) → { einnahmen, ausgaben, saldo, posten: [{ schluessel, name, betrag }] }
- *           gebaeudeDerRegion(z, k, id) → je Gebäude in Datenreihenfolge { schluessel, name, stand, fortschritt,
- *             kosten, wirkung, ertrag, unterhalt, bauMonate, erklaerung, grund }
- *           kartenWerte(z, k, modus) → werte[] je Region · kassenbuch(z, reich, teil) → [{ schluessel, name, betrag }]
+ *           gebaeudeDerRegion(z, k, id, reich = Spieler) → je Gebäude in Datenreihenfolge { schluessel, name,
+ *             stand, fortschritt, kosten, wirkung, ertrag, unterhalt, bauMonate, erklaerung, grund }
+ *           kartenWerte(z, k, modus, reich = Spieler) → werte[] je Region
+ *           kassenbuch(z, reich, teil) → [{ schluessel, name, betrag }]
+ *           Aus wessen Sicht: nur gebaeudeDerRegion (grund) und kartenWerte (Ausgaben); alles andere sind Zahlen
+ *           der Holding selbst und gilt für jeden Betrachter gleich.
  * REGEL:    Protokoll Runde 2, Entscheidungen 2 und 5. Nie über alle Zellen (die Lage kommt fertig aus lage.js).
  *           Jeder Posten ist eine ganze Zahl und wird hier genau einmal gerundet.
  * WARUM Markt ohne Gebäude-Ertrag: Er verdoppelt den Grundertrag, nicht Gutshof oder Hafen → keine Zinseszinsen.
@@ -164,16 +167,18 @@ export function kassenbuch(zustand, reich, teil) {
 
 /**
  * Alle Gebäudetypen in Datenreihenfolge mit Stand und Grund (für das Regionsfenster).
- * `grund` = befehlPruefen für BAUEN durch den Besitzer (null = jetzt baubar).
+ * `grund` = befehlPruefen für BAUEN durch `reich` (null = jetzt baubar). Fremdes Land → FREMD „Nicht dein Land“.
+ * WARUM aus Sicht eines Reichs, nicht des Besitzers: Sonst stand in der Normandie (England) für den Spieler
+ * Frankreich „baubar“ (Abnahme Runde 2, Soll-Befund 1). Die KI übergibt ab M4 ihr eigenes Reich.
+ * @param {number} [reich] wer bauen würde; Standard: der Spieler
  * @returns {{ schluessel: string, name: string, stand: 'frei'|'imBau'|'fertig', fortschritt: number,
  *   kosten: number, wirkung: string, ertrag: number, unterhalt: number, bauMonate: number, erklaerung: string,
  *   grund: import('./befehle.js').Grund|null }[]}
  */
-export function gebaeudeDerRegion(zustand, karte, id) {
+export function gebaeudeDerRegion(zustand, karte, id, reich = zustand.spieler) {
   const holding = zustand.holdings[id];
   const lage = lageDerKarte(karte).regionen[id];
   const grund = rechneGrund(zustand, karte, id, null);
-  const reich = zustand.besitz[id];
   return GEBAEUDE.map((def) => {
     const fertig = holding.gebaeude.includes(def.schluessel);
     const bau = holding.bau && holding.bau.gebaeude === def.schluessel ? holding.bau : null;
@@ -192,12 +197,13 @@ export function gebaeudeDerRegion(zustand, karte, id) {
 
 /**
  * Werte je Region für die Kartenfilter (Grafik: `setzeWerte(modus, werte, spielerReich)`).
- * 'einnahmen' → alle Regionen · 'ausgaben' → nur eigene, fremde = null (Ausgaben anderer Reiche sind geheim).
+ * 'einnahmen' → alle Regionen · 'ausgaben' → nur die von `reich`, fremde = null (Ausgaben anderer Reiche sind geheim).
  * @param {'einnahmen'|'ausgaben'} modus
+ * @param {number} [reich] aus wessen Sicht; Standard: der Spieler
  * @returns {(number|null)[]} Gold je Monat, Index = Regions-ID
  */
-export function kartenWerte(zustand, karte, modus) {
+export function kartenWerte(zustand, karte, modus, reich = zustand.spieler) {
   if (modus === 'einnahmen') return zustand.besitz.map((_, id) => einnahmenRegion(zustand, karte, id));
-  if (modus === 'ausgaben') return zustand.besitz.map((r, id) => (r === zustand.spieler ? ausgabenRegion(zustand, karte, id) : null));
+  if (modus === 'ausgaben') return zustand.besitz.map((r, id) => (r === reich ? ausgabenRegion(zustand, karte, id) : null));
   throw new Error(`kartenWerte: unbekannter Modus „${String(modus)}“`);
 }
