@@ -17,8 +17,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hoeheBei, strahlTreffer } from './hoehe.js';
-import { strahlZuSaeule } from './heerweg.js';
+import { hoeheBei } from './hoehe.js';
+import { strahlZuSaeule, verdeckt } from './heerweg.js';
 import { holdingPunkt } from '../sim/abfragen-heere.js';
 import { klemme, mische } from '../kern/mathe.js';
 
@@ -41,8 +41,6 @@ export const REIHENFOLGE_MODELLE = 2;
  * man nicht mehr lagern (Frühwarnung Runde 4). Bis 700 km liegt die Zone so etwa in der Hauptort-Zelle.
  */
 const PICK = { radius: 0.55, hoehe: 1.2, minPx: 6 };
-/** Ein Berg steht davor, wenn das Relief um mehr als so viele Pick-Radien vor der Säule liegt (wie heere.js). */
-const VERDECKT_RADIEN = 3;
 
 /**
  * Burgbreite in km für einen Kameraabstand — die EINE Zoomregel für alles, was neben der Burg steht.
@@ -135,11 +133,7 @@ export function erstelleHoldings(karte, feld) {
         const guete = saeule.abstand / radius;
         if (guete <= 1 && guete < besteGuete) { beste = r; besteGuete = guete; besteT = saeule.t; besterRadius = radius; }
       }
-      if (beste < 0) return -1;
-      if (strahlTreffer(feld, o, d, boden)) {
-        const tBoden = (boden.x - o.x) * d.x + (boden.y - o.y) * d.y + (boden.z - o.z) * d.z;
-        if (tBoden < besteT - VERDECKT_RADIEN * besterRadius) return -1;
-      }
+      if (beste < 0 || verdeckt(feld, o, d, besteT, besterRadius, boden)) return -1;
       return beste;
     },
     entsorge() { burgGeo.dispose(); bannerGeo.dispose(); burgMaterial.dispose(); bannerMaterial.dispose(); burgen.dispose(); banner.dispose(); },

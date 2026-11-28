@@ -6,6 +6,7 @@
  *          weil es jedes Bild für bis zu 256 Heere läuft.
  * LIEFERT: STAERKE_SCHWELLEN, STELLPLAETZE, staerkeStufe(staerke), stellplatz(rang, ziel), wegLaenge(puffer, anfang, anzahl),
  *          punktAufWeg(puffer, anfang, anzahl, laenge, anteil, ziel), strahlZuSaeule(o, d, x, y, z, hoehe, ziel),
+ *          VERDECKT_RADIEN, verdeckt(feld, o, d, t, radius, boden),
  *          UEBERGANG, uebergangsArt(tagAlt, tag, gleicherWeg, stetig), uebergangsFaktor(a, a0),
  *          holdingAm(orte, x, z), stellplatzBei(feld, orte, region, rang, s, ziel)
  * REGEL:   Kein three, kein DOM → in Node testbar. Wege sind flache Listen [x0, z0, x1, z1, …] in km
@@ -15,7 +16,7 @@
  *          (Ende Tag t = Anfang Tag t+1, sichert die Sim).
  */
 import { klemme } from '../kern/mathe.js';
-import { landAnteil, KUESTEN_SCHWELLE } from './hoehe.js';
+import { landAnteil, strahlTreffer, KUESTEN_SCHWELLE } from './hoehe.js';
 
 /** km: so nah am Holding-Punkt gilt ein Weg-Ende als „in der Holding“. */
 export const HOLDING_TOLERANZ = 0.5;
@@ -124,6 +125,27 @@ export function strahlZuSaeule(o, d, x, y, z, hoehe, ziel) {
   ziel.t = t;
   ziel.abstand = Math.sqrt(px * px + py * py + pz * pz);
   return ziel;
+}
+
+/**
+ * Ein Ziel gilt als verdeckt, wenn das Relief um mehr als so viele Pick-Radien vor ihm auf dem Strahl liegt.
+ * WARUM nicht 0: Die Figur oder Burg steht selbst auf dem Relief; der Strahl trifft den Boden knapp vor ihrem
+ * Fuß, ohne dass etwas davor steht. Erst ein Berg deutlich davor verdeckt (Runde 3, Picking).
+ */
+export const VERDECKT_RADIEN = 3;
+
+/**
+ * Steht ein Berg zwischen Kamera und getroffenem Ziel? — die EINE Regel für heerUnter und holdingUnter.
+ * @param {import('./hoehe.js').Hoehenfeld} feld
+ * @param {{ x: number, y: number, z: number }} o Strahlursprung @param {{ x: number, y: number, z: number }} d Richtung (normiert)
+ * @param {number} t Strecke entlang des Strahls bis zum Ziel (km) @param {number} radius Pick-Radius des Ziels (km)
+ * @param {{ x: number, y: number, z: number }} boden Vorlage für den Bodentreffer (kein neues Objekt je Aufruf)
+ * @returns {boolean} true = verdeckt
+ */
+export function verdeckt(feld, o, d, t, radius, boden) {
+  if (!strahlTreffer(feld, o, d, boden)) return false;
+  const tBoden = (boden.x - o.x) * d.x + (boden.y - o.y) * d.y + (boden.z - o.z) * d.z;
+  return tBoden < t - VERDECKT_RADIEN * radius;
 }
 
 /** Was setze() mit dem Übergang eines Heers tut (uebergangsArt). */
