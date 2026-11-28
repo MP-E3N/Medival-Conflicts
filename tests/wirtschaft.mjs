@@ -9,7 +9,7 @@
  *         Ausgabe. Den Spielstand ändern nur befehl() und tick(); einzige Ausnahmen sind als MESSAUFBAU markiert.
  * DEBUG:  `node tests/wirtschaft.mjs` gibt Laufzeiten, Amortisation je Typ und Ausbau je Reich aus.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { erstelleKarte } from '../src/sim/karte/erzeugen.js';
 import { neuerZustand } from '../src/sim/zustand.js';
 import { tick } from '../src/sim/tick.js';
@@ -21,7 +21,8 @@ import { GEBAEUDE } from '../data/gebaeude.js';
 import { TAGE_PRO_MONAT } from '../data/zeit.js';
 import { pruefe, bericht } from './hilfen.mjs';
 import { lauf, klon, summeBuch, messGold, MAX_AMORT_MONATE } from './wirtschaftslauf.mjs';
-import { pruefeBefehle } from './wirtschaft-befehle.mjs';
+import { pruefeBefehle, pruefeAbdeckung } from './wirtschaft-befehle.mjs';
+import { pruefeHeerBefehle } from './heere-befehle.mjs';
 
 const JAHRE = 10;
 const RUNDREISE_JAHR = 5;
@@ -97,9 +98,13 @@ const w = kartenWerte(z0, karte, 'ausgaben');
 pruefe('kartenWerte Ausgaben: fremde Regionen null, eigene eine Zahl', w.length === karte.regionen.length &&
   w.every((x, id) => (z0.besitz[id] === z0.spieler ? Number.isInteger(x) : x === null)));
 
-// ── Befehle: eigene Datei (jeder Grund-Code erlaubt + verboten) ─────
-const quelle = readFileSync(new URL('../src/sim/befehle.js', import.meta.url), 'utf8');
-pruefeBefehle(karte, lage, quelle);
+// ── Befehle: eigene Dateien (jeder Grund-Code erlaubt + verboten), Abdeckung über alle Quellen in src/sim ─────
+const SIM = new URL('../src/sim/', import.meta.url);
+const quellen = readdirSync(SIM).filter((d) => d.endsWith('.js'))
+  .map((datei) => ({ datei, text: readFileSync(new URL(datei, SIM), 'utf8') })).filter((q) => q.text.includes("grund('"));
+const gesehen = pruefeBefehle(karte, lage);
+pruefeHeerBefehle(karte, gesehen);
+pruefeAbdeckung(quellen, gesehen);
 
 // ── Balance: Amortisation GEMESSEN je Bauplatz ─────
 // MESSAUFBAU: Kosten = Golddifferenz bei befehl(); Netto = Monatsbuchung des Besitzers mit − ohne das Gebäude.

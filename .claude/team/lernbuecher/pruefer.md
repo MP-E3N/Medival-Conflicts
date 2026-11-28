@@ -4,6 +4,9 @@
 - Ein Test, der wegen einer Hilfsfunktion falsch grün war (Probefahrt R1: Festgefahren-Hilfe setzte zurück) → bei Grenzwerten das Maximum messen, nicht den Endzustand.
 - Testrunden max. 3 Minuten, max. 3 pro Runde (Nutzerregel).
 - Jeder behobene Fehler bekommt einen Test, der ihn gefangen hätte.
+- Abdeckungstests lesen ihre Quellen per Verzeichnis (alle Dateien mit dem Muster), nie über eine feste Liste — dazu ein Partner-Test, der die erwarteten Dateien in der Liste verlangt (Runde 3).
+- Zu jeder Invariante eine Mutationsprobe; bleibt sie grün, fehlt ein Partner-Test („mindestens 1 X“). Mutationen nur in Kopien im Scratchpad (Runde 2 + 3).
+- Langläufe mit Pflichtprogramm (bauen, ausbilden, marschieren), sonst sind Sold-, Desertions- und Stetigkeitstests trivial grün; Kosten je Befehl messen, bevor das Programm wächst (Runde 3).
 
 ## Einträge
 (Beobachtung → Ursache → Änderung → Messung → Lehre)
@@ -33,3 +36,20 @@
   Math.random im Ertrag → 5 rot, Infinity im Bau → 8 rot. `wirtschaft.mjs` 0,5 s. Der gierige Bauer rechnet nur
   bei Änderungen (Monat, Bauende): 4 Läufe × 10 Jahre in 85 ms.
 - **Lehre:** Zu jeder Invariante gehört eine Mutationsprobe. Wenn die Probe grün bleibt, fehlt ein Partner-Test.
+
+### 2026-11-28 · Runde 3 · Heer-Tests (M2)
+- **Beobachtung:** Der Abdeckungstest „jeder Grund-Code hat einen Fall“ war für die sechs neuen Heer-Codes grün,
+  obwohl es keinen einzigen Fall gab. Er las nur `src/sim/befehle.js`, die Codes stehen in `befehle-heere.js`.
+- **Ursache:** Feste Dateiliste im Test. Eine neue Quelldatei fiel einfach heraus.
+- **Änderung:** `wirtschaft.mjs` liest alle Dateien aus `src/sim` mit `grund('`, `pruefeAbdeckung` meldet Code + Datei
+  und verlangt beide Befehlsdateien. Heer-Fälle in `tests/heere-befehle.mjs` (läuft im Prozess von wirtschaft.mjs,
+  damit EIN Abdeckungstest alle Fälle sieht). Neu `tests/heere.mjs` + Langlauf `tests/heerlauf.mjs` mit Programm
+  (Kaserne, Ausbildung bei geraden Reichen, versetzte Märsche aus der Hauptstadt, ein MESSAUFBAU-Schuldner),
+  `tests/grafik-heerweg.mjs`.
+- **Messung:** heere 28 ok (334 ms mit Karte; Langlauf 3 Jahre 67 ms gemessen / 46 ms ohne Messung), grafik-heerweg
+  25 ok, wirtschaft 71 → 113 ok. Erstes Programm (jedes Heer alle 10 Tage) kostete 0,8 s je Lauf (3.335 Wegsuchen) →
+  nur aus der Hauptstadt, alle 40 Tage je Reich versetzt (182 Märsche). 8 Mutationsproben, alle rot: Sold fehlt 3,
+  Seefahrt aus 17, Zusammenlegen aus 2, Desertion immer 7, weg ohne letzten Punkt 2, Vorschau +1 Tag 2,
+  Heer-Fall fehlt 1, Abdeckung alter Stand 1. Kassen-Invariante blieb bei „Sold fehlt“ grün (wie Runde 2).
+- **Lehre:** Eine Abdeckungsprüfung braucht selbst einen Partner („liest Datei X“). Märsche alle zur selben Zeit
+  lassen Lücken ohne Bewegung — für Stetigkeitstests die Befehle über die Tage verteilen.

@@ -1,12 +1,15 @@
 /**
  * wirtschaft-befehle.mjs — Befehlstests für tests/wirtschaft.mjs (steht NICHT in alle.mjs, wird von dort aufgerufen).
  *
- * ZWECK:   Jeder Grund-Code aus src/sim/befehle.js hat einen verbotenen und einen erlaubten Fall. Ein verbotener
+ * ZWECK:   Jeder Grund-Code aus src/sim/befehle.js hat einen verbotenen und einen erlaubten Fall (die Heer-Befehle
+ *          stehen in tests/heere-befehle.mjs, der Abdeckungstest hier prüft beide Quellen). Ein verbotener
  *          Befehl ändert den Spielstand nicht (Prüfsumme gleich), befehl() und befehlPruefen() nennen denselben
  *          Grund, der Text passt ins HUD (1–25 Zeichen).
- * LIEFERT: pruefeBefehle(karte, lage, quelleBefehle)
+ * LIEFERT: pruefeBefehle(karte, lage) → gesehene Codes · pruefeAbdeckung(quellen, gesehen) · verboten · erlaubt
  * REGEL:   Fälle über Eigenschaften gesucht (erste eigene Binnenregion …), nie über feste IDs.
- * WARUM die Quelle mitlesen: Kommt ein neuer Code hinzu, wird der Test rot, bis es einen Fall dafür gibt.
+ * WARUM die Quellen mitlesen: Kommt ein neuer Code hinzu, wird der Test rot, bis es einen Fall dafür gibt.
+ * WARUM alle Dateien aus src/sim mit grund('…'): Bis Runde 3 las der Test nur befehle.js und war für die Heer-Codes
+ *          falsch grün (Befund Lead, Abnahme Runde 3).
  */
 import { neuerZustand } from '../src/sim/zustand.js';
 import { tick } from '../src/sim/tick.js';
@@ -24,7 +27,7 @@ const summe = (z) => pruefsumme(JSON.stringify(z));
 const kosten = (s) => GEBAEUDE.find((g) => g.schluessel === s).kosten;
 
 /** Verbotener Fall: richtiger Code, gleicher Grund in beiden Funktionen, HUD-Text, Spielstand unverändert. */
-function verboten(name, z, karte, b, code, gesehen) {
+export function verboten(name, z, karte, b, code, gesehen) {
   gesehen.add(code);
   const vorher = summe(z);
   const p = befehlPruefen(z, karte, b);
@@ -35,7 +38,7 @@ function verboten(name, z, karte, b, code, gesehen) {
 }
 
 /** Erlaubter Fall: befehlPruefen → null, befehl() in einer Kopie → { ok: true } und ändert den Spielstand. */
-function erlaubt(name, z, karte, b) {
+export function erlaubt(name, z, karte, b) {
   const p = befehlPruefen(z, karte, b);
   const k = klon(z);
   const r = befehl(k, karte, b);
@@ -46,15 +49,15 @@ const bau = (reich, region, gebaeude) => ({ art: 'BAUEN', reich, region, gebaeud
 const ersteEigene = (karte, z, r) => karte.regionen.find((reg) => z.besitz[reg.id] === r).id;
 const ersteFremde = (karte, z, r) => karte.regionen.find((reg) => z.besitz[reg.id] !== r).id;
 
-/** Alle Befehlsfälle; `gesehen` sammelt die geprüften Codes für den Abdeckungstest am Ende. */
-export function pruefeBefehle(karte, lage, quelle) {
+/** Alle Befehlsfälle der Wirtschaft. @returns {Set<string>} geprüfte Codes für den Abdeckungstest */
+export function pruefeBefehle(karte, lage) {
   const gesehen = new Set();
   const z0 = neuerZustand(karte, 0);
   faelleTag0(karte, z0, gesehen);
   faelleReichWaehlen(karte, z0, gesehen);
   faelleLageUndBauplatz(karte, lage, z0, gesehen);
   pruefeSicht(karte, z0);
-  pruefeAbdeckung(quelle, gesehen);
+  return gesehen;
 }
 
 function faelleTag0(karte, z0, gesehen) {
@@ -164,10 +167,21 @@ function pruefeSicht(karte, z0) {
   pruefe('… aus Sicht des Besitzers ist der Gutshof dort baubar', besitzerSicht?.grund === null, besitzerSicht?.grund?.code);
 }
 
-/** Jeder Code, der in befehle.js vorkommt, braucht hier einen verbotenen Fall. */
-function pruefeAbdeckung(quelle, gesehen) {
-  const codes = [...quelle.matchAll(/grund\('([A-Z_0-9]+)'/g)].map((m) => m[1]);
-  const ohneFall = [...new Set(codes)].filter((c) => !gesehen.has(c));
-  pruefe('jeder Grund-Code aus befehle.js hat einen verbotenen Fall', codes.length > 0 && ohneFall.length === 0,
-    ohneFall.length ? `ohne Fall: ${ohneFall.join(', ')}` : `${new Set(codes).size} Codes`);
+/**
+ * Jeder Code, der in einer der Quellen vorkommt, braucht einen verbotenen Fall.
+ * @param {{ datei: string, text: string }[]} quellen alle Dateien aus src/sim mit grund('…')
+ * @param {Set<string>} gesehen Codes mit Fall (Wirtschaft + Heere)
+ */
+export function pruefeAbdeckung(quellen, gesehen) {
+  const namen = quellen.map((q) => q.datei);
+  pruefe('Abdeckung liest befehle.js und befehle-heere.js', namen.includes('befehle.js') && namen.includes('befehle-heere.js'), namen.join(', '));
+  const ohneFall = [];
+  let anzahl = 0;
+  for (const q of quellen) {
+    const codes = new Set([...q.text.matchAll(/grund\('([A-Z_0-9]+)'/g)].map((m) => m[1]));
+    anzahl += codes.size;
+    for (const c of codes) if (!gesehen.has(c)) ohneFall.push(`${c} (${q.datei})`);
+  }
+  pruefe('jeder Grund-Code aus src/sim hat einen verbotenen Fall', anzahl > 0 && ohneFall.length === 0,
+    ohneFall.length ? `ohne Fall: ${ohneFall.join(', ')}` : `${gesehen.size} Codes in ${quellen.length} Dateien`);
 }
