@@ -5,7 +5,8 @@
  *          verschmolzen und als InstancedMesh gezeichnet; das Banner ist ein zweites InstancedMesh, dessen
  *          Instanzfarbe den Besitzer zeigt. Zusammen 2 Draw-Calls für alle Holdings.
  * LIEST:   karte.regionen, karte.reiche[].farbe, Höhenfeld, holdingPunkt (sim/abfragen-heere.js); besitz[] (nur lesen)
- * LIEFERT: erstelleHoldings(karte, feld) → { gruppe, setzeBesitz(besitz), vorBild(abstand), orte, entsorge() } ·
+ * LIEFERT: erstelleHoldings(karte, feld) → { gruppe, setzeBesitz(besitz), vorBild(abstand), unter(strahl, kmJePx)
+ *          → Region | −1, orte, entsorge() } ·
  *          massstabBei(abstand) → Burgbreite in km (dieselbe Zoomregel gilt für die Heer-Figuren, heere.js) ·
  *          teil(geometrie, farbe, x, y, z) (Modellbaustein) · REIHENFOLGE_MODELLE
  * REGEL:   Größe folgt dem Zoom (ungefähr gleich viele Bildpunkte bei jedem Abstand); Matrizen werden nur neu
@@ -16,7 +17,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hoeheBei } from './hoehe.js';
+import { hoeheBei, strahlTreffer } from './hoehe.js';
+import { strahlZuSaeule } from './heerweg.js';
 import { holdingPunkt } from '../sim/abfragen-heere.js';
 import { klemme, mische } from '../kern/mathe.js';
 
@@ -31,8 +33,16 @@ const BREITE_MAX = 70;
 /** Erst ab dieser relativen Änderung werden die Matrizen neu geschrieben. */
 const MASSSTAB_SCHWELLE = 0.01;
 const FARBEN = { sockel: '#6e5c43', mauer: '#d8cdb4', turm: '#e8dfca', dach: '#7a3b2e', stange: '#3a2f24' };
-/** Zeichenreihenfolge der Modelle auf der Karte (Burgen, Heere); Route und Ring liegen mit 1 darunter. */
+/** Zeichenreihenfolge der Modelle auf der Karte (Burgen, Heere); Linien, Ring (1–1,1) und Marker (1,5) darunter. */
 export const REIHENFOLGE_MODELLE = 2;
+/**
+ * Picking „Burg unter dem Strahl“: Säule um die Burg in Burgbreiten (Sockel ±0,55, Dach bis 1,17), mindestens
+ * MIN_PX Bildpunkte Radius. WARUM 6 statt 9 px wie bei Heeren: fern wären 9 px schon 43 km → neben der Burg könnte
+ * man nicht mehr lagern (Frühwarnung Runde 4). Bis 700 km liegt die Zone so etwa in der Hauptort-Zelle.
+ */
+const PICK = { radius: 0.55, hoehe: 1.2, minPx: 6 };
+/** Ein Berg steht davor, wenn das Relief um mehr als so viele Pick-Radien vor der Säule liegt (wie heere.js). */
+const VERDECKT_RADIEN = 3;
 
 /**
  * Burgbreite in km für einen Kameraabstand — die EINE Zoomregel für alles, was neben der Burg steht.
@@ -87,6 +97,9 @@ export function erstelleHoldings(karte, feld) {
     banner.instanceMatrix.needsUpdate = true;
   }
   setzeMassstab(BREITE_MIN);
+  // Vorlagen für unter() (kein neues Objekt je Aufruf)
+  const saeule = { t: 0, abstand: 0 };
+  const boden = { x: 0, y: 0, z: 0 };
 
   return {
     gruppe,
@@ -100,6 +113,34 @@ export function erstelleHoldings(karte, feld) {
     vorBild(abstand) {
       const s = massstabBei(abstand);
       if (Math.abs(s - massstab) > massstab * MASSSTAB_SCHWELLE) setzeMassstab(s);
+    },
+    /**
+     * Burg unter einem Strahl (Maus), analytisch gegen eine Säule je Holding im gezeichneten Maßstab.
+     * Bei Überlappung gewinnt die Burg, deren Achse dem Strahl relativ zu ihrem Radius am nächsten liegt
+     * (fern liegen die Zonen dicht, t unterscheidet sich dort kaum). Verdeckt, wenn das Relief deutlich davor liegt.
+     * @param {THREE.Ray} strahl @param {number} kmJePx km je Bildpunkt je km Abstand (kartenansicht.js, je Bild)
+     * @returns {number} Region oder −1
+     */
+    unter(strahl, kmJePx) {
+      const o = strahl.origin;
+      const d = strahl.direction;
+      let beste = -1;
+      let besteGuete = Infinity;
+      let besteT = 0;
+      let besterRadius = 0;
+      for (let r = 0; r < anzahl; r++) {
+        strahlZuSaeule(o, d, orte[r].x, orte[r].y, orte[r].z, PICK.hoehe * massstab, saeule);
+        if (!(saeule.t > 0)) continue;
+        const radius = Math.max(PICK.radius * massstab, PICK.minPx * kmJePx * saeule.t);
+        const guete = saeule.abstand / radius;
+        if (guete <= 1 && guete < besteGuete) { beste = r; besteGuete = guete; besteT = saeule.t; besterRadius = radius; }
+      }
+      if (beste < 0) return -1;
+      if (strahlTreffer(feld, o, d, boden)) {
+        const tBoden = (boden.x - o.x) * d.x + (boden.y - o.y) * d.y + (boden.z - o.z) * d.z;
+        if (tBoden < besteT - VERDECKT_RADIEN * besterRadius) return -1;
+      }
+      return beste;
     },
     entsorge() { burgGeo.dispose(); bannerGeo.dispose(); burgMaterial.dispose(); bannerMaterial.dispose(); burgen.dispose(); banner.dispose(); },
   };

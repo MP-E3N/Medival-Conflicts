@@ -1,24 +1,32 @@
 /**
  * heere.js — Heer-Figuren auf der Karte: Spielstein mit Banner in Reichsfarbe, Gleiten über den Tag,
- *            Stellplätze neben der Burg, Auswahl-Ring, „Heer unter dem Strahl“.
+ *            Stellplätze neben der Burg, Lager auf freiem Feld, Übergang beim Umlenken, Auswahl-Ring,
+ *            „Heer unter dem Strahl“.
  *
  * ZWECK:   Bis zu KAPAZITAET Heere in 2 Draw-Calls (Figur, Banner als InstancedMesh) + 1 für den Ring.
- * LIEST:   karte.reiche[].farbe, Höhenfeld, Burg-Standorte (holdings.orte), Heer-Liste aus heereAnsicht (nur lesen)
- * LIEFERT: erstelleHeere(karte, feld, orte) → { gruppe, setze(liste), waehle(id), unter(strahl),
- *          vorBild(camera, abstand, tagesAnteil), lage(id, ziel), info(), entsorge() }
- * REGEL:   PROJEKT.md §9 „Grafik“, Runde 3 Entscheidungen 4 + 5. Heere täglich setzen (und nach Befehlen), nie je
- *          Bild. Je Bild nur Matrizen schreiben (keine neuen Objekte), und nur, wenn sich Tagesanteil, Maßstab oder
- *          Liste geändert haben. Höhe nur über hoeheBei. Größe = Burgmaßstab (massstabBei, holdings.js).
+ * LIEST:   karte.reiche[].farbe, Höhenfeld, Burg-Standorte (holdings.orte), Heer-Liste aus heereAnsicht (nur lesen),
+ *          Bildgröße (kartenansicht.js: bild.kmJePx, je Bild gemessen)
+ * LIEFERT: erstelleHeere(karte, feld, orte, bild) → { gruppe, setze(liste, tag?), waehle(id), unter(strahl),
+ *          vorBild(abstand, tagesAnteil), lage(id, ziel), info(), entsorge() }
+ * REGEL:   PROJEKT.md §9 „Grafik“, Runde 3 Entscheidungen 4 + 5, Runde 4 Entscheidung 7. Heere täglich setzen (und
+ *          nach Befehlen), nie je Bild. Je Bild nur Matrizen schreiben (keine neuen Objekte), und nur, wenn sich
+ *          Tagesanteil, Maßstab oder Liste geändert haben. Höhe nur über hoeheBei. Größe = Burgmaßstab (massstabBei).
+ *          Stationiert = `region ≥ 0`; ein Lager (`region −1`, `weg` = ein Punkt) steht genau auf seiner Zellmitte.
+ *          Das Feld `ziel`/`zielZelle` der Liste wird hier nicht gelesen.
  * WARUM Stellplatz am Weg-Ende: Ein stationiertes Heer steht neben der Burg, die Sim führt den Weg aber zum
  *          Holding-Punkt selbst. Beginnt oder endet ein Weg dort, gleitet die Figur zwischen Stellplatz und Weg
  *          (Versatz × Tagesanteil) — sonst spränge sie bei Abmarsch und Ankunft um eine Burgbreite.
- * DEBUG:   spiel.ansicht.info().heere, spiel.ansicht.heerLage(id)
+ * WARUM Übergang: Ein neuer Marschbefehl mitten am Tag ersetzt den Tagesweg; die Figur sprang bis 31,5 km (219 px
+ *          bei 150 km Abstand, Frühwarnung Runde 4). Jetzt läuft der Versatz alt → neu bis Tagesende aus
+ *          (heeruebergang.js); am Tageswechsel bleibt die Naht 0.
+ * DEBUG:   spiel.ansicht.info().heere / .uebergaenge, spiel.ansicht.heerLage(id)
  */
 import * as THREE from 'three';
 import { hoeheBei, strahlTreffer } from './hoehe.js';
-import { massstabBei, REIHENFOLGE_MODELLE } from './holdings.js';
-import { figurGeometrie, bannerGeometrie, ringGeometrie, MASSE } from './heerfigur.js';
+import { massstabBei } from './holdings.js';
+import { heerTeile, MASSE } from './heerfigur.js';
 import { staerkeStufe, wegLaenge, punktAufWeg, strahlZuSaeule, holdingAm, stellplatzBei } from './heerweg.js';
+import { erstelleUebergaenge } from './heeruebergang.js';
 import { klemme, mische } from '../kern/mathe.js';
 
 /** Höchstens so viele Heere werden gezeichnet (Rest: info().ueberlauf). */
@@ -38,17 +46,15 @@ const BANNER_NEIGUNG_GRAD = 30;
 const MASSSTAB_SCHWELLE = 0.01;
 /** Picking: Figur mindestens so viele Bildpunkte breit treffbar (Radius). */
 const PICK_MIN_PX = 9;
-/** Zeichenreihenfolge des Rings: nach dem Relief, vor Burgen und Figuren (ohne Tiefentest → nie im Hang). */
-const RING_REIHENFOLGE = 1;
-const RING_FARBE = '#ffffff';
 
 /**
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
  * @param {import('./hoehe.js').Hoehenfeld} feld
  * @param {{ x: number, z: number }[]} orte Burg-Standort je Region (holdings.orte = holdingPunkt der Sim)
+ * @param {{ kmJePx: number }} bild Bildmaße, je Bild von kartenansicht.js geschrieben
  */
-export function erstelleHeere(karte, feld, orte) {
-  const { gruppe, figuren, banner, ring, entsorge } = zeichenteile();
+export function erstelleHeere(karte, feld, orte, bild) {
+  const { gruppe, figuren, banner, ring, entsorge } = heerTeile(KAPAZITAET);
   const reichFarben = karte.reiche.map((r) => new THREE.Color(r.farbe));
   const weiss = new THREE.Color('#ffffff');
   for (let i = 0; i < KAPAZITAET; i++) banner.setColorAt(i, weiss); // Instanzfarbe vor dem ersten Bild anlegen
@@ -64,6 +70,7 @@ export function erstelleHeere(karte, feld, orte) {
   /** Stellplatz-Versatz in Burgbreiten am Weg-Anfang (x, z) und -Ende (x, z); neu nur nach setze/Maßstabwechsel */
   const versatz = new Float32Array(KAPAZITAET * 4);
   const lagen = new Float32Array(KAPAZITAET * 3); // zuletzt gezeichneter Fuß x, y, z (Picking, Ring)
+  const uebergaenge = erstelleUebergaenge(KAPAZITAET, MAX_WEG_PUNKTE * 2);
   let anzahl = 0;
   let ueberlauf = 0;
   let gewaehlt = -1;      // Heer-ID
@@ -71,8 +78,7 @@ export function erstelleHeere(karte, feld, orte) {
   let neu = true;
   let versatzNeu = true;
   let massstab = 0;       // Burgbreite in km, wie holdings.js gezeichnet
-  let anteil = -1;
-  let kmJePx = 0;         // km je Bildpunkt je km Abstand (für den Picking-Mindestradius)
+  let anteil = -1;        // −1 = noch nie gezeichnet
 
   // Vorlagen (keine neuen Objekte je Bild)
   const matrix = new THREE.Matrix4();
@@ -106,6 +112,32 @@ export function erstelleHeere(karte, feld, orte) {
     return rang;
   }
 
+  /** Ein Heer der Liste in Index i übernehmen (Weg, Stellplätze, Farbe). */
+  function eintragSetzen(liste, i) {
+    const h = liste[i];
+    const q = 4 * i;
+    const o = i * MAX_WEG_PUNKTE * 2;
+    ids[i] = h.id;
+    if (h.id === gewaehlt) gewaehltIndex = i;
+    stufe[i] = staerkeStufe(h.staerke);
+    banner.setColorAt(i, reichFarben[h.reich] ?? weiss);
+    if (h.region >= 0 && orte[h.region]) {
+      // Stationiert: weg = ein Punkt = holdingPunkt der Sim (dort steht auch die Burg, holdings.js)
+      wegAnzahl[i] = wegUebernehmen(i, h.weg?.length >= 2 ? h.weg : [orte[h.region].x, orte[h.region].z]);
+      platz[q] = platz[q + 2] = h.region;
+      platz[q + 1] = platz[q + 3] = rangVon(liste, i, h.region);
+    } else {
+      // Unterwegs oder im Lager (ein Punkt, nie auf einer Hauptort-Zelle → holdingAm −1 → Versatz 0)
+      const n = wegUebernehmen(i, h.weg ?? []);
+      wegAnzahl[i] = n;
+      platz[q] = n > 0 ? holdingAm(orte, wege[o], wege[o + 1]) : -1;
+      platz[q + 2] = n > 0 ? holdingAm(orte, wege[o + 2 * n - 2], wege[o + 2 * n - 1]) : -1;
+      platz[q + 1] = rangVon(liste, i, platz[q]);
+      platz[q + 3] = rangVon(liste, i, platz[q + 2]);
+    }
+    wegLaengen[i] = wegLaenge(wege, o, wegAnzahl[i]);
+  }
+
   /** Stellplatz-Versatz aller Heere für Maßstab s (Landprüfung hängt vom Maßstab ab) — nicht je Bild. */
   function versatzRechnen(s) {
     for (let i = 0; i < anzahl; i++) {
@@ -123,8 +155,9 @@ export function erstelleHeere(karte, feld, orte) {
       const n = wegAnzahl[i];
       const q = 4 * i;
       punktAufWeg(wege, i * MAX_WEG_PUNKTE * 2, Math.max(1, n), wegLaengen[i], a, p);
-      const x = p.x + mische(versatz[q], versatz[q + 2], a) * s;
-      const z = p.z + mische(versatz[q + 1], versatz[q + 3], a) * s;
+      uebergaenge.wende(i, p.x + mische(versatz[q], versatz[q + 2], a) * s, p.z + mische(versatz[q + 1], versatz[q + 3], a) * s, a, p);
+      const x = p.x;
+      const z = p.z;
       const y = hoeheBei(feld, x, z);
       lagen[3 * i] = x; lagen[3 * i + 1] = y; lagen[3 * i + 2] = z;
       const g = n > 0 ? f : 0; // Heer ohne Weg: unsichtbar statt am Kartenursprung
@@ -142,35 +175,17 @@ export function erstelleHeere(karte, feld, orte) {
     gruppe,
     /**
      * Heere setzen — einmal am Tag und nach Befehlen (Liste aus heereAnsicht, Runde 3 Entscheidung 4).
-     * @param {{ id: number, reich: number, staerke: number, region: number, ziel: number, weg: number[] }[]} liste
+     * @param {{ id: number, reich: number, staerke: number, region: number, weg: number[] }[]} liste
+     * @param {number} [tag] Spieltag der Liste (zustand.tag); ohne Tag kein Übergang beim Umlenken (wie Runde 3)
      */
-    setze(liste) {
+    setze(liste, tag = -1) {
+      // WARUM nur, wenn schon gezeichnet: Vorher gibt es keine Lage, von der ein Übergang ausgehen könnte.
+      uebergaenge.merke(anteil >= 0 ? anzahl : 0, ids, lagen, wege, wegAnzahl, wegLaengen);
       anzahl = Math.min(liste.length, KAPAZITAET);
       ueberlauf = liste.length - anzahl;
       gewaehltIndex = -1;
-      for (let i = 0; i < anzahl; i++) {
-        const h = liste[i];
-        const q = 4 * i;
-        const o = i * MAX_WEG_PUNKTE * 2;
-        ids[i] = h.id;
-        if (h.id === gewaehlt) gewaehltIndex = i;
-        stufe[i] = staerkeStufe(h.staerke);
-        banner.setColorAt(i, reichFarben[h.reich] ?? weiss);
-        if (h.region >= 0 && orte[h.region]) {
-          // Stationiert: weg = ein Punkt = holdingPunkt der Sim (dort steht auch die Burg, holdings.js)
-          wegAnzahl[i] = wegUebernehmen(i, h.weg?.length >= 2 ? h.weg : [orte[h.region].x, orte[h.region].z]);
-          platz[q] = platz[q + 2] = h.region;
-          platz[q + 1] = platz[q + 3] = rangVon(liste, i, h.region);
-        } else {
-          const n = wegUebernehmen(i, h.weg ?? []);
-          wegAnzahl[i] = n;
-          platz[q] = n > 0 ? holdingAm(orte, wege[o], wege[o + 1]) : -1;
-          platz[q + 2] = n > 0 ? holdingAm(orte, wege[o + 2 * n - 2], wege[o + 2 * n - 1]) : -1;
-          platz[q + 1] = rangVon(liste, i, platz[q]);
-          platz[q + 3] = rangVon(liste, i, platz[q + 2]);
-        }
-        wegLaengen[i] = wegLaenge(wege, o, wegAnzahl[i]);
-      }
+      for (let i = 0; i < anzahl; i++) eintragSetzen(liste, i);
+      uebergaenge.entscheide(anzahl, ids, wege, wegAnzahl, wegLaengen, tag);
       if (banner.instanceColor) banner.instanceColor.needsUpdate = true;
       figuren.count = banner.count = anzahl;
       figuren.visible = banner.visible = anzahl > 0;
@@ -200,7 +215,7 @@ export function erstelleHeere(karte, feld, orte) {
         if (wegAnzahl[i] === 0) continue;
         strahlZuSaeule(o, d, lagen[3 * i], lagen[3 * i + 1], lagen[3 * i + 2], MASSE.hoehe * f, saeule);
         if (!(saeule.t > 0)) continue;
-        const radius = Math.max(MASSE.radius * f, PICK_MIN_PX * kmJePx * saeule.t);
+        const radius = Math.max(MASSE.radius * f, PICK_MIN_PX * bild.kmJePx * saeule.t);
         if (saeule.abstand <= radius && saeule.t < besteT) { beste = i; besteT = saeule.t; besterRadius = radius; }
       }
       if (beste < 0) return -1;
@@ -211,11 +226,10 @@ export function erstelleHeere(karte, feld, orte) {
       return ids[beste];
     },
     /**
-     * Je Bild vor dem Zeichnen. @param {THREE.PerspectiveCamera} camera @param {number} abstand km
+     * Je Bild vor dem Zeichnen. @param {number} abstand km
      * @param {number} [tagesAnteil] 0..1 seit dem letzten Spieltag (main.js: lauf.rest)
      */
-    vorBild(camera, abstand, tagesAnteil = 0) {
-      kmJePx = (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, window.innerHeight);
+    vorBild(abstand, tagesAnteil = 0) {
       const s = massstabBei(abstand);
       const a = klemme(tagesAnteil, 0, 1);
       const neuerMassstab = Math.abs(s - massstab) > massstab * MASSSTAB_SCHWELLE;
@@ -242,41 +256,7 @@ export function erstelleHeere(karte, feld, orte) {
       }
       return null;
     },
-    info: () => ({ heere: anzahl, ueberlauf, gewaehlt, massstab: +massstab.toFixed(2) }),
+    info: () => ({ heere: anzahl, ueberlauf, gewaehlt, massstab: +massstab.toFixed(2), uebergaenge: uebergaenge.aktiv(anzahl) }),
     entsorge,
-  };
-}
-
-/** Meshes der Heere: Figuren und Banner (je KAPAZITAET Instanzen) und der Auswahl-Ring, in einer Gruppe. */
-function zeichenteile() {
-  const figurGeo = figurGeometrie();
-  const bannerGeo = bannerGeometrie();
-  const ringGeo = ringGeometrie();
-  const figurMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
-  // WARUM unbeleuchtet: Die Vorderseite zeigt nach Süden, die Sonne steht im Nordwesten → beleuchtet wäre das
-  // Banner immer im Schatten und die Reichsfarbe falsch.
-  const bannerMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const ringMaterial = new THREE.MeshBasicMaterial({ color: RING_FARBE, depthTest: false, depthWrite: false });
-  const figuren = new THREE.InstancedMesh(figurGeo, figurMaterial, KAPAZITAET);
-  const banner = new THREE.InstancedMesh(bannerGeo, bannerMaterial, KAPAZITAET);
-  const ring = new THREE.Mesh(ringGeo, ringMaterial);
-  for (const m of [figuren, banner]) {
-    m.frustumCulled = false; // WARUM: Hüllkugel der Instanzen ändert sich mit Lage und Maßstab
-    m.renderOrder = REIHENFOLGE_MODELLE;
-    m.count = 0;
-    m.visible = false;
-  }
-  ring.renderOrder = RING_REIHENFOLGE;
-  ring.visible = false;
-  const gruppe = new THREE.Group();
-  gruppe.name = 'heere';
-  gruppe.add(figuren, banner, ring);
-  return {
-    gruppe, figuren, banner, ring,
-    entsorge() {
-      figurGeo.dispose(); bannerGeo.dispose(); ringGeo.dispose();
-      figurMaterial.dispose(); bannerMaterial.dispose(); ringMaterial.dispose();
-      figuren.dispose(); banner.dispose();
-    },
   };
 }
