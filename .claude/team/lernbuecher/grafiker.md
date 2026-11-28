@@ -26,5 +26,11 @@
   über Zellkanten stetig sein.
 - **Palermo bei nahem Zoom nicht wählbar** → Strahlschritt ½ Zelle sprang über einen schmalen Küstenstreifen →
   Schritt ⅛ Zelle. Messung: Picking 37/37 Hauptorte bei 150/700/2500 km, Zellmitten 3138/3139 (eine am Kartenrand).
+- **Echte Karte: Gelände-Filter in Klötzchen** (Wald-Flecken als Zellblöcke bei 450 km) → Mischung aus nur
+  4 Zellen → kubische B-Spline über 4×4 Zellen (nur im Gelände-Modus, gleichförmige Verzweigung). Lehre: Für
+  Flächen ohne harte Grenze (Gelände) weich über 4×4 mischen, für Besitz scharf über das Abstandsfeld.
+- **Picking-Fehltreffer auf Graten** waren keine Fehler: Ziel liegt genau auf der Silhouette, der Strahl streift
+  darüber und trifft dahinter — das zeigt auch das Bild. Lehre: Fehltreffer nach „verdeckt / Silhouette / Rand“
+  sortieren, bevor man den Strahl verdächtigt.
 - **Sonst:** Hover = 1 Uniform (0,05 µs), Besitzwechsel = Farbtabelle + Schilder (~15 ms), Speicher nach
   10 Wechseln gleich (8 Geometrien/8 Texturen), Bildzeit mit GPU-Sync Median ≈ 0,6 ms bei 1280×760.
