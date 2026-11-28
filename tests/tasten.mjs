@@ -35,6 +35,12 @@ pruefe('jede Taste wird in main.js oder hud.js ausgewertet', ohneWirkung.length 
 pruefe('Tempotasten werden in main.js ausgewertet', /TEMPO_TASTEN\.findIndex\(/.test(MAIN));
 const fehltInEingabe = TASTEN.VERSCHIEBEN.codes.filter((c) => !EINGABE.includes(`'${c}'`));
 pruefe('Kamera-Tasten der Tabelle wertet eingabe.js aus', fehltInEingabe.length === 0, fehltInEingabe.join(', '));
+// Strg + Rechtsklick (WEGPUNKT) hat keine Codes: Strg kommt aus ctrlKey der Ereignisse — beim Rechtsklick mitgeliefert
+// und als gehaltener Zustand (Zeiger „+ Wegpunkt“ schon vor dem Klick). Ohne das stünde die Hilfezeile ohne Wirkung da.
+pruefe('Strg beim Rechtsklick: eingabe.js liefert ctrlKey mit', /rechtsklicks\.push\(\{[^}]*\bstrg:\s*e\.ctrlKey/.test(EINGABE));
+pruefe('Strg gehalten: eingabe.js liest ctrlKey bei Tasten und liefert strg in lese()',
+  /keydown[\s\S]*?\bstrg\s*=\s*e\.ctrlKey/.test(EINGABE) && /keyup[^\n]*\bstrg\s*=\s*e\.ctrlKey/.test(EINGABE)
+  && /lese\(\)\s*\{[\s\S]{0,400}?\bstrg\b/.test(EINGABE));
 
 // Codes stehen nur in tasten.js (und eingabe.js für gehaltene Tasten) — nicht wieder verstreut.
 const verstreut = [];
@@ -54,6 +60,7 @@ const HILFE_SOLL = [
   'Mausrad | Zoomen',
   'Linksklick | Region oder Heer wählen',
   'Rechtsklick | Heer marschieren lassen',
+  'Strg + Rechtsklick | Wegpunkt anhängen',
   'Esc | Hilfe zu, sonst Auswahl weg',
   'Leertaste | Pause an/aus',
   '1 / 2 / 3 | Tempo 1× / 2× / 4×',

@@ -6,29 +6,29 @@
  *            „Ausbilden          [100] [200] [300]“ erst mit fertiger Kaserne; Preis und Dauer im Tooltip
  *            darunter nur bei Bedarf: der Grund (keine Anzahl geht) oder Balken + „300 Mann fertig am …“
  * LIEST:   src/sim/abfragen-heere.js (heereInRegion, heerInfo, ausbildungDerRegion), src/sim/kalender.js,
- *          data/heere.js (welche Anzahlen es gibt), src/kern/format.js
+ *          src/kern/format.js
  * LIEFERT: erstelleTruppen(eltern, karte, aktionen) → { aktualisiere(zustand, id, neu) }
  * REGEL:   Aufbauen + Aktualisieren: HEER_ZEILEN Heer-Knöpfe und je Anzahl ein Ausbilden-Knopf entstehen EINMAL;
  *          Heere, die kommen und gehen, ändern nur Text und `hidden`. Ein Klick liest die Heer-ID erst beim Klicken
  *          aus `heerIds` (das Heer kann seit dem letzten Bild fort sein). Kein `disabled`: gesperrte Knöpfe bleiben
  *          klickbar, der Befehl lehnt ab; der Grund steht im Tooltip und — wenn alle gesperrt sind — in der Zeile.
  *          Ob ausgebildet werden darf, entscheidet nur die Sim (ausbildungDerRegion → befehlPruefen).
+ *          „Truppen“ zeigt nur Garnisonen (heereInRegion); ein Feldlager daneben gehört nicht dazu (Runde 4).
+ * WARUM Anzahl-Knöpfe erst beim ersten Schreiben: Welche Anzahlen es gibt (100/200/300), weiß nur die Sim
+ *          (ausbildungDerRegion().optionen: immer alle, feste Reihenfolge, gesperrte mit Grund) — eine zweite Liste
+ *          hier wäre eine zweite Wahrheit (Abnahme Runde 3). Ohne Spielstand beim Aufbau entstehen sie einmal danach.
  * DEBUG:   `ausbildungDerRegion(spiel.zustand, spiel.karte, spiel.lauf.auswahl)`
  */
 import { heereInRegion, heerInfo, ausbildungDerRegion } from '../sim/abfragen-heere.js';
 import { datumText } from '../sim/kalender.js';
-import { SCHAR_MANN, AUSBILDUNG } from '../../data/heere.js';
 import { goldText, saldoText, zahlText, tageText } from '../kern/format.js';
-import { baue, setzeText, setzeKlasse, setzeVerborgen, setzeStil } from './dom.js';
+import { baue, setzeText, setzeTitel, setzeKlasse, setzeVerborgen, setzeStil } from './dom.js';
 
 /** Sichtbare Heer-Zeilen (Darstellung, kein Spielwert). In M2 steht je Holding höchstens ein Heer je Reich. */
 const HEER_ZEILEN = 3;
 
 /** Fortschritt 0..1 → Breite des Balkens in CSS-Prozent */
 const PROZENT = 100;
-
-/** Anzahlen, die man ausbilden kann (100, 200, 300): einmal aus data/heere.js, Reihenfolge wie ausbildungDerRegion. */
-const ANZAHLEN = Array.from({ length: AUSBILDUNG.hoechstMann / SCHAR_MANN }, (_, i) => (i + 1) * SCHAR_MANN);
 
 /**
  * @param {HTMLElement} eltern das Regionsfenster
@@ -43,7 +43,7 @@ export function erstelleTruppen(eltern, karte, aktionen) {
       </div>
       <div class="ausbilden">
         <span class="name">Ausbilden</span>
-        <span class="tat">${ANZAHLEN.map((a) => `<button class="anzahl">${zahlText(a)}</button>`).join('')}<span class="balken"><i></i></span></span>
+        <span class="tat"><span class="balken"><i></i></span></span>
         <span class="grund"></span>
       </div>
     </section>`);
@@ -52,12 +52,25 @@ export function erstelleTruppen(eltern, karte, aktionen) {
   const keine = $('.keine'), mehr = $('.mehr'), zeile = $('.ausbilden'), balken = $('.balken'), fuellung = $('.balken i');
   const name = $('.ausbilden .name'), grund = $('.grund');
   const heerKnoepfe = /** @type {HTMLElement[]} */ ([...el.querySelectorAll('button.heer')]);
-  const anzahlKnoepfe = /** @type {HTMLElement[]} */ ([...el.querySelectorAll('button.anzahl')]);
+  /** @type {HTMLElement[]} Ausbilden-Knöpfe, je Option einer — entstehen beim ersten Schreiben (siehe WARUM oben) */
+  const anzahlKnoepfe = [];
 
   let region = -1;                                   // Region, für die gerade Knöpfe und Texte stehen
   const heerIds = new Array(HEER_ZEILEN).fill(-1);   // Heer hinter jedem Heer-Knopf (−1 = Knopf verborgen)
+  /** @type {{ anzahl: number }[]} zuletzt geschriebene Optionen der Sim; ein Klick liest seine Anzahl hier */
+  let optionen = [];
   heerKnoepfe.forEach((k, i) => { k.onclick = () => { if (heerIds[i] >= 0) aktionen.waehleHeer(heerIds[i]); }; });
-  anzahlKnoepfe.forEach((k, i) => { k.onclick = () => aktionen.ausbilden(region, ANZAHLEN[i]); });
+
+  /** Je Option einen Knopf vor den Balken setzen — nur beim ersten Mal (Anzahl und Reihenfolge sind fest). */
+  function anzahlKnoepfeBauen() {
+    if (anzahlKnoepfe.length > 0) return;
+    optionen.forEach((o, i) => {
+      const k = baue(`<button class="anzahl">${zahlText(o.anzahl)}</button>`);
+      k.onclick = () => aktionen.ausbilden(region, optionen[i].anzahl);
+      balken.before(k);
+      anzahlKnoepfe.push(k);
+    });
+  }
 
   /** Heer-Zeilen der Garnison. @param {import('../sim/zustand.js').Zustand} z */
   function schreibeGarnison(z, id) {
@@ -80,17 +93,17 @@ export function erstelleTruppen(eltern, karte, aktionen) {
     // ihren Bau-Stand — eine zweite Zeile „Keine Kaserne“ kostete 30 px (Messung Runde 3: Fenster sonst 440 px).
     setzeVerborgen(zeile, !a.kaserne);
     if (!a.kaserne) return;
+    optionen = a.optionen;
+    anzahlKnoepfeBauen();
     const laufend = a.laufend;
     const erste = a.optionen[0];
     const preis = `Je ${zahlText(erste.anzahl)} Mann ${goldText(erste.kosten)} Gold sofort, Sold ${saldoText(-erste.sold)} Gold/Monat, ${tageText(a.tage)} Ausbildung.`;
-    const erklaerung = `${preis} Die neuen Truppen kommen zum Heer in dieser Holding. Eine Ausbildung zur Zeit.`;
-    if (name.title !== erklaerung) name.title = erklaerung;
+    setzeTitel(name, `${preis} Die neuen Truppen kommen zum Heer in dieser Holding. Eine Ausbildung zur Zeit.`);
     a.optionen.forEach((o, i) => {
       const k = anzahlKnoepfe[i];
       setzeVerborgen(k, laufend !== null);
       setzeKlasse(k, 'gesperrt', o.grund !== null);
-      const titel = `${zahlText(o.anzahl)} Mann · ${goldText(o.kosten)} Gold · Sold ${saldoText(-o.sold)} Gold/Monat · ${tageText(a.tage)}${o.grund ? ` — ${o.grund.text}` : ''}`;
-      if (k.title !== titel) k.title = titel;
+      setzeTitel(k, `${zahlText(o.anzahl)} Mann · ${goldText(o.kosten)} Gold · Sold ${saldoText(-o.sold)} Gold/Monat · ${tageText(a.tage)}${o.grund ? ` — ${o.grund.text}` : ''}`);
     });
     setzeVerborgen(balken, laufend === null);
     if (laufend) setzeStil(fuellung, 'width', `${Math.round(laufend.fortschritt * PROZENT)}%`);

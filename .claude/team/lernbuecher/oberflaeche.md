@@ -46,3 +46,28 @@
   - Saldo (+50) gleich Goldänderung (+50), mit Sold −20.
   - Teilheer zurück nach Paris: nach 7 Tagen aufgegangen, Fenster zu, Auswahl −1, Konsole leer.
 - **Lehre:** Vor jedem neuen Abschnitt die Fensterhöhe im ungünstigsten Fall messen (arm, im Bau, laufende Ausbildung). Erst Doppeltes streichen, dann über einen Reiter nachdenken. Einen Neu-holen-Zähler an die EINE Stelle hängen, an der Befehle ausgeführt werden (main.js), nicht an einzelne Knöpfe.
+
+### 2026-11-28 · Runde 4 · HUD freie Bewegung (M2b)
+- **Beobachtung:** Nach dem Sim-Umbau stürzte das HUD in jedem Bild ab (`heerfenster.js` und `zeiger.js` lasen das entfernte `ziel`), und das hielt die ganze Bildschleife an. Die Bedienzeile im Heer-Fenster war 270 px breit bei 266 px Platz und brach schon in M2 um (+20 px, unbemerkt in der Messung „178 px“). Bei 260 px Breite schnitt der Zeiger 93 von 1.800 Hinweisen ab (längster: „Niederlothringen · Höchstens 8 Wegpunkte“, 313 px). Bei verborgenem Vorschaufenster ist der Viewport 0 × 0 und `requestAnimationFrame` steht.
+- **Ursache:** `region −1` als „unterwegs“ war ein Zustand, der in einer Zahl versteckt war; mit dem Lager kam ein dritter Zustand. Die Höhe nur zu messen verrät nicht, WARUM ein Fenster so hoch ist. Hinweise wurden nur mit kurzen Namen ausprobiert.
+- **Änderung:**
+  - Ort nur nach `heerInfo.lage`: „In Paris stationiert“, „Feldlager · Champagne“, „Nach Rouen“ / „Zum Feldlager · Champagne“, darunter leise „noch 9 Tage · 2 Wegpunkte“. Das Datum steht im Tooltip.
+  - Zeiger nach `anzeige.marsch`: „Troyes · 7 Tage Marsch“, „Champagne · 5 Tage, Lager“, „Champagne · + Wegpunkt · 22 Tage“, „Meer · Nicht auf dem Meer“ (über dem Meer nur bei gewähltem Heer). Breite höchstens 320 px, `RAND_RECHTS` 340.
+  - `TASTEN.WEGPUNKT` ohne Codes und `STRG` in `tasten.js`. `tests/tasten.mjs` liest `ctrlKey` in `eingabe.js`.
+  - Ausbilden-Knöpfe entstehen einmal aus `ausbildungDerRegion().optionen`, `data/heere.js` wird nicht mehr importiert.
+  - Bedienzeile −6 px seitlich, also einzeilig.
+  - Neue Hilfe `setzeTitel`.
+- **Messung:**
+  - 12 dauerhafte Teile.
+  - Heer-Fenster 158 px (stationiert oder Lager), 178 px (unterwegs), auch im ungünstigsten Fall: „Zum Feldlager · Niederlothringen“, „noch 113 Tage · 7 Wegpunkte“, 8 Halte. Auch bei 520 px Breite, ohne den Filter zu überdecken.
+  - 400 Ort-Texte (100 Regionen × 4): breitester 223 px von 266.
+  - Zeiger: 1.800 Fälle, 0 abgeschnitten.
+  - 120 Bilder Stillstand mit gehaltener Strg: 0 DOM-Änderungen. Strg drücken oder loslassen: je genau 1 Änderung.
+  - 200 zufällige Auswahlwechsel: 0-mal zwei Fenster, 0 Fehler. Konsole leer.
+  - Klick auf „300“: −75 Gold, dieselben Knoten.
+  - Mutationsproben: Ohne `ctrlKey` beim Klick, beim keyup oder in `lese()` werden die neuen Prüfungen rot.
+- **Lehre:**
+  - Einen Zustand nie in einer Sonderzahl verstecken (−1 = unterwegs). Er bricht, sobald ein dritter Zustand kommt; besser ist ein eigenes Feld (`lage`).
+  - Bei jeder Höhenmessung die Zeilen je Element zählen (Höhe ÷ Zeilenhöhe), dann fällt ein Umbruch um 4 px auf.
+  - Texte über ALLE Namen messen (unsichtbares `nowrap`-Stück) statt mit Beispielen.
+  - Bei verborgener Vorschau: `resize_window` auf eine feste Größe und `spiel.anzeigeAktualisieren({ maus, mausPx, zieht, strg })` direkt aufrufen. Ein echtes `PointerEvent` mit `ctrlKey` auf `#leinwand` plus Screenshot zeichnet ein Bild über die echte Eingabe.

@@ -102,8 +102,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
 /* ── Heer-Fenster (heerfenster.js) ───── */
 #heerfenster .herrscher { margin-bottom: 4px; }
 #heerfenster .soldzeile { cursor: help; }
+/* Ort: Ankunftsdatum bzw. „keine Garnison“ im Tooltip; die zweite Zeile („noch 9 Tage · 2 Wegpunkte“) nur im Marsch. */
+#heerfenster .ort[title]:not([title=""]) { cursor: help; }
+/* WARUM −6 px seitlich: Die Bedienzeile (270 px) brach in 266 px um und kostete eine ganze Zeile (+20 px, Messung
+   Runde 4 — schon in M2); so ragt sie etwas in den Innenrand des Fensters und bleibt einzeilig. */
 #heerfenster .bedienung {
-  margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--rand-dunkel);
+  margin: 6px -6px 0; padding-top: 6px; border-top: 1px solid var(--rand-dunkel);
   font-size: 14px; font-style: italic; color: var(--tinte-leise); cursor: help;
 }
 
@@ -189,8 +193,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
 #hilfe .hinweis + .hinweis { margin-top: 6px; }
 
 /* ── Kästchen am Mauszeiger (klickt nie) ───── */
+/* WARUM 320 px: Der längste Marsch-Hinweis „Niederlothringen · Höchstens 8 Wegpunkte“ ist 313 px breit (Messung
+   Runde 4 über alle Regionen × Burg/Feld/Wegpunkt/Gründe); RAND_RECHTS in zeiger.js zieht mit. */
 #zeiger {
-  position: absolute; left: 0; top: 0; max-width: 260px; padding: 4px 9px; white-space: nowrap;
+  position: absolute; left: 0; top: 0; max-width: 320px; padding: 4px 9px; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
   background: var(--kaestchen); border: 1px solid var(--rand-hell); border-radius: 4px;
   font-size: 14px; pointer-events: none; will-change: transform;

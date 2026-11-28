@@ -104,8 +104,7 @@ export function erstelleHud(wurzel, karte, aktionen) {
      * @param {import('../sim/zustand.js').Zustand} z
      * @param {{ auswahl: number, ueber: number, zelle: number, tempo: number, pause: boolean, modus: string,
      *   mausPx: {x:number,y:number}|null, zieht: boolean, heer: number, heerUeber: number,
-     *   marsch: null | { ziel: number, tage: number, grund: { code: string, text: string } | null },
-     *   befehle: number }} anzeige
+     *   marsch: null | import('./zeiger.js').Marsch, befehle: number }} anzeige
      */
     aktualisiere(z, anzeige) {
       const kasseJetzt = z.reiche[z.spieler].gold;

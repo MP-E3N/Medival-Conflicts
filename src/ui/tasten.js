@@ -4,11 +4,13 @@
  * ZWECK:   main.js (Auswertung), hud.js (Titel, Filterknöpfe), hilfe.js (Tabelle), regionsfenster.js und
  *          heerfenster.js (Titel, Bedienzeile) lesen nur von hier. Eine Taste ändern = eine Zeile hier ändern.
  * LIEFERT: TASTEN (benannte Einträge) · TEMPO_TASTEN (je Tempostufe eine) · TASTEN_LISTE (Reihenfolge der Hilfe)
- *          · trifft(taste, code) → boolean · hilfeZeilen() → [{ anzeige, wirkung }]
+ *          · STRG (Name der Zusatztaste) · trifft(taste, code) → boolean · hilfeZeilen() → [{ anzeige, wirkung }]
  * LIEST:   data/zeit.js (Tempostufen)
  * REGEL:   Eintrag = { codes, anzeige, wirkung, gruppe }. `codes` sind KeyboardEvent.code-Werte, leer für die Maus.
  *          Einträge derselben `gruppe` stehen in der Hilfe in EINER Zeile („P / G“). Die Kamera-Tasten (W A S D,
  *          Pfeile) wertet eingabe.js als gehaltene Tasten aus; tests/tasten.mjs prüft, dass sie dort stehen.
+ *          Strg + Rechtsklick (M2b) ist ein Maus-Eintrag ohne Codes: eingabe.js liest Strg aus `ctrlKey` des
+ *          Ereignisses (tests/tasten.mjs prüft, dass es dort steht).
  * DEBUG:   `node tests/tasten.mjs` (kein Code doppelt, jede Taste wird ausgewertet, Hilfe-Texte)
  */
 import { TEMPI } from '../../data/zeit.js';
@@ -18,6 +20,10 @@ import { TEMPI } from '../../data/zeit.js';
 /** @returns {Taste} */
 const taste = (codes, anzeige, wirkung, gruppe) => Object.freeze({ codes: Object.freeze(codes), anzeige, wirkung, gruppe });
 
+/** So heißt die Zusatztaste für Wegpunkte überall (Hilfe, Bedienzeile im Heer-Fenster). */
+export const STRG = 'Strg';
+const RECHTSKLICK = 'Rechtsklick';
+
 export const TASTEN = Object.freeze({
   VERSCHIEBEN: taste(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'],
     'W A S D / Pfeile', 'Karte verschieben', 'verschieben'),
@@ -25,7 +31,9 @@ export const TASTEN = Object.freeze({
   ZOOM: taste([], 'Mausrad', 'Zoomen', 'zoom'),
   WAEHLEN: taste([], 'Linksklick', 'Region oder Heer wählen', 'waehlen'),
   // Rechtsklick ohne Ziehen (main.js, ab 5 px ist es Ziehen = Kamera). Steht auch im Heer-Fenster (heerfenster.js).
-  MARSCHIEREN: taste([], 'Rechtsklick', 'Heer marschieren lassen', 'marschieren'),
+  MARSCHIEREN: taste([], RECHTSKLICK, 'Heer marschieren lassen', 'marschieren'),
+  // Strg beim Loslassen gehalten → Punkt wird an den laufenden Marsch angehängt (Runde 4, Entscheidung 3).
+  WEGPUNKT: taste([], `${STRG} + ${RECHTSKLICK}`, 'Wegpunkt anhängen', 'wegpunkt'),
   ESC: taste(['Escape'], 'Esc', 'Hilfe zu, sonst Auswahl weg', 'esc'),
   PAUSE: taste(['Space'], 'Leertaste', 'Pause an/aus', 'pause'),
   FILTER_REICHE: taste(['KeyP'], 'P', 'Kartenfilter Reiche', 'filter'),
@@ -41,8 +49,8 @@ export const TEMPO_TASTEN = Object.freeze(TEMPI.map((t, i) => taste([`Digit${i +
 
 /** Reihenfolge in der Hilfe (wie PROJEKT.md §6). */
 export const TASTEN_LISTE = Object.freeze([
-  TASTEN.VERSCHIEBEN, TASTEN.ZIEHEN, TASTEN.ZOOM, TASTEN.WAEHLEN, TASTEN.MARSCHIEREN, TASTEN.ESC, TASTEN.PAUSE,
-  ...TEMPO_TASTEN, TASTEN.FILTER_REICHE, TASTEN.FILTER_GELAENDE, TASTEN.FILTER_EINNAHMEN, TASTEN.FILTER_AUSGABEN,
+  TASTEN.VERSCHIEBEN, TASTEN.ZIEHEN, TASTEN.ZOOM, TASTEN.WAEHLEN, TASTEN.MARSCHIEREN, TASTEN.WEGPUNKT, TASTEN.ESC,
+  TASTEN.PAUSE, ...TEMPO_TASTEN, TASTEN.FILTER_REICHE, TASTEN.FILTER_GELAENDE, TASTEN.FILTER_EINNAHMEN, TASTEN.FILTER_AUSGABEN,
   TASTEN.HILFE,
 ]);
 
