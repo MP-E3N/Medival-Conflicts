@@ -1,16 +1,28 @@
 /**
- * hud.js — schlichte Oberfläche: Leiste oben, Kartenfilter unten rechts, Regionsfenster unten links.
+ * hud.js — schlichte Oberfläche: Leiste oben, Kartenfilter unten rechts, dazu Regionsfenster, Kästchen am
+ *          Mauszeiger und Hilfe-Klappe (je eigene Datei in src/ui/).
  *
- * ZWECK:   Zeigt Datum, Tempo, eigenes Reich und die gewählte Region. Leitlinie des Nutzers:
- *          „ein simples HUD, nicht so zugestopft“ (PROJEKT.md „Oberfläche“).
+ * ZWECK:   Nutzerwunsch „ein simples HUD, nicht so zugestopft“ (PROJEKT.md §11). Dauerhaft sichtbar sind nur
+ *          9 Teile: Reich, Datum (+ „Pausiert“), ⏸ 1× 2× 4×, „?“ in der Leiste und Reiche | Gelände im Filter.
+ * LIEST:   karte.reiche, zustand.tag/spieler/besitz, data/zeit.js
  * LIEFERT: erstelleHud(wurzel, karte, aktionen) → { aktualisiere(zustand, anzeige), taste(code) → boolean }
  *          anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht } (PROJEKT.md §9)
  * REGEL:   Liest den Spielstand nur. Knöpfe rufen `aktionen.*` auf — sie ändern nie selbst den Zustand.
- *          Aufbauen + Aktualisieren: DOM einmal bauen, danach nur Texte setzen (sonst gehen Klicks verloren).
- * STAND:   ROHFASSUNG der Projektleitung — Gestaltung macht die Rolle Oberfläche.
+ *          Aufbauen + Aktualisieren: DOM einmal bauen, danach nur geänderte Texte/Klassen setzen (dom.js).
+ * DEBUG:   Im Stillstand schreibt das HUD nichts in die Seite — prüfbar mit einem MutationObserver auf #hud.
  */
 import { datumText } from '../sim/kalender.js';
 import { TEMPI } from '../../data/zeit.js';
+import { setzeText, setzeKlasse, knopfOhneFokus } from './dom.js';
+import { erstelleRegionsfenster } from './regionsfenster.js';
+import { erstelleZeiger } from './zeiger.js';
+import { erstelleHilfe } from './hilfe.js';
+
+/** Filterknöpfe: Modus der Kartenansicht → Beschriftung und Taste (Tasten verdrahtet main.js) */
+const FILTER = [
+  { modus: 'politisch', text: 'Reiche', taste: 'P' },
+  { modus: 'gelaende', text: 'Gelände', taste: 'G' },
+];
 
 /**
  * @param {HTMLElement} wurzel
@@ -18,67 +30,73 @@ import { TEMPI } from '../../data/zeit.js';
  * @param {{ pause: () => void, tempo: (t: number) => void, modus: (m: string) => void, schliessen: () => void }} aktionen
  */
 export function erstelleHud(wurzel, karte, aktionen) {
+  // ── Aufbau (einmal) ─────
   wurzel.innerHTML = `
     <header id="leiste">
-      <span class="titel">Bannerland</span>
-      <span id="hud-reich"></span>
+      <span id="hud-reich" title="Dein Reich"><i class="farbfeld"></i><span class="name"></span></span>
       <span class="rechts">
-        <span id="hud-datum"></span>
-        <button id="hud-pause" title="Pause (Leertaste)">⏸</button>
-        ${TEMPI.map((t, i) => `<button class="tempo" data-tempo="${t}" title="Tempo ${t}× (Taste ${i + 1})">${t}×</button>`).join('')}
+        <span id="hud-datum"><span class="pausiert" title="Weiter mit Leertaste oder ${TEMPI.map((_, i) => i + 1).join(' / ')}">Pausiert</span><span class="text"></span></span>
+        <span class="gruppe" role="group" aria-label="Tempo">
+          <button id="hud-pause" title="Pause (Leertaste)">⏸</button>
+          ${TEMPI.map((t, i) => `<button class="tempo" data-tempo="${t}" title="Tempo ${t}× (Taste ${i + 1})">${t}×</button>`).join('')}
+        </span>
+        <button id="hud-hilfe" title="Hilfe (H)">?</button>
       </span>
     </header>
-    <aside id="regionsfenster" hidden>
-      <button class="zu" title="Schließen (Esc)">×</button>
-      <h2 id="rf-name"></h2>
-      <div id="rf-ort"></div>
-      <div id="rf-reich"></div>
-      <div id="rf-flaeche"></div>
-    </aside>
-    <nav id="filter">
-      <button data-modus="politisch" title="Reiche (P)">Reiche</button>
-      <button data-modus="gelaende" title="Gelände (G)">Gelände</button>
+    <nav id="filter" aria-label="Kartenfilter">
+      ${FILTER.map((f) => `<button data-modus="${f.modus}" title="Kartenfilter ${f.text} (${f.taste})">${f.text}</button>`).join('')}
     </nav>`;
+  knopfOhneFokus(wurzel);
 
   const $ = (sel) => /** @type {HTMLElement} */ (wurzel.querySelector(sel));
-  $('#hud-pause').onclick = aktionen.pause;
-  wurzel.querySelectorAll('button.tempo').forEach((b) => { /** @type {HTMLElement} */ (b).onclick = () => aktionen.tempo(Number(/** @type {HTMLElement} */ (b).dataset.tempo)); });
-  wurzel.querySelectorAll('#filter button').forEach((b) => { /** @type {HTMLElement} */ (b).onclick = () => aktionen.modus(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.modus)); });
-  $('#regionsfenster .zu').onclick = aktionen.schliessen;
+  const reichFeld = $('#hud-reich .farbfeld'), reichName = $('#hud-reich .name');
+  const datum = $('#hud-datum .text'), pausiert = $('#hud-datum .pausiert');
+  const pauseKnopf = $('#hud-pause');
+  /** Knoten einmal merken — je Bild kein querySelectorAll */
+  const tempoKnoepfe = TEMPI.map((t) => ({ el: $(`button.tempo[data-tempo="${t}"]`), tempo: t }));
+  const filterKnoepfe = FILTER.map((f) => ({ el: $(`#filter button[data-modus="${f.modus}"]`), modus: f.modus }));
 
-  let letzteAuswahl = -2;
+  pauseKnopf.onclick = aktionen.pause;
+  for (const k of tempoKnoepfe) k.el.onclick = () => aktionen.tempo(k.tempo);
+  for (const k of filterKnoepfe) k.el.onclick = () => aktionen.modus(k.modus);
 
+  const fenster = erstelleRegionsfenster(wurzel, karte, aktionen.schliessen);
+  const zeiger = erstelleZeiger(wurzel, karte);
+  const hilfe = erstelleHilfe(wurzel, $('#hud-hilfe'));
+
+  let spieler = -1;  // Reich, das gerade in der Leiste steht
+  let tag = -1;      // Spieltag, der gerade in der Leiste steht
+
+  // ── Aktualisieren (jedes Bild, schreibt nur Änderungen) ─────
   return {
     /**
-     * Tasten, die das HUD selbst verbraucht (Rohfassung: keine). Ab Runde 1: H = Hilfe, Esc schließt die Hilfe.
-     * @param {string} _code KeyboardEvent.code
+     * Tasten, die das HUD selbst verbraucht: H = Hilfe an/aus, Esc schließt zuerst die Hilfe.
+     * @param {string} code KeyboardEvent.code
      * @returns {boolean} true = Taste verbraucht, main.js tut nichts weiter
      */
-    taste(_code) { return false; },
+    taste(code) {
+      if (code === 'KeyH') { hilfe.umschalten(); return true; }
+      if (code === 'Escape' && hilfe.offen()) { hilfe.schliessen(); return true; }
+      return false;
+    },
     /**
      * @param {import('../sim/zustand.js').Zustand} z
      * @param {{ auswahl: number, ueber: number, zelle: number, tempo: number, pause: boolean, modus: string,
      *   mausPx: {x:number,y:number}|null, zieht: boolean }} anzeige
      */
     aktualisiere(z, anzeige) {
-      const { auswahl, tempo, pause, modus } = anzeige;
-      $('#hud-reich').textContent = karte.reiche[z.spieler].name;
-      $('#hud-datum').textContent = datumText(z.tag);
-      $('#hud-pause').classList.toggle('an', pause);
-      wurzel.querySelectorAll('button.tempo').forEach((b) => b.classList.toggle('an', !pause && Number(/** @type {HTMLElement} */ (b).dataset.tempo) === tempo));
-      wurzel.querySelectorAll('#filter button').forEach((b) => b.classList.toggle('an', /** @type {HTMLElement} */ (b).dataset.modus === modus));
-      if (auswahl !== letzteAuswahl) {
-        letzteAuswahl = auswahl;
-        const fenster = $('#regionsfenster');
-        fenster.hidden = auswahl < 0;
-        if (auswahl >= 0) {
-          const r = karte.regionen[auswahl];
-          $('#rf-name').textContent = r.name;
-          $('#rf-ort').textContent = `Hauptort: ${r.ort}`;
-          $('#rf-flaeche').textContent = `Fläche: ${Math.round(r.flaeche * karte.zellBreite * karte.zellTiefe).toLocaleString('de-DE')} km²`;
-        }
+      if (z.spieler !== spieler) {
+        spieler = z.spieler;
+        setzeText(reichName, karte.reiche[spieler].name);
+        reichFeld.style.background = karte.reiche[spieler].farbe;
       }
-      if (auswahl >= 0) $('#rf-reich').textContent = `Herrscher: ${karte.reiche[z.besitz[auswahl]].name}`;
+      if (z.tag !== tag) { tag = z.tag; setzeText(datum, datumText(tag)); }
+      setzeKlasse(pausiert, 'aus', !anzeige.pause);
+      setzeKlasse(pauseKnopf, 'an', anzeige.pause);
+      for (const k of tempoKnoepfe) setzeKlasse(k.el, 'an', !anzeige.pause && k.tempo === anzeige.tempo);
+      for (const k of filterKnoepfe) setzeKlasse(k.el, 'an', k.modus === anzeige.modus);
+      fenster.aktualisiere(z, anzeige.auswahl);
+      zeiger.aktualisiere(z, anzeige);
     },
   };
 }
