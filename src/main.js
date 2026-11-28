@@ -159,6 +159,9 @@ function bild(jetzt) {
   anzeigeAktualisieren(e);
   requestAnimationFrame(bild);
 }
+// WARUM sofort ein Bild: Bei gedrosseltem requestAnimationFrame (verdecktes Fenster) wären Leiste und Gold sonst
+// bis zum ersten Bild leer (Runde 2, Oberfläche).
+anzeigeAktualisieren();
 requestAnimationFrame(bild);
 document.getElementById('laden')?.remove();
 
