@@ -3,7 +3,7 @@
  *
  * ZWECK:   Flache Scheiben auf der Karte, hell mit dunklem Rand, als EIN InstancedMesh (1 Draw-Call). Wegpunkte
  *          klein, das Ziel größer, das Vorschau-Ende blass wie die Vorschau-Linie.
- * LIEST:   Höhenfeld (hoeheBei), Weltpunkte der Route und der Vorschau (nur lesen)
+ * LIEST:   Höhenfeld (hoeheBei), Weltpunkte der Route und der Vorschau (nur lesen), data/heere.js (MARSCH.hoechstWegpunkte)
  * LIEFERT: erstelleWegmarken(feld) → { mesh, setzeRoute(punkte | null, wegpunkte | null), setzeVorschau(punkte | null),
  *          vorBild(abstand), anzahl(), entsorge() }
  * REGEL:   Runde 4, Entscheidung 7: Wegpunkte als Weltpunkte [x, z, …], Ziel = letzter Punkt der Route. Höchstens
@@ -20,9 +20,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hoeheBei } from './hoehe.js';
 import { massstabBei, teil } from './holdings.js';
 import { ANHEBUNG } from './route.js';
+import { MARSCH } from '../../data/heere.js';
 
-/** Höchstens so viele Marker: 8 Halte (data/heere.js hoechstWegpunkte) + Vorschau-Ende, mit Reserve. */
-const KAPAZITAET = 16;
+/**
+ * Höchstens so viele Marker: Halte eines Marschs + Ziel + Vorschau-Ende.
+ * WARUM aus data/heere.js: Die Sim begrenzt die Halte (hoechstWegpunkte, das Ziel mitgezählt, Runde 4 Entscheidung 3);
+ * mit einer eigenen Zahl hier fehlten Marker, sobald die Grenze steigt. + 2 hält Ziel und Vorschau-Ende immer frei —
+ * auch wenn `wegpunkte` einmal alle hoechstWegpunkte Halte enthielte (heute höchstens einer weniger).
+ */
+const KAPAZITAET = MARSCH.hoechstWegpunkte + 2;
 /**
  * Durchmesser in Burgbreiten → Wegpunkt nah ≈ 19 px, fern ≈ 10 px bei 760 px Bildhöhe.
  * WARUM so groß: Mit 0,9 (nah ≈ 12 px) las sich der Marker im Bild nur als weißer Knick der Linie, ohne Rand.
