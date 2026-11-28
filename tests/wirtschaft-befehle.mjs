@@ -5,11 +5,13 @@
  *          stehen in tests/heere-befehle.mjs, der Abdeckungstest hier prüft beide Quellen). Ein verbotener
  *          Befehl ändert den Spielstand nicht (Prüfsumme gleich), befehl() und befehlPruefen() nennen denselben
  *          Grund, der Text passt ins HUD (1–25 Zeichen).
- * LIEFERT: pruefeBefehle(karte, lage) → gesehene Codes · pruefeAbdeckung(quellen, gesehen) · verboten · erlaubt
- * REGEL:   Fälle über Eigenschaften gesucht (erste eigene Binnenregion …), nie über feste IDs.
+ * LIEFERT: pruefeBefehle(karte, lage) → gesehene Paare · pruefeAbdeckung(quellen, gesehen) · verboten · erlaubt
+ * REGEL:   Fälle über Eigenschaften gesucht (erste eigene Binnenregion …), nie über feste IDs. `gesehen` sammelt je
+ *          verbotenem Fall das Paar „ART:CODE“ (paar() in abdeckung.mjs); die Abdeckung prüft je Code UND je Paar.
  * WARUM die Quellen mitlesen: Kommt ein neuer Code hinzu, wird der Test rot, bis es einen Fall dafür gibt.
  * WARUM alle Dateien aus src/sim mit grund('…'): Bis Runde 3 las der Test nur befehle.js und war für die Heer-Codes
  *          falsch grün (Befund Lead, Abnahme Runde 3).
+ * WARUM je Befehlsart (Pflege nach M2, Runde 4): Je Code reichte ein FREMD-Fall von BAUEN auch für MARSCHIEREN.
  */
 import { neuerZustand } from '../src/sim/zustand.js';
 import { tick } from '../src/sim/tick.js';
@@ -20,6 +22,7 @@ import { GEBAEUDE } from '../data/gebaeude.js';
 import { TAGE_PRO_MONAT } from '../data/zeit.js';
 import { pruefe } from './hilfen.mjs';
 import { klon, messGold } from './wirtschaftslauf.mjs';
+import { paar, codesJeArt, fehlendePaare } from './abdeckung.mjs';
 
 const MAX_TEXT = 25;
 const VORLAUF_JAHRE = 3;
@@ -28,7 +31,7 @@ const kosten = (s) => GEBAEUDE.find((g) => g.schluessel === s).kosten;
 
 /** Verbotener Fall: richtiger Code, gleicher Grund in beiden Funktionen, HUD-Text, Spielstand unverändert. */
 export function verboten(name, z, karte, b, code, gesehen) {
-  gesehen.add(code);
+  gesehen.add(paar(b, code));
   const vorher = summe(z);
   const p = befehlPruefen(z, karte, b);
   const r = befehl(z, karte, b);
@@ -49,7 +52,7 @@ const bau = (reich, region, gebaeude) => ({ art: 'BAUEN', reich, region, gebaeud
 const ersteEigene = (karte, z, r) => karte.regionen.find((reg) => z.besitz[reg.id] === r).id;
 const ersteFremde = (karte, z, r) => karte.regionen.find((reg) => z.besitz[reg.id] !== r).id;
 
-/** Alle Befehlsfälle der Wirtschaft. @returns {Set<string>} geprüfte Codes für den Abdeckungstest */
+/** Alle Befehlsfälle der Wirtschaft. @returns {Set<string>} geprüfte Paare „ART:CODE“ für den Abdeckungstest */
 export function pruefeBefehle(karte, lage) {
   const gesehen = new Set();
   const z0 = neuerZustand(karte, 0);
@@ -168,20 +171,30 @@ function pruefeSicht(karte, z0) {
 }
 
 /**
- * Jeder Code, der in einer der Quellen vorkommt, braucht einen verbotenen Fall.
+ * Jeder Code, der in einer der Quellen vorkommt, braucht einen verbotenen Fall — und jede Befehlsart einen Fall für
+ * jeden Code, den sie liefern kann (Paare aus den Quellen abgeleitet, abdeckung.mjs).
  * @param {{ datei: string, text: string }[]} quellen alle Dateien aus src/sim mit grund('…')
- * @param {Set<string>} gesehen Codes mit Fall (Wirtschaft + Heere)
+ * @param {Set<string>} gesehen Paare „ART:CODE“ mit Fall (Wirtschaft + Heere)
  */
 export function pruefeAbdeckung(quellen, gesehen) {
   const namen = quellen.map((q) => q.datei);
   pruefe('Abdeckung liest befehle.js und befehle-heere.js', namen.includes('befehle.js') && namen.includes('befehle-heere.js'), namen.join(', '));
+  const codesGesehen = new Set([...gesehen].map((p) => p.slice(p.indexOf(':') + 1)));
   const ohneFall = [];
   let anzahl = 0;
   for (const q of quellen) {
     const codes = new Set([...q.text.matchAll(/grund\('([A-Z_0-9]+)'/g)].map((m) => m[1]));
     anzahl += codes.size;
-    for (const c of codes) if (!gesehen.has(c)) ohneFall.push(`${c} (${q.datei})`);
+    for (const c of codes) if (!codesGesehen.has(c)) ohneFall.push(`${c} (${q.datei})`);
   }
   pruefe('jeder Grund-Code aus src/sim hat einen verbotenen Fall', anzahl > 0 && ohneFall.length === 0,
-    ohneFall.length ? `ohne Fall: ${ohneFall.join(', ')}` : `${gesehen.size} Codes in ${quellen.length} Dateien`);
+    ohneFall.length ? `ohne Fall: ${ohneFall.join(', ')}` : `${codesGesehen.size} Codes in ${quellen.length} Dateien`);
+  const a = codesJeArt(quellen);
+  pruefe('Ableitung aus src/sim: Verteiler gefunden, jede Art mit Codes, kein Code ohne Art',
+    a.fehler.length === 0 && a.ohneArt.length === 0 && a.jeArt.size > 0 && [...a.jeArt.values()].every((c) => c.size > 0),
+    [...a.fehler, ...a.ohneArt.map((c) => `ohne Art: ${c}`)].join(', '));
+  const fehlt = fehlendePaare(a, gesehen);
+  const paare = [...a.jeArt.values()].reduce((s, c) => s + c.size, 0);
+  pruefe('jede Befehlsart hat für jeden ihrer Codes einen verbotenen Fall', paare > 0 && fehlt.length === 0,
+    fehlt.length ? `ohne Fall: ${fehlt.join(', ')}` : `${paare} Paare: ${[...a.jeArt].map(([art, c]) => `${art} ${c.size}`).join(' · ')}`);
 }

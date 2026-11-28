@@ -53,8 +53,9 @@ export const GEBAEUDE = [
   },
   {
     // M2 (Runde 3): kostet genau das Startgold → an Tag 0 entweder Gutshof oder Kaserne.
+    // WARUM wirkungText ein Wort: „Truppen ausbilden“ brach die Gebäudezeile im Regionsfenster um (Testrunde 3).
     schluessel: 'kaserne', name: 'Kaserne', kosten: 300, bauTage: 90, unterhalt: 2,
-    wirkung: { art: 'keine' }, wirkungText: 'Truppen ausbilden', bedingung: null,
+    wirkung: { art: 'keine' }, wirkungText: 'Ausbildung', bedingung: null,
     erklaerung: 'Hier kannst du Truppen ausbilden, eine Ausbildung zur Zeit. Bringt selbst kein Gold.',
   },
 ];
