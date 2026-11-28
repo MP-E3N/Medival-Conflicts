@@ -104,13 +104,13 @@ function pruefeReichWaehlen(zustand, b) {
  * @param {import('./karte/erzeugen.js').Karte} karte
  * @param {any} b Befehl
  * @returns {{ ok: true } | { ok: false, grund: Grund }}
- * WARUM MARSCHIEREN vorab: Prüfen und Ausführen brauchen denselben Weg — so wird er nur einmal gesucht.
+ * WARUM MARSCHIEREN vorab: Prüfen und Ausführen brauchen denselben geplanten Marsch — so wird er nur einmal gesucht.
  */
 export function befehl(zustand, karte, b) {
   if (b && typeof b === 'object' && b.art === 'MARSCHIEREN') {
     const plan = planeMarsch(zustand, karte, b);
     if (plan.grund) return { ok: false, grund: plan.grund };
-    marschiere(zustand, b, /** @type {number[]} */ (plan.pfad));
+    marschiere(zustand, b, /** @type {import('./heere.js').Marsch} */ (plan.marsch));
     return { ok: true };
   }
   const g = befehlPruefen(zustand, karte, b);

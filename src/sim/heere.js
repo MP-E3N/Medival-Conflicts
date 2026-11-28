@@ -6,13 +6,14 @@
  *           vorhersagt (gehe).
  * LIEST:    zustand.heere, zustand.holdings[].ausbildung, zustand.besitz, zustand.reiche[].gold, data/heere.js
  * SCHREIBT: zustand.heere, zustand.naechsteHeerId, zustand.holdings[].ausbildung (Gold nie — Sold bucht wirtschaft.js)
- * LIEFERT:  heerNachId · garnison · heerZelle · neuesHeer · soldHeer · soldReich · startheerStaerke · gehe
- *           beendeAusbildungen(zustand) · bewegeHeere(zustand, karte) · desertiere(zustand)
- * REGEL:    Protokoll Runde 3, Entscheidung 3. Heer = { id, reich, staerke, region, marsch }: region ≥ 0 heißt
- *           stationiert (Garnison dieser Holding), dann ist marsch null; unterwegs ist region −1 und marsch gesetzt.
- *           Die Zelle steht nicht im Heer (sonst zwei Wahrheiten): stationiert = Hauptort-Zelle, unterwegs =
- *           marsch.pfad[marsch.schritt]. Ankunft in einer Holding mit eigener Garnison → zusammengelegt (die Garnison
- *           behält ihre ID). IDs fest und fortlaufend (naechsteHeerId), nie wiederverwendet.
+ * LIEFERT:  heerNachId · garnison · holdingAnZelle · heerZelle · setzeOrt · neuesHeer · soldHeer · soldReich
+ *           · startheerStaerke · gehe · beendeAusbildungen(zustand) · bewegeHeere(zustand, karte) · desertiere(zustand)
+ * REGEL:    Protokoll Runde 4, Entscheidungen 2–4. Heer = { id, reich, staerke, region, lager, marsch }: genau eins
+ *           ist gesetzt — region ≥ 0 (Garnison dieser Holding), lager ≥ 0 (Zelle auf freiem Feld) oder marsch.
+ *           Nur setzeOrt() schreibt diese drei Felder. Die Zelle eines Heers steht nicht doppelt im Heer: heerZelle()
+ *           ist die EINE Ortsregel. Eine Holding als Ort = ihre Hauptort-Zelle (holdingAnZelle, die EINE Regel dafür).
+ *           Ankunft in einer Holding mit eigener Garnison → zusammengelegt (die Garnison behält ihre ID).
+ *           IDs fest und fortlaufend (naechsteHeerId), nie wiederverwendet.
  * DEBUG:    `spiel.zustand.heere` · `spiel.zustand.holdings.filter((h) => h.ausbildung)`
  */
 import { SCHAR_MANN, SOLD_JE_SCHAR, STARTHEER, DESERTION_PROZENT, MARSCH } from '../../data/heere.js';
@@ -23,17 +24,18 @@ const PROZENT = 100;
 
 /**
  * @typedef {Object} Marsch
- * @property {number} ziel     Regions-ID der Ziel-Holding
- * @property {number[]} pfad   Zellen vom Start bis zur Hauptort-Zelle des Ziels
- * @property {number} schritt  Index der Zelle in `pfad`, auf der das Heer gerade steht
- * @property {number} punkte   Marschpunkte (Meter), die es seit pfad[schritt] schon gegangen ist
+ * @property {number[]} pfad       Zellen vom Start bis zum Ziel (Ziel = letzte Zelle)
+ * @property {number} schritt      Index der Zelle in `pfad`, auf der das Heer gerade steht
+ * @property {number} punkte       Marschpunkte (Meter), die es seit pfad[schritt] schon gegangen ist
+ * @property {number[]} wegpunkte  Indizes der Zwischenhalte in `pfad`, aufsteigend, alle < pfad.length − 1
  */
 
 /**
  * @typedef {Object} Heer
  * @property {number} id @property {number} reich
  * @property {number} staerke  Mann, Vielfaches von SCHAR_MANN
- * @property {number} region   Regions-ID (stationiert) oder −1 (unterwegs)
+ * @property {number} region   Regions-ID der Garnison oder −1
+ * @property {number} lager    Zelle des Feldlagers oder −1
  * @property {Marsch|null} marsch
  */
 
@@ -49,17 +51,44 @@ export function garnison(zustand, reich, region) {
   return zustand.heere.find((h) => h.reich === reich && h.region === region);
 }
 
-/** Zelle, auf der das Heer steht. @param {Heer} heer @returns {number} */
+/**
+ * Die EINE Regel „steht hier eine Holding?“: Region, deren Hauptort auf dieser Zelle liegt, sonst −1.
+ * HUD und Grafik rechnen das nie selbst (Runde 4, Entscheidung 1).
+ * @param {import('./karte/erzeugen.js').Karte} karte @param {number} zelle
+ * @returns {number} Regions-ID oder −1
+ */
+export function holdingAnZelle(karte, zelle) {
+  if (!Number.isInteger(zelle) || zelle < 0 || zelle >= karte.land.length || !karte.land[zelle]) return -1;
+  const region = karte.region[zelle];
+  return region >= 0 && karte.regionen[region].zelle === zelle ? region : -1;
+}
+
+/** Zelle, auf der das Heer steht — die EINE Ortsregel. @param {Heer} heer @returns {number} */
 export function heerZelle(karte, heer) {
-  return heer.marsch ? heer.marsch.pfad[heer.marsch.schritt] : karte.regionen[heer.region].zelle;
+  if (heer.marsch) return heer.marsch.pfad[heer.marsch.schritt];
+  return heer.lager >= 0 ? heer.lager : karte.regionen[heer.region].zelle;
+}
+
+/**
+ * Der EINE Setter für den Ort eines Heers: genau eins von region ≥ 0, lager ≥ 0, marsch ist gesetzt.
+ * WARUM ein Setter: Drei Felder für einen Zustand vertragen kein „vergessen zurückzusetzen“ — hier wirft es sofort.
+ * @param {Heer} heer @param {number} region @param {number} lager @param {Marsch|null} marsch
+ */
+export function setzeOrt(heer, region, lager, marsch) {
+  const gesetzt = (region >= 0 ? 1 : 0) + (lager >= 0 ? 1 : 0) + (marsch ? 1 : 0);
+  if (gesetzt !== 1) throw new Error(`setzeOrt: Heer ${heer.id} braucht genau einen Ort (region ${region}, lager ${lager}, marsch ${!!marsch})`);
+  heer.region = region;
+  heer.lager = lager;
+  heer.marsch = marsch;
 }
 
 /**
  * Legt ein Heer an (nächste freie ID) und hängt es hinten an — die Liste bleibt nach ID sortiert.
  * @returns {Heer}
  */
-export function neuesHeer(zustand, reich, staerke, region, marsch) {
-  const heer = { id: zustand.naechsteHeerId, reich, staerke, region, marsch };
+export function neuesHeer(zustand, reich, staerke, region, lager, marsch) {
+  const heer = { id: zustand.naechsteHeerId, reich, staerke, region: -1, lager: -1, marsch: null };
+  setzeOrt(heer, region, lager, marsch);
   zustand.naechsteHeerId += 1;
   zustand.heere.push(heer);
   return heer;
@@ -109,7 +138,7 @@ export function gehe(karte, pfad, schritt, punkte, ziel) {
 function verstaerke(zustand, reich, region, anzahl) {
   const da = garnison(zustand, reich, region);
   if (da) da.staerke += anzahl;
-  else neuesHeer(zustand, reich, anzahl, region, null);
+  else neuesHeer(zustand, reich, anzahl, region, -1, null);
 }
 
 /**
@@ -131,7 +160,22 @@ function entferne(zustand, heer) {
 }
 
 /**
- * Jedes Heer im Marsch geht einen Tag weiter (Tempo aus data/heere.js); am Ziel ist es stationiert.
+ * Ankunft am Ende des Pfads: in der Holding stationiert bzw. mit der Garnison zusammengelegt.
+ * @param {Heer} heer im Marsch, steht auf der letzten Zelle
+ */
+function komme(zustand, karte, heer) {
+  const ende = heer.marsch.pfad[heer.marsch.pfad.length - 1];
+  const region = holdingAnZelle(karte, ende);
+  if (region < 0) throw new Error(`Ankunft: Heer ${heer.id} endet auf Zelle ${ende} ohne Holding`);
+  const da = garnison(zustand, heer.reich, region);
+  if (da) {
+    da.staerke += heer.staerke;
+    entferne(zustand, heer);
+  } else setzeOrt(heer, region, -1, null);
+}
+
+/**
+ * Jedes Heer im Marsch geht einen Tag weiter (Tempo aus data/heere.js); am Ziel kommt es an (komme).
  * @param {import('./zustand.js').Zustand} zustand wird verändert
  * @param {import('./karte/erzeugen.js').Karte} karte
  */
@@ -143,15 +187,7 @@ export function bewegeHeere(zustand, karte) {
     gehe(karte, m.pfad, m.schritt, m.punkte + MARSCH.tempoMeter, stand);
     m.schritt = stand.schritt;
     m.punkte = stand.punkte;
-    if (m.schritt < m.pfad.length - 1) continue;
-    const da = garnison(zustand, heer.reich, m.ziel);
-    if (da) {
-      da.staerke += heer.staerke;
-      entferne(zustand, heer);
-    } else {
-      heer.region = m.ziel;
-      heer.marsch = null;
-    }
+    if (m.schritt >= m.pfad.length - 1) komme(zustand, karte, heer);
   }
 }
 

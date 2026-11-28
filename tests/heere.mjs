@@ -35,6 +35,8 @@ const id = (n) => karte.regionen.find((r) => r.ort === n || r.name === n).id;
 const summe = (z) => pruefsumme(JSON.stringify(z));
 const mann = (z, reich) => z.heere.filter((h) => h.reich === reich).reduce((s, h) => s + h.staerke, 0);
 const heer = (z, i) => z.heere.find((h) => h.id === i);
+/** Marschbefehl zur Holding `region` (Ziel = Hauptort-Zelle, Runde 4 Entscheidung 1). */
+const mar = (reich, h, region, anzahl) => ({ art: 'MARSCHIEREN', reich, heer: h, zelle: karte.regionen[region].zelle, anzahl });
 const LONDON = id('London');
 const ROUEN = id('Rouen');
 const ENGLAND = karte.regionen[LONDON].reich;
@@ -55,17 +57,17 @@ function szenarioEngland() {
   // Teilen (in einer Kopie)
   const teil = klon(z);
   const neueId = teil.naechsteHeerId;
-  const r = befehl(teil, karte, { art: 'MARSCHIEREN', reich: ENGLAND, heer: g.id, ziel: ROUEN, anzahl: 200 });
+  const r = befehl(teil, karte, mar(ENGLAND, g.id, ROUEN, 200));
   const t1 = heer(teil, neueId);
   pruefe('MARSCHIEREN mit anzahl 200: Garnison behält ID und S − 200, der Teil hat eine neue ID und zieht nach Rouen',
     r.ok && heer(teil, g.id).staerke === S - 200 && heer(teil, g.id).region === LONDON && t1?.staerke === 200 &&
-    t1.region === -1 && t1.marsch?.ziel === ROUEN && teil.naechsteHeerId === neueId + 1 && mann(teil, ENGLAND) === mann(z, ENGLAND),
+    t1.region === -1 && t1.marsch?.pfad.at(-1) === karte.regionen[ROUEN].zelle && teil.naechsteHeerId === neueId + 1 && mann(teil, ENGLAND) === mann(z, ENGLAND),
     `S ${S} → ${heer(teil, g.id).staerke}, Teil ${JSON.stringify(t1 && { id: t1.id, staerke: t1.staerke })}`);
   const da = tickeBis(teil, (k) => !heer(k, neueId)?.marsch);
   pruefe('Ankunft ohne Garnison: der Teil steht in Rouen und behält seine ID', da && heer(teil, neueId)?.region === ROUEN && heer(teil, neueId).staerke === 200);
   // Ganzes Heer nach Rouen, Ausbildung in London ohne Garnison
-  const vg = marschVorschau(z, karte, g.id, ROUEN);
-  befehl(z, karte, { art: 'MARSCHIEREN', reich: ENGLAND, heer: g.id, ziel: ROUEN });
+  const vg = marschVorschau(z, karte, mar(ENGLAND, g.id, ROUEN));
+  befehl(z, karte, mar(ENGLAND, g.id, ROUEN));
   const gold = z.reiche[ENGLAND].gold;
   const buch = z.reiche[ENGLAND].buch.monat.ausbildung;
   const n = z.naechsteHeerId;
@@ -83,7 +85,7 @@ function szenarioEngland() {
     heer(z, g.id)?.region === ROUEN && heer(z, g.id).staerke === S && vg.ankunftTag !== null && vg.ankunftTag < z.tag, `Vorschau Tag ${vg.ankunftTag}`);
   // Zusammenlegen
   const vorher = mann(z, ENGLAND);
-  befehl(z, karte, { art: 'MARSCHIEREN', reich: ENGLAND, heer: n, ziel: ROUEN });
+  befehl(z, karte, mar(ENGLAND, n, ROUEN));
   const weg = tickeBis(z, (k) => !heer(k, n));
   pruefe('Ankunft bei eigener Garnison: zusammengelegt, die Garnison behält ihre ID, Mann bleiben gleich',
     weg && heer(z, g.id)?.staerke === S + AUSBILDUNG.hoechstMann && heereInRegion(z, ROUEN).join() === String(g.id) && mann(z, ENGLAND) === vorher,
@@ -109,7 +111,7 @@ function szenarioSeefahrt() {
   const z = neuerZustand(karte, 0);
   const seeland = id('Seeland');
   const dk = z.heere.find((h) => h.region === seeland);
-  const v = dk ? marschVorschau(z, karte, dk.id, id('Jütland')) : null;
+  const v = dk ? marschVorschau(z, karte, mar(dk.reich, dk.id, id('Jütland'))) : null;
   pruefe('Seeland → Jütland: Weg gefunden, braucht genau 2 Überfahrten', v?.pfad?.at(-1) === karte.regionen[id('Jütland')].zelle && ueberfahrten(v.pfad) === 2,
     v?.pfad ? `${ueberfahrten(v.pfad)} Überfahrten, ${v.tage} Tage` : 'kein Weg');
   // Laufzeit-Partner: jede Vorschau eines Startheers zu jeder eigenen Region
@@ -119,7 +121,7 @@ function szenarioSeefahrt() {
     for (let ziel = 0; ziel < karte.regionen.length; ziel++) {
       if (z.besitz[ziel] !== h.reich || ziel === h.region) continue;
       const t0 = performance.now();
-      const vv = marschVorschau(z, karte, h.id, ziel);
+      const vv = marschVorschau(z, karte, mar(h.reich, h.id, ziel));
       zeiten.push(performance.now() - t0);
       ziele.push({ h, start: h.region, ziel, v: vv });
     }
@@ -141,7 +143,7 @@ function vorschauGleichTick(z, gefunden) {
   for (const h of [...z.heere]) {
     const kandidaten = gefunden.filter((x) => x.h.id === h.id && (h.reich !== ENGLAND || x.ziel === ROUEN));
     const best = kandidaten.reduce((a, b) => (!a || b.v.tage > a.v.tage ? b : a), null);
-    if (best && befehl(z, karte, { art: 'MARSCHIEREN', reich: h.reich, heer: h.id, ziel: best.ziel }).ok) erwartet.set(h.id, best.v.ankunftTag);
+    if (best && befehl(z, karte, mar(h.reich, h.id, best.ziel)).ok) erwartet.set(h.id, best.v.ankunftTag);
   }
   const ankunft = new Map();
   let wanderndeVorhersage = 0;

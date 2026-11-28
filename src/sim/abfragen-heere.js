@@ -5,26 +5,31 @@
  *           zwei Tagen (Gleiten). Alles nach demselben Marschgesetz wie der Tick (heere.js: gehe).
  * LIEST:    zustand (heere, holdings, besitz, reiche, tag), karte, src/sim/wege.js, data/heere.js
  * SCHREIBT: nichts
- * LIEFERT:  holdingPunkt(k, id) → { x, z }
+ * LIEFERT:  holdingPunkt(k, id) → { x, z } · holdingAnZelle(k, zelle) → Region | −1 (aus heere.js)
  *           heereDesReichs(z, reich) → Heer-IDs · heereInRegion(z, region) → IDs der dort stationierten Heere
- *           heerInfo(z, k, id) → { id, reich, staerke, sold, region, ziel, ankunftTag, tage, pfad } | null
+ *           heerInfo(z, k, id) → { id, reich, staerke, sold, lage, region, lager, zielZelle, zielHolding, wegpunkte,
+ *             ankunftTag, tage, pfad } | null
  *           ausbildungDerRegion(z, k, id, reich = Spieler) → { kaserne, laufend, tage, optionen }
- *           marschVorschau(z, k, heer, ziel) → { grund, tage, ankunftTag, pfad }
- *           heereAnsicht(z, k) → [{ id, reich, staerke, region, ziel, weg: [x, z, …] }]
+ *           marschVorschau(z, k, befehl) → { grund, tage, ankunftTag, pfad }
+ *           heereAnsicht(z, k) → [{ id, reich, staerke, region, lager, zielZelle, weg: [x, z, …] }]
  *           heerPosition(z, k, id, tagesAnteil, ziel?) → { x, z, richtung } | null
- * REGEL:    Protokoll Runde 3, Entscheidungen 3–5. Ein stationiertes Heer und seine Burg stehen am holdingPunkt;
- *           ein Heer im Marsch zwischen den Zellmitten seines Pfads. `weg` geht vom Stand bei Tagesbeginn bis zum
- *           Stand nach dem nächsten Tick → Ende(weg an Tag t) = Anfang(weg an Tag t + 1).
- * WARUM nur bei Änderung abfragen: marschVorschau sucht einen Weg (≤ 5 ms im eigenen Reich) — je Zielregion merken,
- *           nie je Bild. heereAnsicht einmal je Tag und nach jedem Befehl.
+ * REGEL:    Protokoll Runde 3, Entscheidungen 3–5; Runde 4, Entscheidung 6. Ein stehendes Heer (Garnison oder Lager)
+ *           steht auf der Mitte seiner Zelle (heerZelle) — bei der Garnison ist das der holdingPunkt; ein Heer im
+ *           Marsch zwischen den Zellmitten seines Pfads. `weg` geht vom Stand bei Tagesbeginn bis zum Stand nach dem
+ *           nächsten Tick → Ende(weg an Tag t) = Anfang(weg an Tag t + 1). Es gibt kein Feld `ziel` mehr: Wer es
+ *           liest, bekommt undefined und soll laut scheitern statt still falsch zu rechnen (Entscheidung 1).
+ * WARUM nur bei Änderung abfragen: marschVorschau sucht einen Weg (Median 0,07 ms, schlimmster Fall ≈ 8 ms) — je
+ *           Zelle merken und gedrosselt rufen, nie je Bild. heereAnsicht einmal je Tag und nach jedem Befehl.
  * DEBUG:    `heereAnsicht(spiel.zustand, spiel.karte)` · `heerInfo(spiel.zustand, spiel.karte, 0)`
  */
 import { MARSCH, AUSBILDUNG, SCHAR_MANN } from '../../data/heere.js';
-import { heerNachId, soldHeer, gehe } from './heere.js';
+import { heerNachId, heerZelle, holdingAnZelle, soldHeer, gehe } from './heere.js';
 import { restKosten, schrittKosten } from './wege.js';
 import { planeMarsch, ausbildungsKosten } from './befehle-heere.js';
 import { befehlPruefen } from './befehle.js';
 import { klemme } from '../kern/mathe.js';
+
+export { holdingAnZelle };
 
 /** Schlüssel der Kaserne in data/gebaeude.js. */
 const KASERNE = 'kaserne';
@@ -42,50 +47,71 @@ export function holdingPunkt(karte, id) {
   return karte.zelleZuWelt(karte.regionen[id].zelle);
 }
 
-/** @returns {number[]} IDs aller Heere eines Reichs (stationiert und unterwegs), nach ID */
+/** @returns {number[]} IDs aller Heere eines Reichs (stationiert, im Lager und unterwegs), nach ID */
 export function heereDesReichs(zustand, reich) {
   return zustand.heere.filter((h) => h.reich === reich).map((h) => h.id);
 }
 
-/** @returns {number[]} IDs der in dieser Holding stationierten Heere (in M2 höchstens eins je Reich) */
+/** @returns {number[]} IDs der in dieser Holding stationierten Heere (Garnisonen; höchstens eins je Reich) */
 export function heereInRegion(zustand, region) {
   return zustand.heere.filter((h) => h.region === region).map((h) => h.id);
 }
 
-/** Tage bis zur Ankunft vom Stand (schritt, punkte) aus; mindestens 1 (angekommen wird im nächsten Tick). */
+/**
+ * Tage bis zur Ankunft vom Stand (schritt, punkte) aus; mindestens 1 (angekommen wird im nächsten Tick).
+ * WARUM geschlossen statt Tag für Tag mit gehe: gehe legt je Tick genau tempoMeter drauf, und der Rest eines Schritts
+ * läuft in den nächsten weiter (nichts wird je Tag gerundet) → nach k Ticks sind k × tempoMeter gegangen, die Ankunft
+ * fällt in den Tick ⌈Rest / tempoMeter⌉ (Abnahme Runde 3: 26 von 26 gleich). Das gilt über Wegpunkte hinweg nur,
+ * weil sie kein Halt sind (Runde 4, Entscheidung 3). Mindestens 1: Ein Pfad aus nur einer Zelle (Halt an der
+ * aktuellen Zelle) hat Rest ≤ 0, angekommen wird trotzdem erst im nächsten Tick.
+ */
 function tageBisAnkunft(karte, pfad, schritt, punkte) {
   return Math.max(1, Math.ceil(restKosten(karte, pfad, schritt, punkte) / MARSCH.tempoMeter));
+}
+
+/** @returns {'stationiert'|'lager'|'marsch'} */
+function lageVon(heer) {
+  if (heer.marsch) return 'marsch';
+  return heer.lager >= 0 ? 'lager' : 'stationiert';
 }
 
 // ── Ein Heer ─────
 
 /**
- * @returns {{ id: number, reich: number, staerke: number, sold: number, region: number, ziel: number,
+ * @returns {{ id: number, reich: number, staerke: number, sold: number, lage: 'stationiert'|'lager'|'marsch',
+ *   region: number, lager: number, zielZelle: number, zielHolding: number, wegpunkte: number[],
  *   ankunftTag: number|null, tage: number, pfad: number[] } | null}
- *   region −1 = unterwegs; ziel −1 = stationiert; pfad = restliche Zellen ab der aktuellen (stationiert: leer)
+ *   region = Garnison oder −1 · lager = Zelle des Feldlagers oder −1 · zielZelle = letzte Zelle des Marschs (−1 =
+ *   steht) · zielHolding = Region am Ziel (Hauptort-Zelle) oder −1 (Feld/steht) · wegpunkte = Zellen der noch offenen
+ *   Zwischenhalte (ohne Ziel) · tage/ankunftTag bis zum Endziel · pfad = restliche Zellen ab der aktuellen (steht: leer)
  */
 export function heerInfo(zustand, karte, id) {
   const heer = heerNachId(zustand, id);
   if (!heer) return null;
   const m = heer.marsch;
   const tage = m ? tageBisAnkunft(karte, m.pfad, m.schritt, m.punkte) : 0;
+  const zielZelle = m ? m.pfad[m.pfad.length - 1] : -1;
   return {
-    id: heer.id, reich: heer.reich, staerke: heer.staerke, sold: soldHeer(heer.staerke), region: heer.region,
-    ziel: m ? m.ziel : -1, ankunftTag: m ? zustand.tag + tage : null, tage, pfad: m ? m.pfad.slice(m.schritt) : [],
+    id: heer.id, reich: heer.reich, staerke: heer.staerke, sold: soldHeer(heer.staerke), lage: lageVon(heer),
+    region: heer.region, lager: heer.lager, zielZelle, zielHolding: m ? holdingAnZelle(karte, zielZelle) : -1,
+    wegpunkte: m ? m.wegpunkte.filter((i) => i > m.schritt).map((i) => m.pfad[i]) : [],
+    ankunftTag: m ? zustand.tag + tage : null, tage, pfad: m ? m.pfad.slice(m.schritt) : [],
   };
 }
 
 /**
- * Was ein Marsch dieses Heers zur Holding `ziel` ergäbe (Hinweis am Mauszeiger). Prüft aus Sicht des Besitzers.
+ * Was der Marschbefehl `befehl` ergäbe (Hinweis am Mauszeiger) — derselbe Befehl wie beim Rechtsklick.
+ * @param {{ art: 'MARSCHIEREN', reich: number, heer: number, zelle: number, anhaengen?: boolean, anzahl?: number }} befehl
  * @returns {{ grund: import('./grund.js').Grund|null, tage: number, ankunftTag: number|null, pfad: number[]|null }}
+ *   tage/ankunftTag gesamt bis zum neuen Ende · pfad = nur die neue Etappe (Zellen)
  */
-export function marschVorschau(zustand, karte, heer, ziel) {
-  const h = heerNachId(zustand, heer);
-  // Ohne Heer irgendein gültiges Reich, damit der Grund HEER lautet und nicht REICH.
-  const plan = planeMarsch(zustand, karte, { art: 'MARSCHIEREN', reich: h ? h.reich : 0, heer, ziel });
-  if (plan.grund || !plan.pfad) return { grund: plan.grund, tage: 0, ankunftTag: null, pfad: null };
-  const tage = tageBisAnkunft(karte, plan.pfad, 0, 0);
-  return { grund: null, tage, ankunftTag: zustand.tag + tage, pfad: plan.pfad };
+export function marschVorschau(zustand, karte, befehl) {
+  if (!befehl || befehl.art !== 'MARSCHIEREN') throw new Error('marschVorschau: braucht einen MARSCHIEREN-Befehl');
+  const plan = planeMarsch(zustand, karte, befehl);
+  if (plan.grund || !plan.marsch) return { grund: plan.grund, tage: 0, ankunftTag: null, pfad: null };
+  const m = plan.marsch;
+  const tage = tageBisAnkunft(karte, m.pfad, m.schritt, m.punkte);
+  return { grund: null, tage, ankunftTag: zustand.tag + tage, pfad: m.pfad.slice(plan.etappe) };
 }
 
 /**
@@ -133,17 +159,19 @@ function punktAufPfad(karte, pfad, schritt, punkte, ziel) {
 
 /**
  * Tagesstrecke jedes Heers für die Grafik: Anfang = Stand jetzt, Ende = Stand nach dem nächsten Tick, dazwischen
- * die Zellmitten, durch die es kommt. Stationiert: nur der holdingPunkt ([x, z]).
- * @returns {{ id: number, reich: number, staerke: number, region: number, ziel: number, weg: number[] }[]}
+ * die Zellmitten, durch die es kommt. Steht es (Garnison oder Lager): nur die Mitte seiner Zelle ([x, z]).
+ * @returns {{ id: number, reich: number, staerke: number, region: number, lager: number, zielZelle: number,
+ *   weg: number[] }[]}
  */
 export function heereAnsicht(zustand, karte) {
   const stand = { schritt: 0, punkte: 0 };
   const punkt = { x: 0, z: 0, richtung: 0 };
   return zustand.heere.map((heer) => {
     const m = heer.marsch;
-    const eintrag = { id: heer.id, reich: heer.reich, staerke: heer.staerke, region: heer.region, ziel: m ? m.ziel : -1, weg: [] };
+    const eintrag = { id: heer.id, reich: heer.reich, staerke: heer.staerke, region: heer.region, lager: heer.lager,
+      zielZelle: m ? m.pfad[m.pfad.length - 1] : -1, weg: [] };
     if (!m) {
-      const p = holdingPunkt(karte, heer.region);
+      const p = karte.zelleZuWelt(heerZelle(karte, heer));
       eintrag.weg.push(p.x, p.z);
       return eintrag;
     }
@@ -174,7 +202,7 @@ export function heerPosition(zustand, karte, id, tagesAnteil, ziel = { x: 0, z: 
   if (!heer) return null;
   const m = heer.marsch;
   if (!m) {
-    const p = holdingPunkt(karte, heer.region);
+    const p = karte.zelleZuWelt(heerZelle(karte, heer));
     ziel.x = p.x;
     ziel.z = p.z;
     return ziel;

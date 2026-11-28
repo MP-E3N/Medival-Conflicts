@@ -8,7 +8,7 @@
  * SCHREIBT: nur den neuen Zustand
  * REGEL:    PROJEKT.md „Schnittstellen → Spielstand“. Reines JSON (speicherbar), Verweise nur über IDs, nur ganze
  *           Zahlen. Ändern dürfen ihn nur tick.js und befehle.js — nie Grafik oder Oberfläche. Gold nur über kasse.js.
- *           v3 ohne Umwandlung alter Stände (Laden kommt in M5, Protokoll Runde 3, Entscheidung 9).
+ *           v4 ohne Umwandlung alter Stände (Laden kommt in M5, Protokoll Runde 3, Entscheidung 9; Runde 4, Entscheidung 2).
  * DEBUG:    `JSON.stringify(spiel.zustand).length` · `spiel.zustand.reiche[spiel.zustand.spieler]` · `spiel.zustand.heere`
  */
 import { lageDerKarte } from './lage.js';
@@ -17,8 +17,11 @@ import { bilanzReich } from './abfragen.js';
 import { neuesHeer, startheerStaerke } from './heere.js';
 import { START_GOLD } from '../../data/wirtschaft.js';
 
-/** Format des Spielstands (bei jeder Formatänderung +1). v2 = Runde 2: Kasse, Hauptstadt, Holdings. v3 = Runde 3: Heere. */
-export const SPIELSTAND_VERSION = 3;
+/**
+ * Format des Spielstands (bei jeder Formatänderung +1). v2 = Runde 2: Kasse, Hauptstadt, Holdings. v3 = Runde 3:
+ * Heere. v4 = Runde 4: Heer { region, lager, marsch } (genau eins gesetzt), Marsch ohne `ziel`, mit `wegpunkte`.
+ */
+export const SPIELSTAND_VERSION = 4;
 
 /**
  * @typedef {Object} Bau
@@ -82,7 +85,7 @@ export function neuerZustand(karte, spielerReich) {
   // Startheer in der Hauptstadt, Größe nach den Einnahmen an Tag 0 (Runde 3, Entscheidung 3)
   for (const r of karte.reiche) {
     const hauptstadt = zustand.reiche[r.id].hauptstadt;
-    if (hauptstadt >= 0) neuesHeer(zustand, r.id, startheerStaerke(bilanzReich(zustand, karte, r.id).einnahmen), hauptstadt, null);
+    if (hauptstadt >= 0) neuesHeer(zustand, r.id, startheerStaerke(bilanzReich(zustand, karte, r.id).einnahmen), hauptstadt, -1, null);
   }
   return zustand;
 }

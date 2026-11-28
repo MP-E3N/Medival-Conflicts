@@ -49,7 +49,7 @@ function befehleDesTags(z, karte, eigene) {
     if (heer.staerke < 2 * SCHAR_MANN || own.length < 2) continue;
     const ziel = own[(own.indexOf(heer.region) + 1 + Math.floor(z.tag / MARSCH_TAKT)) % own.length];
     if (ziel === heer.region) continue;
-    const r = befehl(z, karte, { art: 'MARSCHIEREN', reich: heer.reich, heer: heer.id, ziel, anzahl: Math.floor(heer.staerke / 2 / SCHAR_MANN) * SCHAR_MANN });
+    const r = befehl(z, karte, { art: 'MARSCHIEREN', reich: heer.reich, heer: heer.id, zelle: karte.regionen[ziel].zelle, anzahl: Math.floor(heer.staerke / 2 / SCHAR_MANN) * SCHAR_MANN });
     if (r.ok) m0.maersche++;
   }
 }
@@ -83,7 +83,7 @@ const gleich = (ax, az, bx, bz) => Math.abs(ax - bx) <= GLEICH_KM && Math.abs(az
 
 /** Ende(weg vor dem Tick) = Anfang(weg nach dem Tick); heerPosition(…, 0 / 1) = Anfang / Ende von weg. */
 function vergleicheWege(z, karte, vorher, nachher, m) {
-  if (vorher.some((e) => e.ziel >= 0)) m.ansichtTageMitMarsch++;
+  if (vorher.some((e) => e.zielZelle >= 0)) m.ansichtTageMitMarsch++;
   const nach = new Map(nachher.map((e) => [e.id, e]));
   for (const a of vorher) {
     const b = nach.get(a.id);
@@ -93,7 +93,7 @@ function vergleicheWege(z, karte, vorher, nachher, m) {
   }
   const p = { x: 0, z: 0, richtung: 0 };
   for (const b of nachher) {
-    if (b.ziel < 0) continue;
+    if (b.zielZelle < 0) continue;
     const n = b.weg.length;
     heerPosition(z, karte, b.id, 0, p);
     const anfang = gleich(p.x, p.z, b.weg[0], b.weg[1]);
