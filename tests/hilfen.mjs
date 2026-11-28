@@ -17,6 +17,16 @@ export function pruefe(name, bedingung, info = '') {
   else { fehler++; console.log(`  FEHLER  ${name}${info ? `  (${info})` : ''}`); }
 }
 
+/**
+ * Zwischenzeile in der Ausgabe, wenn eine Testdatei Fälle aus einer anderen Datei mitlaufen lässt.
+ * WARUM: Die Heer-Befehle laufen in wirtschaft.mjs (ein Abdeckungstest für alle Codes) und standen bis Runde 4
+ *        ohne Kennzeichen unter „wirtschaft“ (Kann-Befund Abnahme Runde 3).
+ * @param {string} titel
+ */
+export function abschnitt(titel) {
+  console.log(`  ── ${titel} ──`);
+}
+
 /** @param {string} datei */
 export function bericht(datei) {
   console.log(`${datei}: ${ok} ok · ${fehler} FEHLER`);

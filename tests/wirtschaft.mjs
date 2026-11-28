@@ -19,10 +19,11 @@ import { lageDerKarte, datenFehlerWirtschaft } from '../src/sim/lage.js';
 import { pruefsumme } from '../src/kern/pruefsumme.js';
 import { GEBAEUDE } from '../data/gebaeude.js';
 import { TAGE_PRO_MONAT } from '../data/zeit.js';
-import { pruefe, bericht } from './hilfen.mjs';
+import { pruefe, bericht, abschnitt } from './hilfen.mjs';
 import { lauf, klon, summeBuch, messGold, MAX_AMORT_MONATE } from './wirtschaftslauf.mjs';
 import { pruefeBefehle, pruefeAbdeckung } from './wirtschaft-befehle.mjs';
 import { pruefeHeerBefehle } from './heere-befehle.mjs';
+import { pruefeAbleitung } from './abdeckung.mjs';
 
 const JAHRE = 10;
 const RUNDREISE_JAHR = 5;
@@ -102,9 +103,14 @@ pruefe('kartenWerte Ausgaben: fremde Regionen null, eigene eine Zahl', w.length 
 const SIM = new URL('../src/sim/', import.meta.url);
 const quellen = readdirSync(SIM).filter((d) => d.endsWith('.js'))
   .map((datei) => ({ datei, text: readFileSync(new URL(datei, SIM), 'utf8') })).filter((q) => q.text.includes("grund('"));
+abschnitt('Befehle der Wirtschaft (wirtschaft-befehle.mjs)');
 const gesehen = pruefeBefehle(karte, lage);
+abschnitt('Befehle der Heere (heere-befehle.mjs, läuft hier wegen der gemeinsamen Abdeckung)');
 pruefeHeerBefehle(karte, gesehen);
+abschnitt('Abdeckung je Code und je Befehlsart (abdeckung.mjs)');
+pruefeAbleitung();
 pruefeAbdeckung(quellen, gesehen);
+abschnitt('Balance der Wirtschaft');
 
 // ── Balance: Amortisation GEMESSEN je Bauplatz ─────
 // MESSAUFBAU: Kosten = Golddifferenz bei befehl(); Netto = Monatsbuchung des Besitzers mit − ohne das Gebäude.

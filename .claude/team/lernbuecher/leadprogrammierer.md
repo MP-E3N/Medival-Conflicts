@@ -19,6 +19,9 @@
     `git checkout` — sonst löscht das Zurücksetzen die eigene Arbeit. Eine kaputte Ordnung kann Suchen endlos machen.
 12. **Eine Prüfsumme schützt nur, was das Ergebnis ändert:** Wer eine Hilfe umbaut, prüft sie zusätzlich direkt
     (eigener Test), denn der Aufrufer kann Fehler der Hilfe verdecken.
+13. **Teuer sind die Ziele, die es nicht gibt:** Eine Suche kostet am meisten, wenn sie scheitert (sie flutet
+    alles). Billige Vorabprüfungen gehören vor die Suche, und die Messung braucht die Fehlfälle. Eine Kostenfunktion
+    wirft bei unmöglichen Eingaben, statt eine Zahl zu raten.
 
 ## Einträge
 (Beobachtung → Ursache → Änderung → Messung → Lehre)
@@ -82,3 +85,36 @@
 - **Lehre:** Eine Prüfsumme über das Ergebnis schützt die Hilfe darunter nur so weit, wie der Aufrufer sie
   ausnutzt. A* der Spielmechanik wird von der Gleichstandsregel abhängen, die Karte nicht. Deshalb braucht jede
   Hilfe in `src/kern/` einen eigenen Test.
+
+### 2026-11-28 · Runde 4 · Frühwarnung M2b (freie Bewegung, Wegpunkte)
+- **Beobachtung:** (1) `schrittKosten(c, c)` liefert 11.132 m statt eines Fehlers. (2) Die Vorschau zu einer
+  eigenen Zelle kostet im Median 0,07 ms, zu einer fremden Zelle aber 18 ms und zu einer Meerzelle bis 9,3 ms.
+- **Ursache:** (1) `sx = sy = 0` fällt in den Zweig „gerader Schritt“ (`dz`). Wer Etappen ohne `slice(1)`
+  aneinanderhängt, zahlt je Naht still einen halben Tag. (2) Eine scheiternde Suche flutet alles Erreichbare,
+  und das Meer ist immer passierbar.
+- **Änderung:** Gemeldet: Bei `von === nach` muss die Funktion werfen (Spielmechanik); Test „keine zwei gleichen
+  Zellen hintereinander“ (Prüfer). MEER, FREMD und WEGPUNKTE werden vor `sucheWeg` geprüft. Drossel in
+  `heerauswahl.js` (je Zellwechsel, ≤ 1 Suche je Bild, ≤ alle 50 ms).
+- **Messung:** 4.640 Suchen über alle 33 Reiche: Median 0,07 ms, p95 0,67 ms, Max 6,7 ms (Almohaden). 9 Etappen:
+  331 Zellen, 2 KB JSON. Alle 100 Hauptort-Zellen sind eindeutig, liegen auf Land und in der eigenen Region.
+- **Lehre:** Bei Suchen die Fehlfälle mitmessen, nicht nur die Treffer. Und eine Kostenfunktion, die bei einer
+  unmöglichen Eingabe eine plausible Zahl liefert, ist gefährlicher als eine, die wirft.
+
+### 2026-11-28 · Pflege 3 nach M2 · Abdeckung je Befehlsart
+- **Beobachtung:** Der Abdeckungstest je Code war grün, obwohl MARSCHIEREN keinen eigenen FREMD-Fall hatte
+  (Mutationsprobe: beide FREMD-Fälle des Marschs gestrichen → je Code weiter grün).
+- **Ursache:** FREMD aus BAUEN und AUSBILDEN zählte für jede Art mit. Die Paare „Art × Code“ standen nirgends.
+- **Änderung:** `tests/abdeckung.mjs` leitet die Paare aus den Quellen ab: Verteiler `befehlPruefen`, Zweige
+  `b.art === 'X') return f(`, Codes von f transitiv. Ein Code ohne Art macht den Test rot. `verboten()` sammelt
+  „ART:CODE“. Dazu ein eigener Selbsttest mit erfundenen Quellen. Zwischenzeilen in der Ausgabe;
+  Kaserne-Text „Ausbildung“.
+- **Messung:** 28 Paare (BAUEN 10, REICH_WAEHLEN 4, AUSBILDEN 7, MARSCHIEREN 7), alle belegt. Tests 328 → 335,
+  2,7 s; Regeln 15 ok, 0 Warnungen. Mutationen:
+  - FREMD-Fälle des Marschs weg → nur der Test je Art rot.
+  - Transitivität aus → 4 rot.
+  - Klammern ohne Text-Leeren → 2 rot, nur im Selbsttest.
+  - Paar ohne Art → 1 rot.
+  - Verteiler-Zweige nicht gelesen → 5 rot.
+- **Lehre:** „Klammern ohne Text-Leeren“ sah nur der Selbsttest, denn die echten Quellen haben keine Klammer im
+  Text. Regel 12 gilt auch für Testhilfen: Eine Ableitung über echte Quellen beweist nur, was diese Quellen
+  zufällig enthalten.
