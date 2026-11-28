@@ -4,7 +4,7 @@
  * ZWECK:   Küstensaum des Meeres (meer.js) und Ankerpunkte der Schilder (schilder.js): ein Name steht dort,
  *          wo das Gebiet am weitesten von seiner Grenze entfernt ist — nicht am Hauptort (dort steht die Burg)
  *          und nicht am Schwerpunkt (der liegt bei Sichelformen außerhalb).
- * LIEFERT: kuestenAbstand(breite, hoehe, land, grenze) · innersteZellen(breite, hoehe, kennung, anzahl, dx, dz, meide?)
+ * LIEFERT: kuestenAbstand(breite, hoehe, land, grenze) · innersteZellen(breite, hoehe, kennung, anzahl, dx, dz, hindernisse?)
  * REGEL:   Kein three, kein DOM → in Node testbar. Liest nur, was übergeben wird.
  */
 
@@ -46,11 +46,11 @@ export function kuestenAbstand(breite, hoehe, land, grenze) {
  * @param {Int32Array} kennung je Zelle, −1 = gehört zu keinem Gebiet
  * @param {number} anzahl Kennungen 0 … anzahl−1
  * @param {number} dx km je Zelle in x @param {number} dz km je Zelle in z
- * @param {Int32Array} [meide] je Kennung eine Zelle, von der der Anker Abstand halten soll (−1 = keine);
- *   gewertet wird dann min(Grenzabstand, Abstand zu dieser Zelle) — so rückt ein Name von der Burg weg.
+ * @param {ArrayLike<number>} [hindernisse] Zellen, von denen der Anker wie von einer Grenze Abstand hält
+ *   (z. B. die Burgen) — so steht ein Name nicht auf einer Burg. −1-Einträge werden übergangen.
  * @returns {{ zelle: Int32Array, abstand: Float32Array, flaeche: Int32Array }} zelle −1 = Gebiet leer
  */
-export function innersteZellen(breite, hoehe, kennung, anzahl, dx, dz, meide) {
+export function innersteZellen(breite, hoehe, kennung, anzahl, dx, dz, hindernisse) {
   const n = breite * hoehe;
   const d = new Float32Array(n).fill(Infinity);
   const dd = Math.hypot(dx, dz);
@@ -64,6 +64,8 @@ export function innersteZellen(breite, hoehe, kennung, anzahl, dx, dz, meide) {
       d[i] = Math.min(dx, dz) / 2;
     }
   }
+  // Hindernisse (z. B. Burgen) zählen wie Grenzpunkte: der Anker hält auch von ihnen Abstand.
+  if (hindernisse) for (const c of hindernisse) if (c >= 0 && kennung[c] >= 0) d[c] = 0;
   // Vorwärts (links, oben) und rückwärts (rechts, unten); nur innerhalb derselben Kennung weiterreichen.
   const vor = [[-1, 0, dx], [-1, -1, dd], [0, -1, dz], [1, -1, dd]];
   const rueck = [[1, 0, dx], [1, 1, dd], [0, 1, dz], [-1, 1, dd]];
@@ -77,14 +79,7 @@ export function innersteZellen(breite, hoehe, kennung, anzahl, dx, dz, meide) {
     const k = kennung[i];
     if (k < 0 || k >= anzahl) continue;
     flaeche[k]++;
-    let wert = d[i];
-    const m = meide ? meide[k] : -1;
-    if (m >= 0) {
-      const ax = ((i % breite) - (m % breite)) * dx;
-      const az = (Math.floor(i / breite) - Math.floor(m / breite)) * dz;
-      wert = Math.min(wert, Math.hypot(ax, az));
-    }
-    if (wert > abstand[k] || zelle[k] < 0) { abstand[k] = wert; zelle[k] = i; }
+    if (d[i] > abstand[k] || zelle[k] < 0) { abstand[k] = d[i]; zelle[k] = i; }
   }
   return { zelle, abstand, flaeche };
 }
