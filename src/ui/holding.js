@@ -20,7 +20,6 @@ import { befehlPruefen } from '../sim/befehle.js';
 import { datumText } from '../sim/kalender.js';
 import { GEBAEUDE } from '../../data/gebaeude.js';
 import { ERTRAGSPOSTEN } from '../../data/wirtschaft.js';
-import { TAGE_PRO_MONAT } from '../../data/zeit.js';
 import { goldText, saldoText, zahlText } from '../kern/format.js';
 import { baue, setzeText, setzeKlasse, setzeVerborgen, setzeStil } from './dom.js';
 
@@ -33,12 +32,15 @@ const PROZENT = 100;
 /** Zeile der Ertrags-Aufschlüsselung je Posten-Art (Grundertrag + Gebäude), einmal gebaut. */
 const ERTRAGS_ARTEN = [...Object.entries(ERTRAGSPOSTEN), ...GEBAEUDE.map((g) => [g.schluessel, g.name])];
 
-/** Gebäudezeile (Vorlage, einmal je Typ). */
+/**
+ * Gebäudezeile (Vorlage, einmal je Typ). Die `title`-Texte setzt das Programm per DOM, nicht hier.
+ * WARUM: Ein Text aus data/ mit „"“ oder „<“ würde in der Vorlage das HTML zerbrechen; per DOM bleibt er Text.
+ */
 const gebaeudeZeile = (g) => `
   <li data-g="${g.schluessel}">
-    <span class="name" title="${g.erklaerung}">${g.name}</span><span class="wirkung"></span>
+    <span class="name">${g.name}</span><span class="wirkung"></span>
     <span class="tat">
-      <button class="bauen" title="Kosten ${goldText(g.kosten)} Gold · Unterhalt ${saldoText(-g.unterhalt)} Gold/Monat · Bauzeit ${zahlText(g.bauTage / TAGE_PRO_MONAT)} Monate">Bauen ${goldText(g.kosten)}</button>
+      <button class="bauen">Bauen ${goldText(g.kosten)}</button>
       <span class="balken"><i></i></span><span class="haken" title="Steht">✓</span>
     </span>
     <span class="grund"></span>
@@ -69,6 +71,7 @@ export function erstelleHolding(eltern, karte, aktionen, nachBefehl) {
   const zeilen = GEBAEUDE.map((g) => {
     const li = /** @type {HTMLElement} */ (el.querySelector(`li[data-g="${g.schluessel}"]`));
     const teil = (sel) => /** @type {HTMLElement} */ (li.querySelector(sel));
+    teil('.name').title = g.erklaerung;
     return { li, wirkung: teil('.wirkung'), knopf: teil('.bauen'), balken: teil('.balken'), fuellung: teil('.balken i'), haken: teil('.haken'), grund: teil('.grund') };
   });
 
@@ -106,6 +109,9 @@ export function erstelleHolding(eltern, karte, aktionen, nachBefehl) {
       setzeText(zl.wirkung, unmoeglich ? '' : g.wirkung);
       setzeVerborgen(zl.knopf, g.stand !== 'frei' || unmoeglich);
       setzeKlasse(zl.knopf, 'gesperrt', code !== '');
+      // Bauzeit aus der Abfrage (bauMonate), nicht selbst gerechnet — eine Rechnung, eine Stelle (CODESTIL §5).
+      const titel = `Kosten ${goldText(g.kosten)} Gold · Unterhalt ${saldoText(-g.unterhalt)} Gold/Monat · Bauzeit ${zahlText(g.bauMonate)} Monate`;
+      if (zl.knopf.title !== titel) zl.knopf.title = titel;
       setzeVerborgen(zl.balken, g.stand !== 'imBau');
       setzeVerborgen(zl.haken, g.stand !== 'fertig');
       if (g.stand === 'imBau') setzeStil(zl.fuellung, 'width', `${Math.round(g.fortschritt * PROZENT)}%`);

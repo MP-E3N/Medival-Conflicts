@@ -4,7 +4,7 @@
  *
  * ZWECK:   EINE Stelle, die aus Modus, Besitz, Werten und Spieler die Farbe jeder Region bestimmt. faerbung.js
  *          schreibt das Ergebnis nur noch in die 256-Texel-Textur.
- * LIEFERT: WERTE_MODI · stufenGrenzen(werte) · brauchtNeueGrenzen(werte, grenzen) · stufeVon(wert, grenzen) ·
+ * LIEFERT: WERTE_MODI · TABELLE_GROESSE · TABELLE_LEER · stufenGrenzen(werte) · brauchtNeueGrenzen(werte, grenzen) · stufeVon(wert, grenzen) ·
  *          stufenFarben(skala) · schreibeFarbtabelle(daten, lage)
  * REGEL:   Kein three, kein DOM → in Node testbar. Farben nie Rot/Grün (Bedeutungsfarben) und nie Gold
  *          (HUD-Akzent, Kirchenstaat). Alpha jeder Region = Reichs-ID (der Shader erkennt daran Reichsgrenzen).
@@ -39,7 +39,13 @@ const OHNE_WERT = hexZuRgb('#c4c2bd');
 const OHNE_REICH = hexZuRgb('#8e8c80');
 /** Helligkeitsstreuung der Regionen eines Reichs (±) im Filter Reiche, damit Nachbarregionen unterscheidbar sind. */
 const REGION_STREUUNG = 0.08;
-const KEIN_REICH = 255;
+/**
+ * Größe der Farbtabelle: ein Texel je Regions-ID (8 Bit im Rot-Kanal der Zell-Textur) → 256 Einträge. Der letzte
+ * Eintrag (TABELLE_LEER) steht für „keine Region“ in der Zell-Textur und für „kein Reich“ im Alpha der Tabelle.
+ * WARUM hier und exportiert: faerbung.js legt die Textur an, diese Datei füllt sie — beide meinen dieselbe Größe.
+ */
+export const TABELLE_GROESSE = 256;
+export const TABELLE_LEER = TABELLE_GROESSE - 1;
 
 /**
  * Stufengrenzen aus den Werten: vier Schwellen (Quintile) und das Maximum.
@@ -80,7 +86,7 @@ export function stufenFarben(modus) {
 
 /**
  * Schreibt die Farbe jeder Region (RGBA, Index = Regions-ID) in `daten`.
- * @param {Uint8Array} daten 256 × 4 Byte
+ * @param {Uint8Array} daten TABELLE_GROESSE × 4 Byte
  * @param {{ modus: string, besitz: number[], reichRgb: number[][], spieler: number,
  *   werte: Record<string, (number|null)[]|null>, grenzen: Record<string, any>, farben: Record<string, number[][]> }} lage
  */
@@ -88,7 +94,7 @@ export function schreibeFarbtabelle(daten, lage) {
   const { modus, besitz, reichRgb, spieler } = lage;
   const wertModus = WERTE_MODI.includes(modus);
   const werte = wertModus ? lage.werte[modus] : null;
-  for (let id = 0; id < besitz.length && id < KEIN_REICH; id++) {
+  for (let id = 0; id < besitz.length && id < TABELLE_LEER; id++) {
     const o = 4 * id;
     if (!wertModus) {
       const f = 1 + REGION_STREUUNG * ((((id * 37) % 17) / 8) - 1); // fest je Region, 1 ± Streuung
@@ -101,7 +107,7 @@ export function schreibeFarbtabelle(daten, lage) {
         setze(daten, o, farbe, 1, DAEMPF_GRAU, besitz[id] === spieler ? 0 : DAEMPFUNG);
       }
     }
-    daten[o + 3] = Math.min(KEIN_REICH, besitz[id]);
+    daten[o + 3] = Math.min(TABELLE_LEER, besitz[id]);
   }
 }
 

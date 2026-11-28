@@ -10,7 +10,7 @@
  *           weitere Teile sind nur Inseln ohne eigenen Hauptort.
  * DEBUG:    `spiel.karte.regionen[i]` im Browser zeigt Fläche, Nachbarn und Hauptort einer Region.
  */
-import { Haufen } from './haufen.js';
+import { Haufen } from '../../kern/haufen.js';
 
 const WURZEL2 = Math.SQRT2;
 /** Gerade Nachbarn [dx, dy] — überall dieselbe Reihenfolge (Lernbuch: Reihenfolge ist Teil des Ergebnisses). */
@@ -46,7 +46,9 @@ export function lasseRegionenWachsen(land, breite, hoehe, quellen, kosten) {
     }
   });
   while (heap.groesse > 0) {
-    const [d, id, zelle] = heap.raus();
+    const zelle = heap.raus();
+    const d = heap.letzteKosten;
+    const id = heap.letzterRang;
     if (d > dist[zelle] || region[zelle] !== id) continue;
     const x = zelle % breite;
     const y = (zelle - x) / breite;
