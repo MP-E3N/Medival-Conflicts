@@ -26,7 +26,7 @@ const MAX_TICKS = 100;
 // belagert · marschVorschau + belagern, belagerungTage, angreifen
 const HEER_SCHLUESSEL = 'id,reich,staerke,region,lager,marsch,schutzBis';
 const MARSCH_SCHLUESSEL = 'pfad,schritt,punkte,wegpunkte';
-const INFO_SCHLUESSEL = 'id,reich,staerke,sold,lage,region,lager,zielZelle,zielHolding,wegpunkte,ankunftTag,tage,pfad,belagert,zielBelagerung,schutzBis';
+const INFO_SCHLUESSEL = 'id,reich,staerke,sold,lage,region,lager,zielZelle,zielHolding,wegpunkte,ankunftTag,tage,pfad,belagert,zielBelagerung,schutzBis,rueckzug';
 const ANSICHT_SCHLUESSEL = 'id,reich,staerke,region,lager,zielZelle,weg,pfad,s0,s1,s2,halte,feind,belagert';
 const VORSCHAU_SCHLUESSEL = 'grund,tage,ankunftTag,pfad,belagern,belagerungTage,angreifen';
 

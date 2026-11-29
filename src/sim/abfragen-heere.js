@@ -8,7 +8,7 @@
  * LIEFERT:  holdingPunkt(k, id) → { x, z } · holdingAnZelle(k, zelle) → Region | −1 (aus heere.js)
  *           heereDesReichs(z, reich) → Heer-IDs · heereInRegion(z, region) → IDs der dort stationierten Heere
  *           heerInfo(z, k, id) → { id, reich, staerke, sold, lage, region, lager, zielZelle, zielHolding, wegpunkte,
- *             ankunftTag, tage, pfad, belagert, zielBelagerung, schutzBis } | null
+ *             ankunftTag, tage, pfad, belagert, zielBelagerung, schutzBis, rueckzug } | null
  *           ausbildungDerRegion(z, k, id, reich = Spieler) → { kaserne, laufend, tage, optionen }
  *           marschVorschau(z, k, befehl) → { grund, tage, ankunftTag, pfad, belagern, belagerungTage, angreifen }
  *           heereAnsicht(z, k) → [{ id, reich, staerke, region, lager, zielZelle, weg: [x, z, …], pfad, s0, s1, s2,
@@ -31,6 +31,7 @@ import { heerNachId, heerZelle, holdingAnZelle, soldHeer } from './heere.js';
 import { gehe } from './marsch.js';
 import { kriegZwischen, belagertVon, belagerungsZiel, belagerungsDauer } from './krieg.js';
 import { restKosten, schrittKosten } from './wegkosten.js';
+import { aufRueckzug } from './schlacht.js';
 import { planeMarsch, ausbildungsKosten } from './befehle-heere.js';
 import { befehlPruefen } from './befehle.js';
 import { klemme } from '../kern/mathe.js';
@@ -92,6 +93,7 @@ function lageVon(heer) {
  *   Zwischenhalte (ohne Ziel) · tage/ankunftTag bis zum Endziel · pfad = restliche Zellen ab der aktuellen (steht: leer)
  *   · belagert = Region der Burg, die es gerade belagert, sonst −1 · zielBelagerung = Region, vor deren Burg der Marsch
  *   endet (Belagerungszelle), sonst −1 · schutzBis = bis zu diesem Tag kämpft es nicht (Rückzug), sonst −1
+ *   · rueckzug = auf dem Rückzug (aufRueckzug in schlacht.js: im Marsch und schutzBis ≥ Tag; Runde 7, Entscheidung 4)
  */
 export function heerInfo(zustand, karte, id) {
   const heer = heerNachId(zustand, id);
@@ -105,7 +107,7 @@ export function heerInfo(zustand, karte, id) {
     wegpunkte: m ? m.wegpunkte.filter((i) => i > m.schritt).map((i) => m.pfad[i]) : [],
     ankunftTag: m ? zustand.tag + tage : null, tage, pfad: m ? m.pfad.slice(m.schritt) : [],
     belagert: belagertVon(zustand, karte, heer), zielBelagerung: m ? belagerungsZiel(karte, zielZelle) : -1,
-    schutzBis: heer.schutzBis,
+    schutzBis: heer.schutzBis, rueckzug: aufRueckzug(heer, zustand.tag),
   };
 }
 

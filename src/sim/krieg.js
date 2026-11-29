@@ -181,7 +181,7 @@ export function beendeKrieg(zustand, a, b, mitWaffenruhe) {
     const besitzer = zustand.besitz[region];
     if (bel && ((bel.reich === a && besitzer === b) || (bel.reich === b && besitzer === a))) {
       holding.belagerung = null;
-      melde(zustand, 'BELAGERUNG_AUF', { region, reich: bel.reich });
+      melde(zustand, 'BELAGERUNG_AUF', { region, reich: bel.reich, verteidiger: besitzer });
     }
   });
   zustand.waffenruhe = zustand.waffenruhe.filter((w) => w.bisTag > zustand.tag && !(w.a === Math.min(a, b) && w.b === Math.max(a, b)));

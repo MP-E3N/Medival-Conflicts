@@ -113,7 +113,7 @@ function belagerungsTag(zustand, region, heer) {
   if (verlust === 0 || heer.staerke >= SCHLACHT.aufloesenUnterMann) return true;
   entferne(zustand, heer);
   holding.belagerung = null;
-  melde(zustand, 'BELAGERUNG_AUF', { region, reich: b.reich });
+  melde(zustand, 'BELAGERUNG_AUF', { region, reich: b.reich, verteidiger: besitzer });
   return false;
 }
 
@@ -125,7 +125,7 @@ function belagererOderAufheben(zustand, karte, region) {
   const holding = zustand.holdings[region];
   const heer = belagererVon(zustand, karte, region);
   if (holding.belagerung && !heer) {
-    melde(zustand, 'BELAGERUNG_AUF', { region, reich: holding.belagerung.reich });
+    melde(zustand, 'BELAGERUNG_AUF', { region, reich: holding.belagerung.reich, verteidiger: zustand.besitz[region] });
     holding.belagerung = null;
   }
   return heer;

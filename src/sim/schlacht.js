@@ -9,6 +9,7 @@
  * LIEFERT:  tagesStart(zustand, karte) → Map Heer-ID → Zelle · schlachten(zustand, karte, start)
  *           kaempfe(zufall, staerkeA, bonusA, staerkeB, bonusB) → { aSiegt, verlustSieger, verlustVerlierer }
  *           zieheZurueck(zustand, karte, heer) → boolean (false = kein Ziel, Heer aufgelöst)
+ *           aufRueckzug(heer, tag) → boolean — die EINE Rückzugsregel (heerInfo.rueckzug)
  * REGEL:    Protokoll Runde 6, Entscheidungen 2, 3 und 8. Es kämpfen nur Feldheere (Lager oder Marsch) an Land, deren
  *           Reiche Krieg führen und die nicht geschützt sind (schutzBis < tag). Sie treffen sich, wenn ihre kürzeste
  *           Annäherung zwischen Tagesanfang und Tagesende ≤ SCHLACHT.trefferRadiusMeter ist. Paare in ID-Reihenfolge,
@@ -83,6 +84,15 @@ export function zieheZurueck(zustand, karte, heer) {
   setzeOrt(heer, -1, -1, { pfad, schritt: 0, punkte: 0, wegpunkte: [] });
   heer.schutzBis = zustand.tag + SCHLACHT.schutzTage;
   return true;
+}
+
+/**
+ * Ist das Heer auf dem Rückzug? Im Marsch und noch geschützt (schutzBis ≥ tag) — die EINE Regel für heerInfo.rueckzug
+ * (Runde 7, Entscheidung 4). Ein umgelenkter Rückzug behält seinen Schutz und bleibt deshalb „auf dem Rückzug“.
+ * @param {import('./heere.js').Heer} heer @param {number} tag @returns {boolean}
+ */
+export function aufRueckzug(heer, tag) {
+  return heer.marsch !== null && heer.schutzBis >= tag;
 }
 
 // ── Begegnung ─────
