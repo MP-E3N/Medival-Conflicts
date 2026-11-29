@@ -146,14 +146,16 @@ nächsten Küste. Wachstumskosten je Geländeart: `data/gelaende.js` (`wachstum`
 - `farbe.js`: `hexZuRgb('#rrggbb') → [r, g, b]`
 - `pruefsumme.js`: `pruefsumme(...teile) → 0..2³²−1` (FNV-1a über Typed Arrays, Zahlen, Texte, Listen)
 
-### Spielstand — `neuerZustand(karte, spielerReich)` in `src/sim/zustand.js` (v2 seit Runde 2, v3 Heere, v4 Lager/Wegpunkte)
+### Spielstand — `neuerZustand(karte, spielerReich, startwert?)` in `src/sim/zustand.js` (v2 seit Runde 2, v3 Heere, v4 Lager/Wegpunkte, v5 Krieg)
 Reines JSON, Verweise nur über IDs. Ändern dürfen ihn nur `tick()` und `befehl()`. Gold nur über `buche()`
 in `src/sim/kasse.js` (Regel-Prüfer `goldNurKasse`).
 ```
-zustand = { version: 2, tag, spieler, besitz: Reichs-ID je Region,
-  reiche:   [{ gold (ganzzahlig), hauptstadt (Regions-ID), buch: { monat, vormonat, gesamt } }],
-                                 // buch: Betrag je Buchungsart start/ertrag/gebaeude (+), unterhalt/bau (−)
-  holdings: [{ gebaeude: ['gutshof', …], bau: null | { gebaeude, startTag, fertigTag } }] }
+zustand = { version: 5, tag, spieler, besitz: Reichs-ID je Region,
+  reiche:   [{ gold (ganzzahlig), hauptstadt (Regions-ID, −1 = vernichtet), buch: { monat, vormonat, gesamt } }],
+                                 // buch: Betrag je Buchungsart start/ertrag/gebaeude (+), unterhalt/bau/sold/eingliederung (−)
+  holdings: [{ gebaeude: ['gutshof', …], bau: null | { gebaeude, startTag, fertigTag }, ausbildung, belagerung,
+               eingliederung }],
+  heere, naechsteHeerId, kriege, waffenruhe, zufall, meldungen, naechsteMeldungNr }   // Felder: Abschnitte Heere, Krieg
 ```
 Tick: Tag + 1 → fertige Bauten → bei `tag % 30 === 0` Monatsbuchung (erste am 1. Februar).
 
@@ -196,6 +198,58 @@ Rechtsklick; Vorschau nur bei Wechsel von Heer/Zielzelle/Strg/Tag/Befehl, höchs
 Steuerung: Linksklick wählt Heer vor Region; **Rechtsklick ohne Ziehen** = marschieren, Ziel in der Reihenfolge
 Heer → Burg → Feld (`main.js: zielZelleUnter`); **Strg + Rechtsklick** = Wegpunkt; Ziehen ab 5 px = Kamera.
 
+### Krieg (M3, Runde 6) — `src/sim/krieg.js`, `erreichbar.js`, `schlacht.js`, `belagerung.js`, `besitz.js`, `meldungen.js`, `befehle-krieg.js`, `abfragen-krieg.js`, `data/krieg.js`
+Spielstand v5 (zusätzlich): `kriege: [{ a, b, seitTag }]` (a < b, sortiert), `waffenruhe: [{ a, b, bisTag }]` (gilt
+solange tag < bisTag), `zufall: { stand }` (Startwert = 3. Parameter von `neuerZustand`, Vorgabe KRIEG.zufallStart;
+ziehen nur Schlacht und Sturm im Tick), `meldungen: [{ nr, tag, art, …IDs/Zahlen }]` (≤ 30), `naechsteMeldungNr`,
+`holdings[].belagerung: null | { reich, startTag, fertigTag }`, `holdings[].eingliederung: null | { abTag, vollTag }`,
+`heere[].schutzBis` (Tag, −1 = keiner; bis dahin keine Schlacht). Schreiber (Regel-Prüfer `feldBesitzer`): besitz nur
+`besitz.js` (`wechsleBesitz`), meldungen nur `melde()`, kriege/waffenruhe nur `krieg.js`, zufall nur `zustand.js`;
+Zufall ziehen nur Tick-Systeme (`zufallNurTick`); keine Importkreise (`keinKreis`).
+
+**Befehle:** `{ art: 'KRIEG_ERKLAEREN', reich, gegner }` — Codes REICH, GEGNER, EIGEN, OHNE_LAND, SCHON_KRIEG,
+WAFFENRUHE (auch gegen unerreichbare Reiche) · `{ art: 'FRIEDEN', reich, gegner }` — REICH, GEGNER, EIGEN, KEIN_KRIEG,
+ZU_FRUEH (frühestens 60 Tage nach Kriegsbeginn; der Gegner nimmt in M3 immer an; Status quo; 360 Tage Waffenruhe;
+Belagerungen zwischen beiden enden; Heimkehr). AUSBILDEN zusätzlich BELAGERT. MARSCHIEREN: `zelle` = jede begehbare
+Landzelle (`begehbareRegionen(z, reich)`: 1 eigen, 2 Feind, 0 gesperrt); die Hauptort-Zelle eines Feindes ist nie
+begehbar und wird auf ihre Belagerungszelle umgelenkt (`zielVon`, eine Stelle für Vorschau und Befehl); Landen an
+eigener und feindlicher Küste; KEIN_WEG zuerst über die vorgemerkten Komponenten (`erreichbar(karte, maske, start,
+ziel)`, Schlüssel = Maske, wird nie ungültig), dann die Suche. `sucheWeg(z, k, reich, start, ziel, maske?)`.
+
+**Regeln:** Belagerungszelle = erster gerader Land-Nachbar des Hauptorts in derselben Region (`belagerungsZelle(k, r)`,
+`belagerungsZiel(k, zelle) → r | −1`); wer als Kriegsgegner dort lagert, belagert. Dauer 30 + 4 je Schar der Garnison,
+höchstens 120, bei Beginn fest (`belagerungsDauer(z, r)`); Sturm mit Mauer +100 %; ohne Garnison fällt die Burg.
+Begegnung: nur Feldheere an Land im Krieg, kürzeste Annäherung über den Tag ≤ 25 km, Paare in ID-Reihenfolge, je Heer
+eine Schlacht am Tag; Zufall 75–125 %, Verteidiger (Lager gegen Marsch) +20 % + Gelände (Hügel/Wald +15, Gebirge/Sumpf
++30). Verlierer < 300 Mann → aufgelöst, sonst Rückzug zur nächsten eigenen, nicht belagerten Holding derselben
+Komponente (5 Tage Schutz). Einnahme (`wechsleBesitz`): fremde Garnison weg, Bau/Ausbildung verfallen, Eingliederung
+30 % → 100 % in 180 Tagen (Buchungsart `eingliederung`, EIN Minus-Posten in `ertragPosten`, einnahmenRegion = Σ
+Posten), neue Hauptstadt = höchster Ertrag (Gleichstand kleinere ID), Reich ohne Land vernichtet (Heere weg, Kriege
+enden). Heimkehr (`heimkehr`, EINE Regel nach jedem Kriegs- oder Besitzwechsel): Heer auf nicht begehbarem Ort/Restweg
+→ nächste eigene Holding (Luftlinie), zusammengelegt, Meldung HEIMKEHR.
+Tick: Tag + 1 → Bauten → Ausbildung → tagesStart → Marsch → Schlachten → Belagerungen → Einnahme → Eingliederung fertig
+→ Monatsbuchung → Desertion.
+
+**Abfragen** (`abfragen-krieg.js`, nie Zufall): `begehbarAnsicht(z) → Uint8Array(reiche × regionen)` (Zeile = Reich),
+`belagerungenAnsicht(z) → Int16Array` je Region (Belagerer | −1), `diplomatie(z, k, reich, gegner) → { stand:
+'krieg'|'waffenruhe'|'frieden', seitTag, bisTag, friedenAbTag, grundKrieg, grundFrieden }`, `kriegsLage(z, reich) →
+[{ gegner, seitTag, friedenAbTag }]`, `belagerungInfo(z, k, r) → null | { reich, startTag, fertigTag, tage, belagerer:
+[ids], staerke, garnison }`, `eingliederungInfo(z, k, r) → null | { prozent, vollTag, abzug }`, `meldungenSeit(z, nr)`
+(nr > letzte gesehene, −1 = alle; die Objekte des Spielstands — nie verändern), `meldungText(z, k, m)`. In
+`abfragen.js`: `eingliederungProzent(z, r)`, `eingliederungAbzug(z, k, r)`. Zusätzliche Felder: `heerInfo` + `belagert`
+(Region | −1), `zielBelagerung`, `schutzBis` (`lage` bleibt 'stationiert'|'lager'|'marsch'); `heereAnsicht` + `feind`
+(Krieg mit dem Spieler), `belagert`; `marschVorschau` + `belagern` (Region | −1), `belagerungTage`, `angreifen` (Heer-ID | −1).
+
+**Meldungsarten:** KRIEG {reich, gegner} · FRIEDEN {reich, gegner} · SCHLACHT {zelle, sieger, verlierer, siegerHeer,
+verliererHeer, siegerVerlust, verliererVerlust, aufgeloest} · BELAGERUNG {region, reich, verteidiger, heer, fertigTag} ·
+BELAGERUNG_AUF {region, reich} · STURM {region, reich, verteidiger, erfolg, heer, angreiferVerlust, verteidigerVerlust,
+aufgeloest} · EINNAHME {region, reich, von} · HAUPTSTADT {reich, region} · VERNICHTET {reich, von} · HEIMKEHR {heer,
+reich, region (−1 = aufgelöst)}.
+
+**Verdrahtung** (`main.js`, Projektleitung): täglich und nach Befehlen `ansicht.setzeHeere(heereAnsicht, tag,
+begehbarAnsicht)` + `ansicht.setzeBelagerungen(belagerungenAnsicht)`; Rechtsklick auf ein feindliches Heer (auch im
+Marsch) = seine heutige Zelle (→ angreifen), auf eine feindliche Burg = ihre Hauptort-Zelle (→ Sim lenkt um, belagern).
+
 ### Abfragen — `src/sim/abfragen.js` (nur lesen; die EINE Stelle für Zahlen, die Sim und HUD brauchen)
 Alles ganze Zahlen Gold/Monat: `einnahmenRegion(z, k, id)`, `ausgabenRegion`, `grundertrag`, `gebaeudeErtrag`,
 `ertragPosten(z, k, id) → [{ art, name, betrag, buchung }]`, `bilanzReich(z, k, reich) → { einnahmen, ausgaben,
@@ -215,15 +269,21 @@ Bergland, Stadt) einmal je Karte in `src/sim/lage.js`. Spielwerte: `data/gebaeud
                                      // alles auf der Karte (Holdings, Schilder, Grenzen, Kamera, später Heere)
   punktUnter(strahl, ziel) → ziel | null   // Strahl gegen Relief/Meer, ohne neues Objekt je Aufruf
   zelleUnter(strahl) → zelle | −1    // mit Küstenkorrektur (sichtbare Küste ≠ Rasterkante)
-  // Heere (M2/M2b, Runde 5: geglättet):
-  setzeHeere(liste, tag?)            // Liste aus heereAnsicht (mit pfad/s0/s1/s2/halte), täglich + nach Befehlen;
-                                     // Kurve je Pfad gemerkt (glaettung.js), Figur gleitet darauf; tag → Übergang
+  // Heere (M2, M2b, Runde 5: geglättet, Runde 6: Krieg):
+  setzeHeere(liste, tag?, begehbar?) // Liste aus heereAnsicht (pfad/s0/s1/s2/halte, feind, belagert), täglich + nach
+                                     // Befehlen; Kurve je Pfad gemerkt (glaettung.js), Figur gleitet darauf; tag →
+                                     // Übergang; begehbar = begehbarAnsicht (Uint8Array reiche × regionen, Zeile =
+                                     // Reich, 0 gesperrt/1 eigen/2 Feind) — die EINE Regel, über welches Land Linien
+                                     // laufen; ohne Maske ist kein Land erlaubt (keine Ersatzregel in der Grafik)
+  setzeBelagerungen(liste)           // belagerungenAnsicht: Int16Array je Region (Reich des Belagerers | −1) → Ring
+                                     // in Warnfarbe um die Burg; täglich + nach Befehlen
   waehleHeer(id|−1), waehleHeere(ids), heerUnter(strahl) → Heer-ID | −1
   heereImRechteck(camera, { x0, y0, x1, y1 }) → IDs   // CSS-Bildpunkte, Rahmenauswahl; eigene filtert der Aufrufer
   holdingUnter(strahl) → Region | −1 // Burg unter der Maus (Radius max(0,55 Burgbreiten, 6 px)) → stationieren
   zeigeRoute(heerId | −1)            // gemerkte Kurve ab der Figur, Marken an offenen Halten + Ziel, rot über
                                      // MARSCH.langsamGelaende (nach der Zielzelle des Sim-Schritts)
-  zeigeVorschau(zellen | null)       // Zellen; die Grafik glättet und färbt selbst; blass, gleichzeitig mit der Route
+  zeigeVorschau(zellen | null, reich) // Zellen + Reich des Heers (Pflicht, sonst Fehler; Zeile der Maske); die Grafik
+                                     // glättet und färbt selbst; blass, gleichzeitig mit der Route
   vorBild(camera, abstand, tagesAnteil?)  // je Bild vor dem Zeichnen (Schilder, Burggröße, Gleiten der Heere)
   // nur zum Debuggen: teile (Relief, Meer, Holdings, Schilder), info() → Kennzahlen, entsorge() → alles freigeben
 }
@@ -232,11 +292,18 @@ Aufbau (Grafiker): `hoehe.js` (die Höhenregel, three-frei), `relief.js` + `reli
 Zellmitten, Grenzen und Küste im Shader aus Abstandsfeldern), `faerbung.js` (Zell-Textur fest, Farbtabelle je
 Region/Modus, Hover/Auswahl als Uniform), `grenzketten.js` + `abstandsfelder.js` (three-frei), `meer.js`,
 `holdings.js` (Burg + Banner, 2 Instanzen, `unter` = Burg-Treffer), `schilder.js` + `schilder.css` (CSS2D, ≤ 40),
-`kamera.js`, `stil.js`; Heere: `heere.js` (Figuren, Ringe, Gleiten), `heerfigur.js` (Meshes), `heerweg.js` (three-freie
-Rechnungen inkl. `verdeckt`, `tagesAnteilGlatt`), `heeruebergang.js` (Gleiten beim Umlenken), `glaettung.js` (Zellpfad
-→ geschwungene Kurve: Anker, String-Pulling im Korridor 1 Zelle, Catmull-Rom, Nachprüfung), `kurve.js` (Punkt/Länge/
-Rot je Fortschritt s), `heerkurven.js` (Kurve je Pfad gemerkt, Budget je Bild), `route.js` (Linie mit Vertexfarben,
-2×: Marsch + Vorschau), `wegmarken.js` (Halte/Ziel/Vorschau-Ende, 1 InstancedMesh). Höchstens 10 Draw-Calls mit allem.
+`kamera.js`, `stil.js`; Heere: `heere.js` (Figuren, Gleiten, Stellplätze inkl. Belagerer), `heerringe.js` (Auswahl-,
+Feind- und Burgringe in EINEM InstancedMesh, Instanzfarbe), `heerfigur.js` (Meshes, Ring mit dunklem Rand), `heerweg.js`
+(three-freie Rechnungen inkl. `verdeckt`, `tagesAnteilGlatt`, Stellplätze/`BELAGERER_PLAETZE`, `fuesseImRechteck`),
+`heeruebergang.js` (Gleiten beim Umlenken + Tempo-Gedächtnis), `glaettung.js` (Zellpfad + Maske → Kurve: Anker,
+String-Pulling im Korridor 1 Zelle, Nachprüfung), `kurve.js` (Punkt/Länge/Rot je s, Catmull-Rom, Erbe beim Anhängen),
+`heerkurven.js` (Kurve je Pfad gemerkt, Budget je Bild), `route.js` (Linie mit Vertexfarben, 2×: Marsch + Vorschau),
+`wegmarken.js` (Halte/Ziel/Vorschau-Ende, 1 InstancedMesh). Höchstens 10 Draw-Calls mit allem (Feind- und
+Belagerungsringe kosten keinen).
+Ringe: weiß = gewählt; **#ff1fa8 (Magenta-Rot) = Kriegsgegner des Spielers** (`feind`) und belagerte Burg (nicht
+Gold/Gelb, ΔE ≥ 40 zu allen Reichsfarben, 67 zum Routen-Rot); ein gewähltes Feindheer trägt beide (weiß innen). Ein
+Belagerer (`belagert` = r) steht auf einem Belagerer-Platz links neben der Burg r (≥ 2 Burgbreiten von der Achse, nie
+verdeckt, nie über der Garnison) und gleitet beim Eintreffen dorthin.
 `erstelleRenderer(canvas)` → `{ renderer, scene, camera, zeichnen() }` ·
 `erstelleKamera(camera, karte, ansicht)` → `{ update(dt, eingabe), blickAuf(x, z, abstand?), ziel(), abstand() }`
 
@@ -266,6 +333,7 @@ Hilfe). Das HUD ändert nie selbst den Spielstand.
 `spiel.europa()` Gesamtansicht · `spiel.modus('einnahmen')` · `spiel.bauen('Paris', 'gutshof')` / `spiel.befehl(b)` → { ok, grund } · `spiel.heere()`
 (Lage, Lager, Zielzelle, Wegpunkte) · `spiel.marsch(heerId, 'Brügge' | zelle, { strg })` (Text = Burg dieser Region,
 Zahl = **Zelle**; strg = Wegpunkt anhängen) · `spiel.feld('Flandern')` → eine Feldzelle der Region (kein Hauptort) ·
+`spiel.krieg('England')` / `spiel.frieden('England')` (Name, Schlüssel oder ID; wie der Knopf) ·
 `spiel.zielZelleUnter(x, y, heer)` · `spiel.bildzeit(n)` → Median/Max ms, Draw-Calls,
 Dreiecke (nur CPU); `spiel.bildzeit(n, { gpu: true })` wartet je Bild auf die GPU (ganze Bildzeit) · `spiel.zelleUnter(x, y)` / `spiel.regionUnter(x, y)` (Gerätekoordinaten) · `spiel.karte`,
 `spiel.zustand`, `spiel.ansicht`, `spiel.kamera`.
