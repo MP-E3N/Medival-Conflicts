@@ -126,3 +126,13 @@
 - **Lehre:** Eine Mutation muss gültiger Code sein; wirft sie, ist „rot“ ein Absturz und keine Aussage über den Test.
 - **Lehre:** Bei Formatwechseln je Abnahme per grep über ALLE offenen Branches zusammen nach dem alten Feld suchen
   (hier `ziel`): die Abstürze lagen in Dateien, die erst ein späterer Branch umstellte.
+
+### 2026-11-29 · Runde 6 (M3 Krieg)
+- **Beobachtung:** Die Sim lockerte „nur eigenes Land“, aber die Grafik hatte dieselbe Regel als Kopie
+  (`glaettung.js`, `reichDesPfads`); die UI baute „betrifft den Spieler“ und „schutzBis > tag“ nach.
+- **Änderung:** Drei Regeln (`feldBesitzer`, `zufallNurTick`, `keinKreis`) vor der Bauphase gemergt; in jeder Abnahme
+  per grep über alle offenen Branches nach der alten Regel gesucht; ÜBERGANG-Stellen mit Abnahme-Bedingung „grep leer“.
+- **Messung:** 6 Branches abgenommen, 0 Muss; Selbsttest 51 → 80 Fälle; 0 Importkreise bei 4 neuen Sim-Dateien.
+- **Lehre:** Eine Regel, die die Sim lockert, steckt oft als Kopie in einer anderen Schicht — in der Frühwarnung danach
+  suchen. Zustand, den die UI liest, im Test einfrieren (Object.freeze) — so scheitert ein Schreibzugriff laut, den der
+  Regel-Prüfer nicht sieht.

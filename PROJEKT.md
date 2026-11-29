@@ -45,7 +45,7 @@ Region wechselt dann den Besitzer, und der **Herrschaftsbereich** wächst. KI-Re
 | **M1 Wirtschaft** | Reich wählen (Tag 0), Gold je Holding (monatlich), 4 Gebäude (Gutshof, Markt, Hafen, Bergwerk), Einnahmen/Ausgaben in Leiste und Regionsfenster, Filter Einnahmen/Ausgaben | **gebaut in Runde 2** (2026-11-28), Abnahme durch den Nutzer offen |
 | **M2 Heere** | Kaserne + Ausbilden (100–300 Mann), Startheere, Sold, Desertion bei Schulden, per Rechtsklick verlegen (Wegfindung über Land, Seefahrt, Meerengen), in Holdings stationieren (zusammengelegt), Heer-Fenster | **gebaut in Runde 3** (2026-11-28), vom Nutzer abgenommen („sieht gut aus“) |
 | **M2b Freie Bewegung** | Heere auf jeden Punkt eigenen Landes schicken (Burg = stationieren, Feld = Feldlager), Strg + Rechtsklick hängt Wegpunkte an (höchstens 8), Route mit Wegpunkt-Marken + Vorschau, Gleiten beim Umlenken, Zusammenlegen/Teilen im Lager; Runde 5 nach Nutzertest: glatte geschwungene Routen + Figur gleitet darauf, rote Stücke über langsamem Gelände, Rahmenauswahl, Abteilen | **gebaut in Runde 4 + 5** (2026-11-28/29), Nutzertest Runde 4 → Feedback in Runde 5 umgesetzt, Abnahme offen |
-| M3 Krieg | Krieg erklären, Schlacht berechnen, Belagerung, Einnahme → Herrschaftsbereich, Frieden | offen |
+| **M3 Krieg** | Krieg erklären (2 Klicks), Heere im Feindesland, Schlacht berechnet (Begegnung im Feld, Rückzug), Belagerung + Sturm, Einnahme → Besitz wechselt + Eingliederung 30 → 100 % in 6 Monaten (W7), neue Hauptstadt, Vernichtung, Frieden (Status quo, Waffenruhe), Heimkehr, Meldungszeile, ⚔ in der Leiste, Feind-/Belagerungsringe | **gebaut in Runde 6** (2026-11-29), Abnahme durch den Nutzer offen; KI-Reiche handeln noch nicht (M4) |
 | M4 KI-Reiche | KI baut, bildet aus, erklärt Kriege, verteidigt | offen |
 | M5 Rund machen | Siegbedingung, Speichern/Laden, Balance, Spieltest | offen |
 
@@ -69,6 +69,8 @@ In der Claude-App: Vorschau „bannerland“ (Port 5181).
 | Rechtsklick (ohne Ziehen) | gewähltes eigenes Heer marschieren lassen: auf eine Burg = stationieren, aufs Feld = Feldlager, auf ein eigenes stehendes Heer = zusammenlegen; ersetzt die Route |
 | Strg + Rechtsklick | Wegpunkt an die Route anhängen (höchstens 8); Strg gehalten = Vorschau ab dem letzten Wegpunkt |
 | Linksklick ziehen | Rahmen: alle eigenen Heere darin wählen (Umschalt = hinzufügen); Rechtsklick schickt dann alle los |
+| Regionsfenster einer fremden Region „Krieg erklären“ | zweimal klicken („Wirklich Krieg?“); im Krieg „Frieden“ (frühestens nach 60 Tagen) |
+| Rechtsklick auf feindliche Burg / feindliches Heer | belagern (das Heer lagert neben der Burg) / angreifen (dorthin ziehen) |
 | Heer-Fenster „Abteilen“ | −/+ in 100ern oder „Hälfte“: der nächste Rechtsklick schickt nur diesen Teil los (danach gewählt) |
 | Esc | erst Hilfe schließen, dann Auswahl aufheben |
 | Leertaste | Pause an/aus |
@@ -97,8 +99,8 @@ Begründungen: `docs/ENTSCHEIDUNGEN.md`. Recherche zum Genre: `docs/RECHERCHE.md
 | `src/kern/`, `tools/`, `docs/CODESTIL.md` | gemeinsame Hilfsfunktionen, Regel-Prüfer, Codestil | Lead-Programmierer |
 | `src/sim/karte/`, `data/karte.js`, `data/regionen.js`, `data/reiche.js`, `data/gelaende.js`, `data/gebirge.js`, `data/geo/` | Europa-Raster, Regionen, Reiche, Gelände, Höhen | Kartenbauer |
 | `src/grafik/` | Renderer, 3D-Karte, Relief, Meer, Grenzen, Holdings, Beschriftung, Kamera | Grafiker |
-| `src/ui/`, `src/style.css` | HUD, Regionsfenster, Filterleiste, Hilfe | Oberfläche |
-| `src/sim/` (außer `karte/`, `ki/`), `data/zeit.js`, `data/gebaeude.js`, `data/wirtschaft.js`, `data/heere.js` | Spielstand, Tick, Kalender, Befehle, Wirtschaft, Heere, Wegfindung, später Krieg | Spielmechanik |
+| `src/ui/`, `src/style.css` | HUD, Regionsfenster (mit Krieg-Abschnitt `krieg.js`), Heer-Fenster, Meldungszeile (`meldungen.js`), Filterleiste, Hilfe | Oberfläche |
+| `src/sim/` (außer `karte/`, `ki/`), `data/zeit.js`, `data/gebaeude.js`, `data/wirtschaft.js`, `data/heere.js`, `data/krieg.js` | Spielstand, Tick, Kalender, Befehle, Wirtschaft, Heere, Wegfindung, Krieg (Schlacht, Belagerung, Einnahme, Erreichbarkeit, Meldungen) | Spielmechanik |
 | `src/sim/ki/` | KI-Reiche | KI (ab M4) |
 | `tests/` | Tests ohne Browser | Prüfer |
 
@@ -316,8 +318,8 @@ wirkt im Spiel, das Browser-Kürzel wird abgefangen (Liste aus `ui/tasten.js`); 
 
 ### Oberfläche — `erstelleHud(wurzel, karte, aktionen)` in `src/ui/hud.js`
 `aktionen = { pause(), tempo(t), modus(m), schliessen(), bauen(region, gebaeude), reichWaehlen(reich), ausbilden(region,
-anzahl), waehleHeer(id) (= nur dieses), teilung(anzahl) (0 = aus) }` (bauen, reichWaehlen, ausbilden
-→ `{ ok, grund }`) →
+anzahl), waehleHeer(id) (= nur dieses), teilung(anzahl) (0 = aus), kriegErklaeren(gegner), frieden(gegner) }` (bauen,
+reichWaehlen, ausbilden, kriegErklaeren, frieden → `{ ok, grund }`) →
 `{ aktualisiere(zustand, anzeige), taste(code) → boolean }` mit
 `anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht, heer, heerUeber, marsch, befehle }`
 (`heer` = gewähltes Heer, `heerUeber` = Heer unter der Maus, `marsch` = { zelle, region (−1 = Meer), zielHolding (−1 =
@@ -327,6 +329,27 @@ Heer), `rahmen` = laufender Auswahlrahmen | null, `befehle` = Zähler
 erfolgreicher Spielerbefehle; `ueber`/`zelle` = Region/Zelle unter der
 Maus oder −1). `taste()` gibt true zurück, wenn das HUD die Taste verbraucht (H = Hilfe, Esc schließt zuerst die
 Hilfe). Das HUD ändert nie selbst den Spielstand.
+**Krieg (Runde 6):**
+- `anzeige` hat zusätzlich `jetzt` (ms, performance.now). `marsch` hat zusätzlich `belagern` (Region | −1),
+  `angreifen` (Heer-ID | −1) und `belagerungTage`.
+- **Leiste:** Dauerhaft sind es 12 Teile. Im Krieg steht „⚔ n“ hinter dem Gold, im Tooltip die Gegner seit … . Ohne
+  Land steht dort „Dein Reich ist untergegangen“.
+- **Meldungszeile** (`ui/meldungen.js`):
+  - steht unter der Leiste und reagiert nie auf Klicks;
+  - zeigt die neueste Meldung, die den Spieler betrifft, dazu „(+n)“ für weitere;
+  - erkennt Neues an `nr` und gilt beim Aufbau und bei der Reichswahl als „alles gesehen“;
+  - steht 5 s und blendet dann 0,6 s aus;
+  - verändert die Meldungsobjekte nie (im Test eingefroren).
+- **Regionsfenster, Abschnitt `ui/krieg.js`** unter der Herrscherzeile (jede Zeile nur bei Bedarf):
+  - „Frieden [Krieg erklären]“: zwei Klicks, verborgen an Tag 0 und ohne Land;
+  - „Im Krieg seit … [Frieden]“ mit Grundzeile;
+  - „Waffenruhe bis …“;
+  - „Belagert von X · noch n Tage“;
+  - „Eingegliedert 30 % · voll im August 1200“.
+- **Heer-Fenster:** „Belagert Rouen · noch n Tage · Garnison n Mann“, „Zur Belagerung · Rouen“, „Auf dem Rückzug ·
+  nach Paris“ (`schutzBis >= tag`).
+- **Zeiger:** „Rouen · 7 Tage, belagern“ / „Heer · angreifen · 5 Tage“.
+- **Hilfe:** 2 neue Zeilen.
 
 ### Testhilfen — `window.spiel`
 `spiel.takt(n)` rechnet n Spieltage und zeichnet · `spiel.zeige('Paris')` Kamera auf Region + wählen ·
@@ -363,3 +386,4 @@ Start pausiert. Werte in `data/zeit.js`.
 | 2026-11-28 | Abnahme M2 | Nutzer: „sieht gut aus“ → gepusht; neuer Wunsch W10 (freie Bewegung, Strg-Wegpunkte) → Meilenstein M2b, Details in HANDOFF.md |
 | 2026-11-28 | Pflege + Runde 4 | Pflege nach M2 (Abdeckung je Befehlsart, Kaserne-Text, Anzahlliste aus einer Quelle, Verdeckungsregel einmal, Bildmaße an einer Stelle); M2b gebaut: Spielstand v4 (Garnison/Feldlager/Marsch, `setzeOrt`), Befehl mit `zelle` + `anhaengen` (`ziel` entfernt), Wegpunkte (≤ 8), `holdingAnZelle`, Rechtsklick Heer → Burg → Feld, Strg-Wegpunkte mit Vorschau ab dem letzten Halt (gedrosselt), Wegmarken + zweite Linie + Burg-Treffer + Gleiten beim Umlenken, HUD „Feldlager · …“/„+ Wegpunkt“, Strg-Schutz (Kürzel, `beforeunload`) |
 | 2026-11-29 | Runde 5 | Nutzertest M2b → 4 Wünsche: glatte, geschwungene Routen + Figur gleitet gleichmäßig darauf (`glaettung.js`, `heereAnsicht` mit Fortschritt `s0/s1/s2`), rote Stücke über Hügel/Gebirge/Wüste/Sumpf, Rahmenauswahl mit Linksziehen + Gruppenbefehle, Abteilen im Heer-Fenster (`befehl → heer`); Bildschleife überlebt Ausnahmen |
+| 2026-11-29 | Runde 6 | W7 vom Nutzer bestätigt. **M3 Krieg gebaut:** Spielstand v5 (kriege, waffenruhe, zufall, meldungen, Belagerung, Eingliederung, schutzBis), KRIEG_ERKLAEREN/FRIEDEN, Begehbar-Maske (eigen + Feind) mit vorgemerkter Erreichbarkeit (KEIN_WEG 0,01 ms), Belagerungszelle neben dem Hauptort, Schlacht bei Begegnung (kürzeste Annäherung), Rückzug, Belagerung + Sturm, `wechsleBesitz` (Eingliederung 30 → 100 %, neue Hauptstadt, Vernichtung), Heimkehr als EINE Regel; Regeln `feldBesitzer`/`zufallNurTick`/`keinKreis`; Feind- und Belagerungsringe (#ff1fa8) ohne neuen Draw-Call, Glättung mit Maske, `heere.js`/`glaettung.js` < 300; Kriegsknopf (2 Klicks), Meldungszeile, ⚔ in der Leiste; 4 neue Testdateien + Langlauf 1.100 Tage (0 Verstöße), `npm test` 7,7 s |
