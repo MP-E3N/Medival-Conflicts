@@ -5,14 +5,17 @@
  * ZWECK:   Einziger Einstieg der Grafik für main.js. Die Teile stehen in eigenen Dateien; hier werden sie
  *          gebaut, in die Szene gehängt und hinter der Schnittstelle aus PROJEKT.md §9 „Grafik“ verbunden.
  * LIEFERT: erstelleKartenansicht(scene, karte, leinwand?) → { setzeModus, modus, setzeWerte, aktualisiere, markiere,
- *          waehle, setzeHeere, waehleHeere, waehleHeer, heerUnter, heereImRechteck, holdingUnter, zeigeRoute,
- *          zeigeVorschau, hoeheBei, punktUnter, zelleUnter, vorBild } (+ Debug: teile, info(), heerLage(id), entsorge())
- * LIEST:   karte (unveränderlich), besitz[] und Heer-Liste aus dem Spielstand bzw. den Abfragen (nur lesen)
+ *          waehle, setzeHeere, setzeBelagerungen, waehleHeere, waehleHeer, heerUnter, heereImRechteck, holdingUnter,
+ *          zeigeRoute, zeigeVorschau, hoeheBei, punktUnter, zelleUnter, vorBild } (+ Debug: teile, info(), heerLage(id),
+ *          entsorge())
+ * LIEST:   karte (unveränderlich), besitz[], Heer-Liste, Begehbar-Maske und Belagerungen aus dem Spielstand bzw. den
+ *          Abfragen (nur lesen)
  * REGEL:   Schreibt nie in Karte oder Spielstand. Hover/Auswahl ändern nur Uniforms, ein Besitzwechsel nur
  *          die Farbtabelle (256 Texel), Bannerfarben und Reichsschilder — nie das Relief.
  *          Draw-Calls: Meer, Relief, Burgen, Banner = 4 (Grenzen zeichnet der Relief-Shader mit); mit Heeren
- *          + Figuren, Heer-Banner, Auswahl-Ringe, Route, Vorschau, Wegmarken = höchstens 10 (Rot je Stück über
- *          Vertexfarben, kein eigener Draw-Call).
+ *          + Figuren, Heer-Banner, Ringe, Route, Vorschau, Wegmarken = höchstens 10 (Rot je Stück über Vertexfarben,
+ *          Feind- und Belagerungsringe über Instanzfarben im Ring-Mesh — kein eigener Draw-Call).
+ *          Runde 6, Entscheidung 10: Welches Land eine Linie betreten darf, sagt die Maske der Sim (setzeHeere).
  *          Runde 5, Entscheidung 2: Route und Figur benutzen dieselbe geglättete Kurve je Heer (heerkurven.js);
  *          die Vorschau bekommt Zellen und wird hier geglättet (glaettung.js).
  * WARUM Bildmaße hier: km je Bildpunkt (Picking-Mindestradien), Linienauflösung und Rahmenauswahl brauchen dieselbe
@@ -30,7 +33,6 @@ import { erstelleRoute } from './route.js';
 import { erstelleWegmarken } from './wegmarken.js';
 import { erstelleHeerkurven, kurveAb } from './heerkurven.js';
 import { glaetteZellpfad } from './glaettung.js';
-import { reichDesPfads } from './kurve.js';
 
 /**
  * @param {import('three').Scene} scene
@@ -62,7 +64,17 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
     schilder.setzeBesitz(besitz);
   }
   besitzSetzen(karte.regionen.map((r) => r.reich));
-  const kurven = erstelleHeerkurven(karte, () => besitz);
+  const regionen = karte.regionen.length;
+  /** @type {Uint8Array | null} Begehbar-Maske der Sim (reiche × regionen, Zeile = Reich), zuletzt mit setzeHeere gesetzt */
+  let begehbar = null;
+  /** Maske je Region für ein Reich (0 gesperrt, 1 eigen, 2 Feind). */
+  function maskeVon(reich) {
+    if (!(reich >= 0)) return new Uint8Array(regionen); // nur Meer: kein Land erlaubt
+    if (begehbar && begehbar.length >= (reich + 1) * regionen) return begehbar.subarray(reich * regionen, (reich + 1) * regionen);
+    // ÜBERGANG bis zum Sim-Merge (Runde 6): ohne Maske wie bis Runde 5 nur eigenes Land. Danach löschen.
+    return Uint8Array.from(besitz, (b) => (b === reich ? 1 : 0));
+  }
+  const kurven = erstelleHeerkurven(karte, maskeVon);
   /** Heer, dessen Route gezeigt wird (−1 = keine) */
   let routeHeer = -1;
 
@@ -113,12 +125,19 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
      * @param {{ id: number, reich: number, staerke: number, region: number, weg: number[], pfad: number[]|null,
      *   s0: number, s1: number, s2: number, halte: number[] }[]} liste
      * @param {number} [tag] zustand.tag — damit gleitet ein umgelenktes Heer bis Tagesende auf den neuen Weg
+     * @param {Uint8Array} [maske] begehbarAnsicht der Sim (reiche × regionen) — Land, über das Linien laufen dürfen
      */
-    setzeHeere(liste, tag) {
+    setzeHeere(liste, tag, maske) {
+      if (maske) begehbar = maske;
       kurven.setze(liste);
       heere.setze(liste, tag, kurven);
       if (routeHeer >= 0) routeSchreiben();
     },
+    /**
+     * Belagerte Burgen (Ring in Warnfarbe) — täglich und nach Befehlen (belagerungenAnsicht der Sim).
+     * @param {ArrayLike<number> | null} liste Reich des Belagerers je Region, −1 = keine
+     */
+    setzeBelagerungen: (liste) => heere.setzeBelagerungen(liste),
     /** @param {ArrayLike<number>} ids gewählte Heere (je ein weißer Ring), leer = keins */
     waehleHeere: (ids) => heere.waehle(ids),
     /** Kurzform für ein Heer. @param {number} id gewähltes Heer, −1 = keins */
@@ -146,12 +165,16 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
      * Vorschau am Mauszeiger (blass, gleichzeitig mit der Route) oder null — nur bei Wechsel aufrufen (gedrosselt).
      * Die Grafik glättet und färbt selbst (Runde 5, Entscheidung 2).
      * @param {ArrayLike<number> | null} zellen Zellpfad der neuen Etappe (marschVorschau().pfad)
+     * @param {number} [reich] Reich des Heers (seine Zeile der Begehbar-Maske)
      */
-    zeigeVorschau(zellen) {
+    zeigeVorschau(zellen, reich) {
       let punkte = null;
       let rot = null;
       if (zellen && zellen.length >= 2) {
-        const k = glaetteZellpfad(karte, besitz, reichDesPfads(karte, besitz, zellen), zellen);
+        // ÜBERGANG bis zur Verdrahtung (Runde 6): ohne Reich der Besitzer der ersten Landzelle wie bis Runde 5.
+        let r = reich ?? -1;
+        for (let i = 0; r < 0 && i < zellen.length; i++) if (karte.land[zellen[i]]) r = besitz[karte.region[zellen[i]]];
+        const k = glaetteZellpfad(karte, maskeVon(r), zellen);
         ({ punkte, rot } = kurveAb(karte, k, 0, []));
       }
       vorschau.zeige(punkte, rot);

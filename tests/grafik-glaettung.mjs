@@ -5,7 +5,10 @@
  *         erlaubten Zelle (eigenes Land / Meer, Küsten- und Meerengen-Stücke ausgenommen, gerade Sim-Schritte zählen
  *         als erlaubt), Abstand zum Zellpfad ≤ 17 km, ≤ 3 ms je Route, Anfang/Ende/Halte genau auf der Zellmitte,
  *         s monoton, Erbe beim Anhängen lässt die Kurve an der Figur unverändert, rote Stücke nach der Zielzelle.
- * REGEL:  Protokoll Runde 5, Entscheidungen 1 + 2, Messgrößen „fertig“ des Bauauftrags.
+ *         Runde 6: Kriegsrouten (Pfad über eigenes UND feindliches Land, Maske 1/2) sind so glatt wie im eigenen Land;
+ *         eine Maske ohne das Land des Pfads ergibt die Treppe (Partnerprobe).
+ * REGEL:  Protokoll Runde 5, Entscheidungen 1 + 2, Messgrößen „fertig“ des Bauauftrags; Runde 6, Entscheidung 10
+ *         (Maske je Region: 0 gesperrt, 1 eigen, 2 Feind). Die Maske baut hier der Test (wie begehbareRegionen).
  * DEBUG:  `node tests/grafik-glaettung.mjs`
  */
 import { erstelleKarte } from '../src/sim/karte/erzeugen.js';
@@ -14,8 +17,8 @@ import { sucheWeg } from '../src/sim/wege.js';
 import { MARSCH } from '../data/heere.js';
 import { GELAENDE_ARTEN } from '../data/gelaende.js';
 import { abstandZuStrecke } from '../src/kern/mathe.js';
-import { glaetteZellpfad, erbeVersatz } from '../src/grafik/glaettung.js';
-import { punktBeiS, laengeBeiS, punktBeiLaenge, sBeiLaenge, langsamBeiS, reichDesPfads } from '../src/grafik/kurve.js';
+import { glaetteZellpfad } from '../src/grafik/glaettung.js';
+import { punktBeiS, laengeBeiS, punktBeiLaenge, sBeiLaenge, langsamBeiS, erbeVersatz } from '../src/grafik/kurve.js';
 import { pruefe, bericht } from './hilfen.mjs';
 
 const karte = erstelleKarte();
@@ -28,6 +31,9 @@ const EPS = 1e-9;
 
 const nachbarn = (a, b) => Math.abs((a % B) - (b % B)) <= 1 && Math.abs(Math.floor(a / B) - Math.floor(b / B)) <= 1;
 const zelleBei = (x, zz) => karte.weltZuZelle(x, zz);
+/** Maske eines Reichs wie die Sim ohne Krieg: 1 = eigenes Land. Mit feind: dessen Land = 2. */
+const maske = (r, feind = -1, besitz = z.besitz) =>
+  Uint8Array.from(besitz, (b) => (b === r ? 1 : b === feind ? 2 : 0));
 
 /** Routen wie in der Frühwarnung. */
 const routen = [];
@@ -41,8 +47,8 @@ for (let r = 0; r < z.reiche.length; r++) {
 }
 pruefe('genug Routen zum Messen', routen.length >= 50, `${routen.length}`);
 
-/** Erlaubt für eine Stützstelle mit Fortschritt s: Zelle des Pfads in der Nähe, gleiche Art, eigenes Land. */
-function stuetzstelleErlaubt(r, p, x, zz, s) {
+/** Erlaubt für eine Stützstelle mit Fortschritt s: Zelle des Pfads in der Nähe, gleiche Art, Land der Maske. */
+function stuetzstelleErlaubt(m, p, x, zz, s) {
   const c = zelleBei(x, zz);
   const i = Math.min(p.length - 2, Math.floor(s));
   const a = p[i]; const b = p[i + 1];
@@ -53,19 +59,20 @@ function stuetzstelleErlaubt(r, p, x, zz, s) {
   if (abstandZuStrecke(x, zz, wa.x, wa.z, wb.x, wb.z) < 1e-6) return true;
   const land = karte.land[c] === 1;
   if (land !== (karte.land[a] === 1) && land !== (karte.land[b] === 1)) return false;
-  return !land || z.besitz[karte.region[c]] === r;
+  return !land || m[karte.region[c]] > 0;
 }
 
 let falsch = 0; let stuetz = 0; let maxAbstand = 0; let maxMs = 0; let monoton = true; let endenGenau = true;
 const p0 = { x: 0, z: 0 };
 for (const { r, p } of routen) {
   const t0 = performance.now();
-  const k = glaetteZellpfad(karte, z.besitz, r, p);
+  const m = maske(r);
+  const k = glaetteZellpfad(karte, m, p);
   maxMs = Math.max(maxMs, performance.now() - t0);
   const welt = p.map((c) => karte.zelleZuWelt(c));
   for (let j = 0; j < k.n; j++) {
     stuetz++;
-    if (!stuetzstelleErlaubt(r, p, k.x[j], k.z[j], k.s[j])) falsch++;
+    if (!stuetzstelleErlaubt(m, p, k.x[j], k.z[j], k.s[j])) falsch++;
     let d = Infinity;
     for (let i = 0; i + 1 < welt.length; i++) {
       d = Math.min(d, abstandZuStrecke(k.x[j], k.z[j], welt[i].x, welt[i].z, welt[i + 1].x, welt[i + 1].z));
@@ -85,12 +92,12 @@ pruefe('Anfang und Ende genau auf der Zellmitte', endenGenau);
 
 // ── Glättet wirklich: weniger Anker als Zellen ─────
 const lang = routen.reduce((a, b) => (b.p.length > a.p.length ? b : a));
-const kl = glaetteZellpfad(karte, z.besitz, lang.r, lang.p);
+const kl = glaetteZellpfad(karte, maske(lang.r), lang.p);
 pruefe('lange Route: höchstens jede 3. Zelle ein Anker', kl.anker.length * 3 <= lang.p.length, `${kl.anker.length}/${lang.p.length}`);
 
 // ── Halte sind Anker: die Kurve geht genau durch die Zellmitte ─────
 const halt = lang.p.length >> 1;
-const kh = glaetteZellpfad(karte, z.besitz, lang.r, lang.p, [halt]);
+const kh = glaetteZellpfad(karte, maske(lang.r), lang.p, [halt]);
 const hw = karte.zelleZuWelt(lang.p[halt]);
 punktBeiS(kh, halt, p0);
 pruefe('Halt: Kurve genau auf der Zellmitte', Math.hypot(p0.x - hw.x, p0.z - hw.z) < EPS, `${Math.hypot(p0.x - hw.x, p0.z - hw.z)}`);
@@ -109,13 +116,13 @@ let erbeOk = true; let erbeGeprueft = 0; let ohneErbeMax = 0;
 for (const { r, p } of routen) {
   if (p.length < 30) continue;
   const teil = p.slice(0, p.length - 8);
-  const alt = glaetteZellpfad(karte, z.besitz, r, teil);
+  const alt = glaetteZellpfad(karte, maske(r), teil);
   for (const k of [3, 9]) {
     const neu = p.slice(k);
     const v = erbeVersatz(alt, neu);
     if (v !== k) { erbeOk = false; continue; }
-    const kn = glaetteZellpfad(karte, z.besitz, r, neu, [teil.length - 1 - k], { alt, k });
-    const frei = glaetteZellpfad(karte, z.besitz, r, neu, [teil.length - 1 - k]);
+    const kn = glaetteZellpfad(karte, maske(r), neu, [teil.length - 1 - k], { alt, k });
+    const frei = glaetteZellpfad(karte, maske(r), neu, [teil.length - 1 - k]);
     const bis = alt.anker[alt.anker.length - 2] - k;
     for (let s = 0; s <= bis; s += 0.25) {
       punktBeiS(alt, s + k, p0); punktBeiS(kn, s, p1);
@@ -140,10 +147,55 @@ for (let i = 0; i + 1 < lang.p.length; i++) {
   if (langsamBeiS(karte, kl, i + 0.5) !== soll) rotOk = false;
 }
 pruefe('langsamBeiS = Gelände der Zielzelle', rotOk, `${rote} rote Schritte`);
-pruefe('reichDesPfads = Besitzer des Lands', reichDesPfads(karte, z.besitz, lang.p) === lang.r);
 
 // ── Ein-Zellen-Pfad ─────
-const eins = glaetteZellpfad(karte, z.besitz, 0, [lang.p[0]]);
+const eins = glaetteZellpfad(karte, maske(0), [lang.p[0]]);
 pruefe('Pfad aus einer Zelle: ein Punkt', eins.n === 1);
+let laut = false;
+try { glaetteZellpfad(karte, z.besitz, 0, lang.p); } catch { laut = true; }
+pruefe('alte Form (karte, besitz, reich, pfad) scheitert laut', laut);
+
+// ── Runde 6: Kriegsrouten — eigenes + feindliches Land (Maske 1/2) ─────
+// WARUM so gebaut: Die Sim sucht Wege über Feindesland erst nach dem Merge. Hier zählt das Land des Nachbarreichs für
+// die Suche als eigenes (Besitz-Kopie), die Glättung bekommt die echte Maske 1 (eigen) / 2 (Feind).
+const krieg = [];
+for (let r = 0; r < z.reiche.length; r++) {
+  const hz = karte.regionen[z.reiche[r].hauptstadt].zelle;
+  let feind = -1;
+  for (const reg of karte.regionen) {
+    if (z.besitz[reg.id] !== r) continue;
+    for (const n of reg.nachbarn) if (feind < 0 && z.besitz[n] !== r && z.besitz[n] >= 0) feind = z.besitz[n];
+  }
+  if (feind < 0) continue;
+  const zk = { ...z, besitz: z.besitz.map((b) => (b === feind ? r : b)) };
+  for (const reg of karte.regionen) {
+    if (z.besitz[reg.id] !== feind) continue;
+    const p = sucheWeg(zk, karte, r, hz, reg.zelle);
+    if (p && p.length > 2) krieg.push({ r, feind, p });
+  }
+}
+let kriegGerade = 0; let kriegZellen = 0; let kriegFalsch = 0; let kriegAbstand = 0; let kriegMs = 0; let treppe = 0;
+for (const { r, feind, p } of krieg) {
+  const m = maske(r, feind);
+  const t0 = performance.now();
+  const k = glaetteZellpfad(karte, m, p);
+  kriegMs = Math.max(kriegMs, performance.now() - t0);
+  kriegGerade += k.gerade; kriegZellen += p.length;
+  const welt = p.map((c) => karte.zelleZuWelt(c));
+  for (let j = 0; j < k.n; j++) {
+    if (!stuetzstelleErlaubt(m, p, k.x[j], k.z[j], k.s[j])) kriegFalsch++;
+    let d = Infinity;
+    for (let i = 0; i + 1 < welt.length; i++) d = Math.min(d, abstandZuStrecke(k.x[j], k.z[j], welt[i].x, welt[i].z, welt[i + 1].x, welt[i + 1].z));
+    kriegAbstand = Math.max(kriegAbstand, d);
+  }
+  treppe += glaetteZellpfad(karte, maske(r), p).gerade; // Partnerprobe: ohne Feindesland in der Maske
+}
+pruefe('genug Kriegsrouten (über die Grenze ins Nachbarreich)', krieg.length >= 50, `${krieg.length}`);
+pruefe('Kriegsrouten glatt: höchstens 2 % gerade Ein-Zellen-Stücke', kriegGerade <= 0.02 * kriegZellen,
+  `${kriegGerade} von ${kriegZellen} Zellen`);
+pruefe('Kriegsrouten: Stützstellen auf begehbarem Land', kriegFalsch === 0, `${kriegFalsch}`);
+pruefe(`Kriegsrouten: Abstand Kurve–Zellpfad ≤ ${MAX_ABSTAND_KM} km, ≤ ${MAX_MS} ms`, kriegAbstand <= MAX_ABSTAND_KM && kriegMs <= MAX_MS,
+  `${kriegAbstand.toFixed(1)} km, ${kriegMs.toFixed(2)} ms`);
+pruefe('Partnerprobe: Maske nur „eigen“ → Treppe im Feindesland', treppe > 10 * Math.max(1, kriegGerade), `${treppe} gerade Stücke`);
 
 bericht('grafik-glaettung');

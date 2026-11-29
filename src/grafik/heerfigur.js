@@ -2,8 +2,8 @@
  * heerfigur.js — Form der Heer-Figur: Spielstein mit Fahnenstange, senkrechtes Banner mit dunklem Rahmen, Ring.
  *
  * ZWECK:   Geometrien aus Grundkörpern und die Meshes dazu, einmal gebaut. heere.js setzt die Instanzen.
- * LIEFERT: figurGeometrie(), bannerGeometrie(), ringGeometrie(), heerTeile(kapazitaet) → { gruppe, figuren, banner,
- *          ringe, entsorge() } (3 InstancedMesh = 3 Draw-Calls), MASSE (Maße in Figur-Einheiten)
+ * LIEFERT: figurGeometrie(), bannerGeometrie(), ringGeometrie(), heerTeile(kapazitaet, ringKapazitaet?) → { gruppe,
+ *          figuren, banner, ringe, entsorge() } (3 InstancedMesh = 3 Draw-Calls), MASSE (Maße in Figur-Einheiten)
  * REGEL:   1 Figur-Einheit = 1 Burgbreite (holdings.js) × FIGUR_ANTEIL. Fuß bei y = 0, Sockel reicht etwas tiefer
  *          (am Hang schwebt nichts). Das Banner hängt mit der Oberkante bei y = 0 und ist 1 Einheit hoch: heere.js
  *          setzt es auf die Stange und streckt es je Stärke-Stufe nur in y.
@@ -16,7 +16,8 @@ import { teil, REIHENFOLGE_MODELLE } from './holdings.js';
 
 /** Zeichenreihenfolge des Rings: nach Relief und Linien, vor Burgen und Figuren (ohne Tiefentest → nie im Hang). */
 const RING_REIHENFOLGE = 1.2;
-const RING_FARBE = '#ffffff';
+/** Ringrand vor dem Einfärben (× Instanzfarbe, heerringe.js) → dunkel getönt; das Band bleibt in der Instanzfarbe. */
+const RING_RAND_FARBE = '#2a2a2a';
 
 /** Maße in Figur-Einheiten. */
 export const MASSE = {
@@ -27,7 +28,8 @@ export const MASSE = {
   hoehe: 1.72,          // ganze Figur mit Spitze (für das Picking)
   radius: 0.5,          // Picking-Radius um die Achse (deckt Sockel und Banner)
   ringInnen: 0.5,
-  ringAussen: 0.62,
+  ringAussen: 0.64,
+  ringRand: 0.035,      // dunkler Rand innen und außen um das Band
 };
 /** WARUM Körper hell (Burgstein-Töne): dunkel las sich die Figur fern als schwarzer Punkt, das Banner ging unter. */
 const FARBEN = { sockel: '#6e5c43', koerper: '#a08a6c', kopf: '#ece2cc', stange: '#3a2f24', spitze: '#d8d0bf' };
@@ -67,18 +69,30 @@ export function bannerGeometrie() {
   return geo;
 }
 
-/** Flacher Ring um den Fuß (liegt in der x-z-Ebene). */
+/**
+ * Flacher Ring um den Fuß (liegt in der x-z-Ebene): dunkler Rand, darüber das helle Band (Vertexfarben).
+ * WARUM Rand: Ein Ring in Warnfarbe auf gleich hellem Land braucht Kontrast, wie das Banner (Runde 3).
+ * WARUM Reihenfolge Rand → Band: Ohne Tiefentest zeichnet die GPU in Dreiecksreihenfolge, das Band liegt oben.
+ */
 export function ringGeometrie() {
-  return new THREE.RingGeometry(MASSE.ringInnen, MASSE.ringAussen, 48).rotateX(-Math.PI / 2);
+  const { ringInnen: i, ringAussen: a, ringRand: r } = MASSE;
+  const teile = [
+    teil(new THREE.RingGeometry(i - r, a + r, 48).rotateX(-Math.PI / 2), RING_RAND_FARBE, 0, 0, 0),
+    teil(new THREE.RingGeometry(i, a, 48).rotateX(-Math.PI / 2), '#ffffff', 0, 0, 0),
+  ];
+  const geo = mergeGeometries(teile);
+  for (const t of teile) t.dispose();
+  return geo;
 }
 
 /**
  * Meshes der Heere: Figuren, Banner und Auswahl-Ringe (je `kapazitaet` Instanzen), in einer Gruppe.
- * WARUM Ringe als InstancedMesh: Mit der Rahmenauswahl (Runde 5) sind mehrere Heere gewählt — weiter 1 Draw-Call.
- * @param {number} kapazitaet @returns {{ gruppe: THREE.Group, figuren: THREE.InstancedMesh,
+ * WARUM Ringe als InstancedMesh: Mit der Rahmenauswahl (Runde 5) sind mehrere Heere gewählt — weiter 1 Draw-Call;
+ * seit Runde 6 auch Feind- und Belagerungsringe (heerringe.js, Instanzfarbe).
+ * @param {number} kapazitaet Figuren @param {number} [ringKapazitaet] Ringe (Vorgabe: kapazitaet) @returns {{ gruppe: THREE.Group, figuren: THREE.InstancedMesh,
  *   banner: THREE.InstancedMesh, ringe: THREE.InstancedMesh, entsorge: () => void }}
  */
-export function heerTeile(kapazitaet) {
+export function heerTeile(kapazitaet, ringKapazitaet = kapazitaet) {
   const figurGeo = figurGeometrie();
   const bannerGeo = bannerGeometrie();
   const ringGeo = ringGeometrie();
@@ -86,10 +100,10 @@ export function heerTeile(kapazitaet) {
   // WARUM unbeleuchtet: Die Vorderseite zeigt nach Süden, die Sonne steht im Nordwesten → beleuchtet wäre das
   // Banner immer im Schatten und die Reichsfarbe falsch.
   const bannerMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const ringMaterial = new THREE.MeshBasicMaterial({ color: RING_FARBE, depthTest: false, depthWrite: false });
+  const ringMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, depthTest: false, depthWrite: false });
   const figuren = new THREE.InstancedMesh(figurGeo, figurMaterial, kapazitaet);
   const banner = new THREE.InstancedMesh(bannerGeo, bannerMaterial, kapazitaet);
-  const ringe = new THREE.InstancedMesh(ringGeo, ringMaterial, kapazitaet);
+  const ringe = new THREE.InstancedMesh(ringGeo, ringMaterial, ringKapazitaet);
   for (const m of [figuren, banner, ringe]) {
     m.frustumCulled = false; // WARUM: Hüllkugel der Instanzen ändert sich mit Lage und Maßstab
     m.renderOrder = REIHENFOLGE_MODELLE;

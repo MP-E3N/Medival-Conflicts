@@ -3,13 +3,15 @@
  *
  * ZWECK:   Route, Vorschau und Heer-Figur benutzen dieselbe Kurve → die Figur gleitet genau auf der gezeichneten
  *          Linie. Die Sim bleibt bei Zellen und Tagen; hier wird nur gezeichnet.
- * LIEST:   karte (land, region, zelleZuWelt, Rastermaße), Besitz je Region (nur lesen)
- * LIEFERT: glaetteZellpfad(karte, besitz, reich, pfad, halte?, erbe?) → Kurve
- *          erbeVersatz(alt, pfad) → k | −1 · KURVE (Darstellungswerte); Abfragen auf der Kurve: kurve.js
- * REGEL:   Protokoll Runde 5, Entscheidungen 1 + 2 (Frühwarnung gemessen). Verfahren:
+ * LIEST:   karte (land, region, zelleZuWelt, Rastermaße), Begehbar-Maske je Region des Heer-Reichs (nur lesen)
+ * LIEFERT: glaetteZellpfad(karte, maske, pfad, halte?, erbe?) → Kurve · KURVE (Darstellungswerte)
+ *          Abfragen auf der Kurve und Erbe (erbeVersatz): kurve.js
+ * REGEL:   Protokoll Runde 5, Entscheidungen 1 + 2 (Frühwarnung gemessen); Runde 6, Entscheidung 10: Welches Land
+ *          die Linie betreten darf, sagt NUR die Maske der Sim (begehbarAnsicht, Zeile des Heer-Reichs: 0 gesperrt,
+ *          1 eigen, 2 Feind) — die Grafik hat keine eigene Regel „eigenes Land“. Verfahren:
  *          1. Feste Anker: Anfang, Ende, jeder Halt, beide Ufer einer Meerenge, jeder Wechsel Land ↔ Meer.
  *          2. Dazwischen gieriges String-Pulling: Sichtlinie (mit seitlichem Abstand RAND_ZELLEN) nur über Zellen
- *             derselben Art (eigenes Land bzw. Meer) UND im Korridor (≤ KORRIDOR_ZELLEN um den Zellpfad).
+ *             derselben Art (begehbares Land bzw. Meer) UND im Korridor (≤ KORRIDOR_ZELLEN um den Zellpfad).
  *          3. Zentripetale Catmull-Rom durch die Anker, Stützstellen ≤ ½ Zelle; jede Stützstelle wird geprüft.
  *             Liegt eine auf einer falschen Zelle, kommt ein Anker dazu; bleibt ein Ein-Zellen-Schritt falsch,
  *             wird er gerade gezeichnet — genau wie die Sim ihn geht.
@@ -20,9 +22,11 @@
  * WARUM Erbe: Die Anker hängen vom Startpunkt ab. Neu ab der Figur geglättet, spränge sie bis 15,5 km. Kürzt die
  *          Sim den Pfad beim Anhängen (pfad = alt.slice(k) + neue Etappe), übernimmt die neue Kurve die alten
  *          Stützstellen bis zum vorletzten alten Anker unverändert (nur s − k).
- * DEBUG:   `glaetteZellpfad(spiel.karte, spiel.zustand.besitz, 0, pfad)` · tests/grafik-glaettung.mjs
+ * WARUM Maske: Mit „nur eigenes Land“ wurde ein Marsch im Feindesland zur Treppe (2.551 gerade Ein-Zellen-Stücke
+ *          statt 22 auf 67 Routen, Frühwarnung Runde 6).
+ * DEBUG:   `glaetteZellpfad(spiel.karte, maske, pfad)` · tests/grafik-glaettung.mjs
  */
-import { punktBeiS } from './kurve.js';
+import { catmullRom, erbeUebernehmen } from './kurve.js';
 
 /** Darstellungswerte der Glättung (in Zellen). */
 export const KURVE = Object.freeze({
@@ -32,7 +36,7 @@ export const KURVE = Object.freeze({
   stuetzZellen: 0.5,   // Abstand der Stützstellen (kürzere Zellseite)
   nachbessern: 8,      // höchstens so viele Runden „Anker dazu“
 });
-/** Art der Zelle für die Sichtlinie: nur eigenes Land, nur Meer, beides (Stück über die Küste). */
+/** Art der Zelle für die Sichtlinie: nur begehbares Land, nur Meer, beides (Stück über die Küste). */
 const ART = { LAND: 1, MEER: 0, BEIDE: 2 };
 /** Stempel-Puffer je Karte (Korridor), einmal angelegt. @type {WeakMap<object, { stempel: Uint32Array, lauf: number }>} */
 const PUFFER = new WeakMap();
@@ -52,15 +56,15 @@ const PUFFER = new WeakMap();
 /**
  * Glatte Kurve zu einem Zellpfad.
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
- * @param {ArrayLike<number>} besitz Reichs-ID je Region
- * @param {number} reich wem das Land gehören muss, über das die Linie läuft
+ * @param {ArrayLike<number>} maske je Region: 0 = gesperrt, > 0 = die Linie darf darüber (Zeile der Sim-Maske)
  * @param {ArrayLike<number>} pfad Zellen [start … ziel] (mindestens 1)
  * @param {ArrayLike<number>} [halte] Zellindizes der Zwischenhalte (feste Anker)
  * @param {{ alt: Kurve, k: number } | null} [erbe] alte Kurve und Versatz: pfad[i] = alt.pfad[i + k] (erbeVersatz)
  * @returns {Kurve}
  */
-export function glaetteZellpfad(karte, besitz, reich, pfad, halte = [], erbe = null) {
-  const r = rechner(karte, besitz, reich, pfad);
+export function glaetteZellpfad(karte, maske, pfad, halte = [], erbe = null) {
+  if (typeof pfad === 'number' || !pfad) throw new Error('glaetteZellpfad(karte, maske, pfad): ohne Reich seit Runde 6');
+  const r = rechner(karte, maske, pfad);
   const out = { x: [], z: [], s: [] };
   const anker = []; const ankerX = []; const ankerZ = [];
   let ab = 0; // ab diesem Zellindex wird neu geglättet
@@ -119,7 +123,7 @@ function nachbarn(breite, a, b) {
 // ── Prüfen: Zelle erlaubt, Sichtlinie ─────
 
 /** Rasterrechnungen eines Pfads: erlaubt(zelle, art), sicht(a, b, art), zelleBei(x, z), Korridor gestempelt. */
-function rechner(karte, besitz, reich, pfad) {
+function rechner(karte, maske, pfad) {
   const breite = karte.breite;
   const anzahl = breite * karte.hoehe;
   let puffer = PUFFER.get(karte);
@@ -145,7 +149,7 @@ function rechner(karte, besitz, reich, pfad) {
   const erlaubt = (c, art) => {
     if (c < 0 || stempel[c] !== lauf) return false;
     if (!land[c]) return art !== ART.LAND;
-    return art !== ART.MEER && besitz[karte.region[c]] === reich;
+    return art !== ART.MEER && maske[karte.region[c]] > 0;
   };
   const gx = (c) => (c % breite) + 0.5;
   const gy = (c) => Math.floor(c / breite) + 0.5;
@@ -252,60 +256,6 @@ function stueck(r, anker, ankerX, ankerZ, k, linear, art, out, mitAnfang) {
     if (!linear && !r.erlaubt(r.zelleBei(xs[j], zs[j]), art)) ok = false;
   }
   return ok;
-}
-
-/** Zentripetale Catmull-Rom (Barry-Goldman) zwischen P1 und P2 bei t ∈ [0, 1]; hängt x, z an. */
-function catmullRom(p0x, p0z, p1x, p1z, p2x, p2z, p3x, p3z, t, xs, zs) {
-  const d01 = Math.sqrt(Math.hypot(p1x - p0x, p1z - p0z)) || 1e-6;
-  const d12 = Math.sqrt(Math.hypot(p2x - p1x, p2z - p1z)) || 1e-6;
-  const d23 = Math.sqrt(Math.hypot(p3x - p2x, p3z - p2z)) || 1e-6;
-  const t1 = d01; const t2 = t1 + d12; const t3 = t2 + d23;
-  const u = t1 + d12 * t;
-  const mix = (a, b, ta, tb) => ((tb - u) * a + (u - ta) * b) / (tb - ta);
-  const a1x = mix(p0x, p1x, 0, t1); const a1z = mix(p0z, p1z, 0, t1);
-  const a2x = mix(p1x, p2x, t1, t2); const a2z = mix(p1z, p2z, t1, t2);
-  const a3x = mix(p2x, p3x, t2, t3); const a3z = mix(p2z, p3z, t2, t3);
-  const b1x = mix(a1x, a2x, 0, t2); const b1z = mix(a1z, a2z, 0, t2);
-  const b2x = mix(a2x, a3x, t1, t3); const b2z = mix(a2z, a3z, t1, t3);
-  xs.push(mix(b1x, b2x, t1, t2)); zs.push(mix(b1z, b2z, t1, t2));
-}
-
-// ── Erbe beim Anhängen ─────
-
-/**
- * Versatz k, falls `pfad` die gekürzte Verlängerung der alten Kurve ist (pfad[i] = alt.pfad[i + k] für den ganzen
- * alten Rest), sonst −1. Prüft den ganzen alten Rest (einmal je Befehl).
- * @param {Kurve} alt @param {ArrayLike<number>} pfad @returns {number}
- */
-export function erbeVersatz(alt, pfad) {
-  const ap = alt.pfad;
-  for (let k = 0; k < ap.length - 1; k++) {
-    if (ap[k] !== pfad[0] || ap.length - k > pfad.length) continue;
-    let gleich = true;
-    for (let i = 1; gleich && i + k < ap.length; i++) gleich = ap[i + k] === pfad[i];
-    if (gleich) return k;
-  }
-  return -1;
-}
-
-/**
- * Alte Stützstellen bis zum vorletzten alten Anker übernehmen (s − k) und die alten Anker davor als Tangente.
- * @returns {number} Zellindex, ab dem neu geglättet wird (0 = nichts übernommen)
- */
-function erbeUebernehmen({ alt, k }, out, anker, ankerX, ankerZ) {
-  const bis = alt.anker[alt.anker.length - 2] - k; // vorletzter alter Anker, im neuen Pfad
-  if (!(bis > 0)) return 0;
-  for (let q = 0; q < alt.anker.length - 1; q++) {
-    anker.push(alt.anker[q] - k); ankerX.push(alt.ankerX[q]); ankerZ.push(alt.ankerZ[q]);
-  }
-  const p = { x: 0, z: 0 };
-  punktBeiS(alt, k, p);
-  out.x.push(p.x); out.z.push(p.z); out.s.push(0);
-  for (let j = 0; j < alt.n; j++) {
-    const s = alt.s[j] - k;
-    if (s > 0 && s <= bis) { out.x.push(alt.x[j]); out.z.push(alt.z[j]); out.s.push(s); }
-  }
-  return bis;
 }
 
 /** Puffer fertigstellen: Float64Arrays, Kurvenlänge je Stützstelle. @returns {Kurve} */
