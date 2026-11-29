@@ -72,3 +72,20 @@
 - **Lehre:** Für Treffer-Ereignisse (Zusammenlegen, volle Routen) die Ziele aus einer kleinen festen Menge ziehen —
   das macht den Lauf billiger UND die Partner-Zähler groß. Szenarien mit Index-Rechnung immer nach einem echten
   Fortschritt (schritt > 0) wiederholen.
+
+### 2026-11-29 · Runde 5 · Mehrfachauswahl, Abteilen, Fortschritts-Naht
+- **Beobachtung:** `heerauswahl.mjs` war nach der neuen Ansicht-Schnittstelle rot (Attrappe ohne `waehleHeere`). Die
+  Vorlage der Spielmechanik für die Naht (zufällige Ziele, 720 Tage) brauchte 2,6 s — über der 1-s-Warngrenze.
+- **Ursache:** Attrappe bildete die alte Schnittstelle nach (Route als Weltpunkte). Zufällige Ziele im ganzen Reich
+  sind teuer (wie Runde 4).
+- **Änderung:** Naht `s1(t) = s0(t+1)`, `s2(t) = s1(t+1)` (Object.is), `pfad === marsch.pfad`, `halte` als Kopie und
+  `befehl().heer` in den vorhandenen `feldlauf.mjs` gehängt (Ansicht vor/nach dem Tick gibt es dort schon) + 3 Tests in
+  `heere-feld.mjs`. `heerauswahl.mjs` neu (35): Auswahl sortiert/ohne Doppelte, Teilung (Kappung, nur ein eigenes
+  stehendes Heer), ein Befehl je Heer, nachBefehl, pruefe filtert, Drossel mit importiertem `VORSCHAU_ABSTAND_MS`.
+- **Messung:** Feldlauf 360 Tage: 1.922 Nähte, 23 Teile / 715 ganze Befehle, +0 ms spürbar (heere-feld 0,27 s).
+  11 Mutationsproben, alle rot (pruefe alles ab 2, Teilung bei mehreren 1, Teil nicht gewählt 1, unsortiert 3,
+  ohne Kappung 1, nur Hauptheer 3, Teilung nicht im Vorschau-Schlüssel 3, s2 = s1 1, s1 = s0 1, pfad als Kopie 2,
+  ohne heer-ID 1). `npm test` 4,6 s.
+- **Lehre:** Neue Invarianten zuerst in einen bestehenden billigen Lauf hängen, der die Messpunkte schon hat, statt
+  eine teure Vorlage zu übernehmen. Ein Verweis-Test (`===`) braucht einen Zähler, sonst ist „keine Abweichung“ bei
+  0 Märschen grün.
