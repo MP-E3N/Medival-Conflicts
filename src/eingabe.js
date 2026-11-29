@@ -41,6 +41,13 @@ export function erstelleEingabe(canvas) {
   let tasten = [];
   /** Strg gerade gehalten (aus jedem Tasten- und Zeigerereignis, damit es auch nach Fokuswechsel stimmt). */
   let strg = false;
+  /**
+   * Linke Taste (Runde 5): eigener Satz, damit Linksziehen nie die Kamera schiebt. Unter ZIEH_SCHWELLE_PX = Klick,
+   * darüber = Auswahlrahmen. x0/y0 in Bildpunkten relativ zur Leinwand.
+   */
+  const links = { haelt: false, zieht: false, x0: 0, y0: 0 };
+  /** @type {{ x0: number, y0: number, x1: number, y1: number, umschalt: boolean }[]} fertige Rahmen seit lese() */
+  let rahmenAuswahl = [];
 
   window.addEventListener('keydown', (e) => {
     strg = e.ctrlKey;
@@ -66,6 +73,12 @@ export function erstelleEingabe(canvas) {
   canvas.addEventListener('wheel', (e) => { rad += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.button === 0) {
+      mausSetzen(e);
+      links.haelt = true; links.zieht = false; links.x0 = maus.px; links.y0 = maus.py;
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* künstliches Ereignis ohne aktiven Zeiger */ }
+      return;
+    }
     // WARUM erst „halten“, nicht sofort „ziehen“: Ein Rechtsklick ohne Bewegung ist ein Marschbefehl (M2);
     // erst ab ZIEH_SCHWELLE_PX Bewegung verschiebt die rechte Taste die Karte.
     if (e.button === 2 || e.button === 1) {
@@ -76,7 +89,7 @@ export function erstelleEingabe(canvas) {
     }
   });
   const loslassen = () => { haelt = false; zieht = false; druckStart.taste = -1; };
-  canvas.addEventListener('pointercancel', loslassen);
+  canvas.addEventListener('pointercancel', () => { loslassen(); links.haelt = false; links.zieht = false; });
   canvas.addEventListener('lostpointercapture', loslassen);
   /** Übernimmt die Zeigerposition eines Ereignisses in `maus`. */
   function mausSetzen(e) {
@@ -91,13 +104,18 @@ export function erstelleEingabe(canvas) {
     // WARUM Position aus dem Ereignis selbst: Ohne vorheriges pointermove (Touch, Tablet) wäre `maus` veraltet.
     mausSetzen(e);
     strg = e.ctrlKey;
-    if (e.button === 0) klicks.push({ x: maus.x, y: maus.y });
+    if (e.button === 0) {
+      if (links.zieht) rahmenAuswahl.push({ x0: links.x0, y0: links.y0, x1: maus.px, y1: maus.py, umschalt: e.shiftKey });
+      else klicks.push({ x: maus.x, y: maus.y });
+      links.haelt = false; links.zieht = false;
+    }
     if (e.button === 2 && haelt && !zieht) rechtsklicks.push({ x: maus.x, y: maus.y, strg: e.ctrlKey });
     if (e.button === 2 || e.button === 1) loslassen();
   });
   canvas.addEventListener('pointermove', (e) => {
     mausSetzen(e);
     strg = e.ctrlKey;
+    if (links.haelt && !links.zieht && Math.hypot(maus.px - links.x0, maus.py - links.y0) >= ZIEH_SCHWELLE_PX) links.zieht = true;
     // WARUM Anteil der Bildhöhe: dann bewegt sich die Karte bei jeder Fenstergröße gleich weit mit.
     const hoeheBild = canvas.clientHeight || 1;
     if (haelt && !zieht && Math.hypot(e.clientX - druckStart.x, e.clientY - druckStart.y) >= ZIEH_SCHWELLE_PX) {
@@ -125,7 +143,9 @@ export function erstelleEingabe(canvas) {
      *   klicks: { x: number, y: number }[], rechtsklicks: { x: number, y: number, strg: boolean }[], tasten: string[] }}
      *   x/z: Tasten −1..1 · rad: Zoom-Schritte · ziehenX/Z: gezogene Strecke in Bildhöhen · strg: gerade gehalten ·
      *   maus: Gerätekoordinaten (null = Maus nicht über der Karte) · mausPx: Bildpunkte ·
-     *   rechtsklicks: Rechtsklicks ohne Ziehen (Gerätekoordinaten; strg = beim Loslassen gehalten → Wegpunkt)
+     *   rechtsklicks: Rechtsklicks ohne Ziehen (Gerätekoordinaten; strg = beim Loslassen gehalten → Wegpunkt) ·
+     *   rahmen: laufender Auswahlrahmen { x0, y0, x1, y1 } in Bildpunkten oder null · rahmenAuswahl: losgelassene
+     *   Rahmen seit dem letzten lese() (umschalt = zur Auswahl hinzufügen)
      */
     lese() {
       const ueber = maus.ueberKarte;
@@ -135,9 +155,10 @@ export function erstelleEingabe(canvas) {
         rad, ziehenX, ziehenZ, zieht, strg,
         maus: ueber ? { x: maus.x, y: maus.y } : null,
         mausPx: ueber ? { x: maus.px, y: maus.py } : null,
-        klicks, rechtsklicks, tasten,
+        klicks, rechtsklicks, tasten, rahmenAuswahl,
+        rahmen: links.zieht ? { x0: links.x0, y0: links.y0, x1: maus.px, y1: maus.py } : null,
       };
-      rad = 0; ziehenX = 0; ziehenZ = 0; klicks = []; rechtsklicks = []; tasten = [];
+      rad = 0; ziehenX = 0; ziehenZ = 0; klicks = []; rechtsklicks = []; tasten = []; rahmenAuswahl = [];
       return e;
     },
   };
