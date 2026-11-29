@@ -2,7 +2,8 @@
  * ui-meldungen.mjs — Meldungszeile (src/ui/meldungen.js) und Kriegs-Texte der Oberfläche, ohne Browser.
  *
  * ZWECK: Prüft, was man im Browser schlecht prüfen kann:
- *        - jede Meldungsart der Sim hat einen Text (meldungText), und die Oberfläche filtert richtig (betrifft/sammle)
+ *        - jede Meldungsart der Sim hat einen Text (meldungText), und die Oberfläche filtert mit der Regel der Sim
+ *          (sammle → meldungBetrifft, kein Besitz von heute; Runde 7, Entscheidung 5)
  *        - zehn Meldungen an einem Tag → EINE Zeile „… (+9)“; nach der Reichswahl und beim Aufbau keine alten
  *        - die Zeile verblasst nach 5 s und ist danach verborgen; eine Meldung eines Dritten erscheint nicht
  *        - die Objekte aus meldungenSeit werden nie verändert (eingefroren — jeder Schreibversuch würfe)
@@ -40,7 +41,8 @@ globalThis.document = /** @type {any} */ ({
     return t;
   },
 });
-const { erstelleMeldungen, betrifft, sammle, zeilenText } = await import('../src/ui/meldungen.js');
+const { erstelleMeldungen, sammle, zeilenText } = await import('../src/ui/meldungen.js');
+const { meldungBetrifft } = await import('../src/sim/meldungen.js');
 
 // ── Kleine Welt: 3 Reiche, 3 Regionen (eine je Reich), Zellen → Region ─────
 const karte = /** @type {any} */ ({
@@ -57,11 +59,23 @@ const FELDER = { reich: 0, gegner: 1, sieger: 0, verlierer: 1, verteidiger: 1, v
 const ohneText = ARTEN.filter((art) => { try { return !meldungText(neueWelt(), karte, { nr: 0, tag: 0, art, ...FELDER }); } catch { return true; } });
 pruefe('jede Meldungsart der Sim hat einen Text', ARTEN.length === 10 && ohneText.length === 0, `${ARTEN.length} Arten${ohneText.length ? ` · ohne: ${ohneText.join(', ')}` : ''}`);
 
-// betrifft: über Reichs-Felder oder über den Besitz der Region
-pruefe('betrifft: Schlacht des Spielers ja, zwischen Dritten nein',
-  betrifft({ art: 'SCHLACHT', sieger: 1, verlierer: 0 }, 0, [0, 1, 2]) && !betrifft({ art: 'SCHLACHT', sieger: 1, verlierer: 2 }, 0, [0, 1, 2]));
-pruefe('betrifft: Belagerung aufgehoben in eigener Region ja (nur region + reich des Belagerers)',
-  betrifft({ art: 'BELAGERUNG_AUF', region: 0, reich: 1 }, 0, [0, 1, 2]));
+// sammle: nur über die Regel der Sim (Reichs-Felder), nie über den Besitz der Region
+{
+  const w = neueWelt();
+  const probe = [
+    { art: 'SCHLACHT', sieger: 1, verlierer: 0 },                    // Spieler beteiligt
+    { art: 'SCHLACHT', sieger: 1, verlierer: 2 },                    // zwischen Dritten
+    { art: 'BELAGERUNG_AUF', region: 0, reich: 1, verteidiger: 0 },  // Abzug vor der eigenen Burg
+    { art: 'EINNAHME', region: 0, reich: 1, von: 2 },                // Region 0 gehört dem Spieler, nennt ihn aber nicht
+  ];
+  const s0 = sammle(w, probe, 0);
+  pruefe('sammle: Schlacht des Spielers und Abzug vor eigener Burg ja, Dritte nein',
+    s0.anzahl === 2 && s0.neueste === probe[2], `${s0.anzahl}`);
+  pruefe('sammle: Region des Spielers allein macht nicht betroffen (kein Besitz von heute)',
+    w.besitz[0] === 0 && !probe.slice(3).some((m) => sammle(w, [m], 0).anzahl > 0));
+  pruefe('sammle zählt genau, was meldungBetrifft sagt (für jedes Reich)',
+    [0, 1, 2].every((r) => sammle(w, probe, r).anzahl === probe.filter((m) => meldungBetrifft(w, m, r)).length));
+}
 pruefe('zeilenText: eine Meldung ohne Zusatz, zehn mit „(+9)“', zeilenText('A', 1) === 'A' && zeilenText('A', 10) === 'A (+9)');
 
 // ── Zeile im Ablauf ─────
@@ -111,7 +125,7 @@ melde(z, 'KRIEG', { reich: 1, gegner: 2 });
 zeile.aktualisiere(z, 20000);
 pruefe('Kappung der Liste: die neue Meldung wird an der Nummer erkannt', !el.hidden && el.textContent === 'England erklärt Kastilien den Krieg', `${z.meldungen.length} in der Liste · ${el.textContent}`);
 
-const neu = sammle(z.meldungen, 1, z.besitz);
+const neu = sammle(z, z.meldungen, 1);
 pruefe('sammle zählt nur, was das Reich betrifft', neu.anzahl === 1 && neu.neueste === z.meldungen[z.meldungen.length - 1], `${neu.anzahl}`);
 
 bericht('ui-meldungen');

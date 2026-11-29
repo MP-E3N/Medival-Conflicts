@@ -6,13 +6,16 @@
  *                            „Im Krieg seit Mai 1200   [Frieden]“  darunter leise der Grund („Frieden: noch 42 Tage“)
  *                            „Waffenruhe bis Mai 1201“             (kein Knopf; Rest im Tooltip)
  *            jede Region     „Belagert von England · noch 12 Tage“ (Tooltip: Sturm am …, Mann auf beiden Seiten)
+ *                            darunter leise „Verluste: Belagerer 300 · Garnison 100“ (Runde 7; erst ab dem
+ *                            ersten Verlust — vorher stünde dort zwei Wochen lang eine leere Zeile)
  *            eigene Region   „Eingegliedert 40 % · voll im Mai 1201“ (Tooltip: Datum, Abzug je Monat bis dahin)
  *          Lange Reichsnamen („Belagert von Kreuzfahrerstaaten · noch 120 Tage“) brechen in eine zweite Zeile um.
  * LIEST:   src/sim/abfragen-krieg.js (diplomatie, belagerungInfo, eingliederungInfo), src/sim/befehle.js
- *          (befehlPruefen für REICH_WAEHLEN), src/sim/kalender.js, data/zeit.js (MONATE), data/krieg.js (Tage im
+ *          (befehlPruefen für REICH_WAEHLEN), src/sim/kalender.js (datumText, monatText), data/krieg.js (Tage im
  *          Tooltip), src/kern/format.js
  * LIEFERT: erstelleKrieg(eltern, karte, aktionen) → { aktualisiere(zustand, id, neu) }
- *          monatText(tag) → „Mai 1200“ (auch für Tests)
+ *          verlusteText(b, imHeer) → „Verluste: Belagerer 300 · Garnison 100“ oder '' (auch fürs Heer-Fenster;
+ *          ohne DOM, tests/ui-krieg.mjs) · VERLUSTE_TITEL (Tooltip der Zeile)
  * REGEL:   Ob Krieg oder Frieden erlaubt ist, entscheidet nur die Sim (diplomatie().grundKrieg/grundFrieden =
  *          befehlPruefen). Kein `disabled`: ein gesperrter Knopf bleibt klickbar, der Befehl lehnt ab, der Grund
  *          steht in der Zeile darunter. Aufbauen + Aktualisieren wie überall (dom.js).
@@ -24,16 +27,27 @@
  */
 import { diplomatie, belagerungInfo, eingliederungInfo } from '../sim/abfragen-krieg.js';
 import { befehlPruefen } from '../sim/befehle.js';
-import { datum, datumText } from '../sim/kalender.js';
-import { MONATE } from '../../data/zeit.js';
+import { datumText, monatText } from '../sim/kalender.js';
 import { KRIEG } from '../../data/krieg.js';
 import { zahlText, saldoText, tageText } from '../kern/format.js';
 import { baue, setzeText, setzeTitel, setzeKlasse, setzeVerborgen } from './dom.js';
 
-/** @param {number} tag @returns {string} „Mai 1200“ — der Tag steht im Tooltip (die Zeile hat 266 px) */
-export function monatText(tag) {
-  const d = datum(tag);
-  return `${MONATE[d.monat]} ${d.jahr}`;
+/** Tooltip der Verlust-Zeile (Regionsfenster und Heer-Fenster): woher die Verluste kommen. */
+export const VERLUSTE_TITEL = 'Seit Beginn der Belagerung, ohne Sturm: Seuche, Hunger, Ausfälle — alle Belagerer zusammen';
+
+/**
+ * Verlust-Zeile einer Belagerung (Regionsfenster und Heer-Fenster): nur Seiten mit Verlusten, leer ohne Verluste.
+ * WARUM nicht „Garnison 0“: Eine leere Burg verliert nie etwas — die Null sähe dann wie ein Fehler aus.
+ * @param {{ verlustBelagerer: number, verlustGarnison: number }} b aus belagerungInfo
+ * @param {boolean} [imHeer] true = Heer-Fenster des Belagerers: eigene Verluste als „300 Mann“ statt „Belagerer 300“
+ * @returns {string} „Verluste: Belagerer 300 · Garnison 100“, „Verluste: Garnison 100“ oder ''
+ */
+export function verlusteText(b, imHeer = false) {
+  const teile = [];
+  const mann = zahlText(b.verlustBelagerer);
+  if (b.verlustBelagerer > 0) teile.push(imHeer ? `${mann} Mann` : `Belagerer ${mann}`);
+  if (b.verlustGarnison > 0) teile.push(`Garnison ${zahlText(b.verlustGarnison)}`);
+  return teile.length > 0 ? `Verluste: ${teile.join(' · ')}` : '';
 }
 
 /**
@@ -47,12 +61,14 @@ export function erstelleKrieg(eltern, karte, aktionen) {
       <div class="stand"><span class="text"></span><button class="tat"></button></div>
       <div class="grund"></div>
       <div class="belagerung"></div>
+      <div class="verluste leise" hidden></div>
       <div class="eingliederung"></div>
     </section>`);
   eltern.append(el);
   const $ = (sel) => /** @type {HTMLElement} */ (el.querySelector(sel));
   const standZeile = $('.stand'), text = $('.stand .text'), knopf = $('.tat'), grund = $('.grund');
-  const belagerung = $('.belagerung'), eingliederung = $('.eingliederung');
+  const belagerung = $('.belagerung'), verluste = $('.verluste'), eingliederung = $('.eingliederung');
+  verluste.title = VERLUSTE_TITEL;
 
   let gegner = -1;        // Reich hinter dem Knopf
   let art = '';           // 'krieg' = Knopf erklärt Krieg, 'frieden' = Knopf schließt Frieden, '' = kein Knopf
@@ -107,6 +123,9 @@ export function erstelleKrieg(eltern, karte, aktionen) {
   function schreibeBelagerung(z, id) {
     const b = belagerungInfo(z, karte, id);
     setzeVerborgen(belagerung, !b);
+    const verlust = b ? verlusteText(b) : '';
+    setzeText(verluste, verlust);
+    setzeVerborgen(verluste, verlust === '');
     if (!b) return;
     const wer = b.reich === z.spieler ? 'dir' : karte.reiche[b.reich].name;
     setzeText(belagerung, `Belagert von ${wer} · noch ${tageText(b.tage)}`);

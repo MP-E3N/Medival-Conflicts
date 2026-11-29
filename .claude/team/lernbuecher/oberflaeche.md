@@ -91,3 +91,20 @@
 - **Messung:** 12 Teile dauerhaft, 13 im Krieg; 0 DOM-Änderungen im Stillstand; Meldungen im Test eingefroren.
 - **Lehre:** Eine Zeile, die in Echtzeit verblasst, bekommt ihre Uhr (`jetzt`) von außen, damit der Test sie stellen
   kann. Grenzwerte der Sim (`schutzBis >= tag`) nie in der UI nachbauen — Feld der Sim lesen.
+
+### 2026-11-29 · Runde 7 · Belagerungsverluste anzeigen, doppelte Regeln weg
+- **Beobachtung:** Rouen hat keine Garnison; die erste Fassung „Verluste: 100 Mann · Garnison 0“ sah wie ein Fehler
+  aus. Die Garnison verliert erst spät etwas (3 ‰ je Schar und Tag: 3 Scharen → ~111 Tage für 100 Mann), in kurzen
+  Belagerungen also nie. „Verluste: Belagerer 12.300 · Garnison 1.200“ ist 270 px breit bei 266 px Platz.
+- **Ursache:** Ein Verlustkonto mit ganzen Scharen springt spät und in 100er-Stufen; eine leere Seite ist kein Wert.
+- **Änderung:** Eine Hilfe `verlusteText(b, imHeer)` in `ui/krieg.js` für beide Fenster, nennt nur Seiten > 0, leer
+  bei 0 : 0 (Zeile dann verborgen — vorher zwei Wochen leere Zeile). Regionsfenster „Verluste: Belagerer 100“, Heer-
+  Fenster „Verluste: 100 Mann“, Tooltip `VERLUSTE_TITEL`; −8 px rechts wie die Eingliederung. `aufRueckzug` →
+  `heerInfo.rueckzug`, `REICHS_FELDER`/`betrifft` → `meldungBetrifft` (sammle(z, meldungen, reich), kein Besitz),
+  `monatText` aus `sim/kalender.js`. `tests/ui-krieg.mjs` prüft die Texte und per Quelltext (ohne Kommentare), dass
+  src/ui keine Regel nachbaut.
+- **Messung:** Regionsfenster Normandie im Krieg mit Verlustzeile 237 px, Verlustzeile 20 px einzeilig; Heer-Fenster
+  belagernd 233 px (mit Abteilen-Zeile). Breitester Fall 270 px in 274 px. Konsole leer, Meldungszeile zeigt weiter.
+  `grep -E "aufRueckzug|REICHS_FELDER|schutzBis >=" src/ui` leer. 12 dauerhafte Teile (13 im Krieg) unverändert.
+- **Lehre:** Eine neue Zahl immer mit dem Randfall „Seite gibt es nicht“ ansehen (leere Burg), nicht nur 0 vs. viel.
+  Nach `location.reload()` im selben Skript bricht die Antwort ab → Neuladen und Prüfen in zwei Aufrufe trennen.
