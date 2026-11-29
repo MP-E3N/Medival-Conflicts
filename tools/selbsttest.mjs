@@ -52,6 +52,23 @@ const FAELLE = [
   ['Gold = über Liste außerhalb der Kasse', 'src/sim/befehle.js', `${KOPF}export function f(zustand, r) { zustand.reiche[r].gold = 0; }\n`, ['goldNurKasse']],
   ["Gold ['gold'] -= außerhalb der Kasse", 'src/sim/bau.js', `${KOPF}export const f = (r, k) => { r['gold'] -= k; };\n`, ['goldNurKasse']],
   ['Gold ++ / -- außerhalb der Kasse', 'src/sim/fest.js', `${KOPF}export const f = (r) => { ++r.gold; r.gold--; };\n`, ['goldNurKasse']],
+  ['Feld-Besitz: besitz[karte.region[c]] = außerhalb besitz.js', 'src/sim/belagerung.js',
+    `${KOPF}export function f(zustand, karte, c, r) { zustand.besitz[karte.region[c]] = r; }\n`, ['feldBesitzer']],
+  ["Feld-Besitz: ['besitz'][r] = und besitz.fill außerhalb besitz.js", 'src/sim/fa.js',
+    `${KOPF}export function f(z, r) { z['besitz'][r] = r; z.besitz.fill(0); }\n`, ['feldBesitzer']],
+  ['Feld-Besitz: meldungen.push außerhalb meldungen.js', 'src/sim/schlacht.js',
+    `${KOPF}export function f(zustand, m) { zustand.meldungen.push(m); }\n`, ['feldBesitzer']],
+  ['Feld-Besitz: ++naechsteMeldungNr außerhalb meldungen.js', 'src/sim/fb.js', `${KOPF}export const f = (z) => ++z.naechsteMeldungNr;\n`, ['feldBesitzer']],
+  ['Feld-Besitz: kriege[0].seitTag = und waffenruhe.splice außerhalb krieg.js', 'src/sim/befehle-krieg.js',
+    `${KOPF}export function f(zustand, t) { zustand.kriege[0].seitTag = t; zustand.waffenruhe.splice(0, 1); }\n`, ['feldBesitzer']],
+  ['Feld-Besitz: zufall ersetzt außerhalb zustand.js', 'src/sim/tick.js', `${KOPF}export function f(zustand) { zustand.zufall = { stand: 1 }; }\n`, ['feldBesitzer']],
+  ['Zufall in einer Abfrage', 'src/sim/abfragen-krieg.js',
+    `${KOPF}import { zufallZahl } from '../kern/zufall.js';\nexport const f = (zustand) => zufallZahl(zustand.zufall);\n`, ['zufallNurTick']],
+  ['Zufall in einer Befehlsprüfung', 'src/sim/befehle-krieg.js', `${KOPF}export const f = (z, a, b, zufallGanz) => zufallGanz(z.zufall, a, b);\n`, ['zufallNurTick']],
+  ['erstelleZufall in einem Sim-System', 'src/sim/schlacht.js', `${KOPF}export const f = (w, erstelleZufall) => erstelleZufall(w);\n`, ['zufallNurTick']],
+  ['Oberfläche zieht aus dem Spielstand', 'src/ui/ar.js', `${KOPF}export const f = (z, zufallZahl) => zufallZahl(z.zufall);\n`, ['zufallNurTick']],
+  ['Grafik zieht aus spiel.zustand.zufall', 'src/grafik/as.js', `${KOPF}export const f = (spiel, zufallZahl) => zufallZahl(spiel.zustand.zufall);\n`, ['zufallNurTick']],
+  ['Importkreis: Datei importiert sich selbst', 'src/sim/at.js', `${KOPF}import { a } from './at.js';\nexport const b = a;\n`, ['keinKreis']],
   // ── sauber: darf NICHT anschlagen (Fehlalarm-Schutz) ─────
   ['Verbotenes nur in Kommentar, Text, Vorlage, Regex', 'src/sim/v.js',
     `${KOPF}// kein document, kein window, kein Math.random\n/* Date und performance nur im Kommentar */\n`
@@ -83,8 +100,44 @@ const FAELLE = [
     `${KOPF}export function erstelleH(THREE, n) {\n  function lagenSchreiben() { for (let i = 0; i < n; i++) { const m = new THREE.Matrix4(); m.identity(); } }\n  return { vorBild() { lagenSchreiben(); } };\n}\n`, ['jeBild']],
   ['Bild-Helfer punktAufWeg() schreibt ins übergebene ziel', 'src/grafik/aq.js',
     `${KOPF}export function punktAufWeg(puffer, ziel) {\n  ziel.x = puffer[0];\n  ziel.z = puffer[1];\n  return ziel;\n}\n`, []],
+  ['Feld-Besitz: Besitzer-Dateien dürfen schreiben', 'src/sim/besitz.js', `${KOPF}export function f(zustand, r) { zustand.besitz[r] = r; }\n`, []],
+  ['Feld-Besitz: meldungen.js schreibt Meldungen und Zähler', 'src/sim/meldungen.js',
+    `${KOPF}export function melde(zustand, m) { zustand.meldungen.push(m); zustand.naechsteMeldungNr += 1; zustand.meldungen.splice(0, 1); }\n`, []],
+  ['Feld-Besitz: krieg.js schreibt Kriege und Waffenruhe', 'src/sim/krieg.js',
+    `${KOPF}export function f(zustand, k) { zustand.kriege.push(k); zustand.waffenruhe = []; }\n`, []],
+  ['Feld-Besitz: zustand.js legt den Zufall an, Literale überall', 'src/sim/zustand.js',
+    `${KOPF}export function f(zustand, s, erstelleZufall) { zustand.zufall = erstelleZufall(s); return { besitz: [], kriege: [] }; }\n`, []],
+  ['Feld-Besitz: lesen, vergleichen, eigene Variable', 'src/sim/au.js',
+    `${KOPF}export function f(zustand, r, neu) {\n  let besitz = neu.besitz;\n  besitz = [];\n`
+    + '  return zustand.besitz[r] === r && zustand.kriege.length >= 1 && zustand.meldungen.slice(-1)[0] !== besitz;\n}\n', []],
+  ['Feld-Besitz gilt nur in sim/: Grafik merkt sich lage.besitz', 'src/grafik/av.js', `${KOPF}export function f(lage, besitz) { lage.besitz = besitz; }\n`, []],
+  ['Zufall: Tick-System zieht aus dem Spielstand', 'src/sim/schlacht.js', `${KOPF}export const f = (zustand, zufallZahl) => zufallZahl(zustand.zufall);\n`, []],
+  ['Zufall: Grafik mit eigenem Zufall (nicht aus dem Spielstand)', 'src/grafik/aw.js',
+    `${KOPF}export function f(erstelleZufall, zufallZahl, s) { const eigen = erstelleZufall(s); return zufallZahl(eigen); }\n`, []],
+  ['Zufall: kern/zufall.js rückt seinen Stand weiter', 'src/kern/zufall.js',
+    `${KOPF}export function zufallZahl(zufall) { zufall.stand = (zufall.stand + 1) >>> 0; return zufall.stand; }\n`, []],
+  ['Zufall: Abfrage nennt Ziehen nur in Kommentar und Text', 'src/sim/abfragen-ax.js',
+    `${KOPF}// zufallZahl(zustand.zufall) nur im Tick\nexport const t = 'zufallGanz(z.zufall)';\n`, []],
   ['Vorlage beim Aufbau, Wiederverwendung je Bild, throw new Error', 'src/grafik/af.js',
     `${KOPF}export function erstelleZ(THREE) {\n  const v = new THREE.Vector3();\n  return { update(x) { if (x < 0) throw new Error('x'); v.set(x, 0, 0); } };\n}\n`, []],
+];
+
+/**
+ * Regeln über alle Dateien zugleich (pruefeProjekt, z. B. keinKreis):
+ * [Beschreibung, [[Pfad, Inhalt], …], erwartete Anzahl Befunde je Regel-ID] — fehlende ID = 0 Befunde.
+ */
+const imp = (...ziele) => `${KOPF}${ziele.map((z, i) => `import { a${i} } from '${z}';\n`).join('')}export const a = 1;\n`;
+const PROJEKT_FAELLE = [
+  ['Importkreis über drei Dateien (krieg → wege → heere → krieg)', [['src/sim/krieg.js', imp('./wege.js')],
+    ['src/sim/wege.js', imp('./heere.js', '../../data/heere.js')], ['src/sim/heere.js', imp('./krieg.js')]], { keinKreis: 1 }],
+  ['Zwei getrennte Importkreise → zwei Befunde', [['src/sim/a.js', imp('./b.js')], ['src/sim/b.js', imp('./a.js')],
+    ['data/c.js', imp('./d.js')], ['data/d.js', imp('./c.js')]], { keinKreis: 2 }],
+  ['Kreis über export … from', [['src/ui/e.js', `${KOPF}export { x } from './f.js';\n`], ['src/ui/f.js', imp('./e.js')]], { keinKreis: 1 }],
+  ['Kette ohne Kreis, Importe von außen und aus three', [['src/sim/tick.js', imp('./heere.js', './wirtschaft.js')],
+    ['src/sim/heere.js', imp('./wege.js', '../../data/heere.js')], ['src/sim/wirtschaft.js', imp('./wege.js')],
+    ['src/sim/wege.js', imp('../kern/haufen.js')], ['src/grafik/g.js', imp('three', '../sim/tick.js')]], {}],
+  ['Kreis nur im Kommentar', [['src/sim/h.js', `${KOPF}// import { a } from './i.js';\nexport const a = 1;\n`],
+    ['src/sim/i.js', imp('./h.js')]], {}],
 ];
 
 /** Laufzeitgrenze (tools/laufzeit.mjs): [Beschreibung, Zeiten je Datei in ms, erwartete Warnungen, erwartete Fehler] */
@@ -104,10 +157,17 @@ export function selbsttest() {
     const ok = gefunden.length === erwartet.length && erwartet.every((id) => gefunden.includes(id));
     return { name, ok, info: ok ? '' : `erwartet [${erwartet.join(', ')}], gefunden [${gefunden.join(', ')}]` };
   });
+  const projekt = PROJEKT_FAELLE.map(([name, liste, erwartet]) => {
+    const dateien = liste.map(([pfad, inhalt]) => bereiteVor(pfad, inhalt));
+    const gefunden = Object.fromEntries(REGELN.filter((r) => r.pruefeProjekt)
+      .map((r) => [r.id, r.pruefeProjekt(dateien.filter((d) => r.gilt(d.pfad))).length]));
+    const ok = Object.keys(gefunden).length > 0 && Object.entries(gefunden).every(([id, n]) => n === (erwartet[id] ?? 0));
+    return { name, ok, info: ok ? '' : `erwartet ${JSON.stringify(erwartet)}, gefunden ${JSON.stringify(gefunden)}` };
+  });
   const laufzeit = LAUFZEIT_FAELLE.map(([name, zeiten, warnungen, fehler]) => {
     const b = laufzeitBefunde(zeiten);
     const ok = b.warnungen.length === warnungen && b.fehler.length === fehler;
     return { name, ok, info: ok ? '' : `erwartet ${warnungen} Warnung(en) / ${fehler} Fehler, gefunden ${b.warnungen.length} / ${b.fehler.length}` };
   });
-  return [...regeln, ...laufzeit];
+  return [...regeln, ...projekt, ...laufzeit];
 }

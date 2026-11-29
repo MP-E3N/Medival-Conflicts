@@ -2,7 +2,8 @@
  * regelpruefer.mjs — prüft automatisch, was sich an den Projektregeln prüfen lässt (`npm run regeln`).
  *
  * ZWECK:   Vor jedem Merge: Schichten (sim/ und kern/ rein, grafik/ui nur lesend), Dateikopf, Größen,
- *          Funktionslänge, nackte Zahlen in sim/, Geländekennzahlen, console.log, BOM, neue Objekte je Bild.
+ *          Funktionslänge, nackte Zahlen in sim/, Geländekennzahlen, console.log, BOM, neue Objekte je Bild,
+ *          Feld-Besitz im Spielstand, Zufall nur im Tick, keine Importkreise.
  * LIEST:   src/, data/, tests/, tools/ und index.html, package.json (nur .js .mjs .css .html .json)
  * LIEFERT: Je Regel eine Zeile „ok“ / „WARNUNG“ / „FEHLER“ mit Datei:Zeile darunter, dann die Zusammenfassung.
  *          Exitcode 1 bei mindestens einem FEHLER oder rotem Selbsttest. WARNUNG blockiert nicht.
@@ -63,7 +64,10 @@ function hauptprogramm() {
   const dateien = pfade.map((p) => bereiteVor(p, readFileSync(join(WURZEL, p), 'utf8')));
   const zaehler = { ok: 0, WARNUNG: 0, FEHLER: 0 };
   for (const regel of REGELN) {
-    const befunde = dateien.filter((d) => regel.gilt(d.pfad)).flatMap((d) => regel.pruefe(d).map((b) => ({ pfad: d.pfad, ...b })));
+    const betroffen = dateien.filter((d) => regel.gilt(d.pfad));
+    // WARUM zwei Wege: Importkreise sieht man nur über alle Dateien zugleich (regeln-ordnung.mjs, keinKreis).
+    const befunde = regel.pruefeProjekt ? regel.pruefeProjekt(betroffen)
+      : betroffen.flatMap((d) => regel.pruefe(d).map((b) => ({ pfad: d.pfad, ...b })));
     const stufe = befunde.length ? regel.stufe : 'ok';
     zaehler[stufe]++;
     console.log(`${MARKE[stufe]}${regel.name}${befunde.length ? `  (${befunde.length})` : ''}`);

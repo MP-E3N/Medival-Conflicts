@@ -55,6 +55,18 @@ auf PROJEKT.md oder eine Entscheidung; DEBUG nennt den schnellsten Weg zum Nachs
   nie `toLocaleString` oder Selbstgebautes in der Oberfläche.
 - **Gold bucht nur `src/sim/kasse.js`** (2026-11-28, Runde 2 Entscheidung 7, Lehre Kronwege M4: Gold an der Buchung
   vorbei → Kassenbuch falsch). Alle anderen lesen `.gold` nur; Startwerte stehen als Literal (`{ gold: … }`).
+- **Ein Feld, eine Datei** (2026-11-29, Runde 6 Entscheidungen 5, 8, 9, 12, Anlass: Frühwarnung M3): Ab M3 ändert
+  sich der Besitz, und jede Änderung hat Folgen, die nur an einer Stelle sicher alle passieren. Es schreiben nur:
+  `besitz` → `src/sim/besitz.js` (`wechsleBesitz`) · `meldungen` und `naechsteMeldungNr` → `src/sim/meldungen.js`
+  (`melde`) · `kriege` und `waffenruhe` → `src/sim/krieg.js` · `zufall` (das Feld selbst) → `src/sim/zustand.js`
+  (`neuerZustand`). Wer ein solches Feld ändern will, ruft eine Funktion der Besitzer-Datei auf.
+- **Zufall ziehen nur Tick-Systeme** (2026-11-29, Runde 6 Entscheidung 8): Abfragen (`abfragen*.js`) und Befehle
+  (`befehle*.js`, auch `befehlPruefen`) ziehen nie, `ui/` und `grafik/` nie aus `zustand.zufall`. WARUM: Ein
+  Mausüber ruft Vorschau und Prüfung auf; zöge sie, änderte das den Ausgang der nächsten Schlacht. Eine Hilfe, die
+  zieht, rufen Abfragen deshalb auch nicht indirekt auf (das sieht der Prüfer nicht).
+- **Keine Importkreise** (2026-11-29, Runde 6 Entscheidung 12): Importe zeigen nur nach unten. Ordnung in `src/sim/`:
+  `meldungen.js`, `krieg.js` → `wege.js` → `erreichbar.js` → `heere.js` → `schlacht.js` → `belagerung.js` →
+  `besitz.js` → `tick.js`; die Befehle importieren nie `besitz`, `belagerung` oder `schlacht`.
 - **Erst suchen, dann schreiben:** vor neuen Hilfen `src/kern/` (Liste in PROJEKT.md §9 „Kern“) und das betroffene
   Modul durchsuchen. Fehlt eine Hilfe, die zwei Rollen brauchen → Wunsch an den Lead-Programmierer.
 - Keine toten Codepfade, keine auskommentierten Blöcke, keine `console.log` im fertigen Code (außer Testhilfen).
@@ -127,6 +139,20 @@ wartet (z. B. Grafiker auf das Relief), merged `main` erneut, sobald sie dort is
 - **Kurzname `z` in `src/ui/`** (Fehler, Regel `nurLesen`, 2026-11-28, Anlass: Frühwarnung Runde 3 — das HUD nennt
   den Spielstand `z`): Schreiben über `z.…`, `z[…]`, verändernde Listen-Methoden oder `Object.assign(z, …)` ist in
   `src/ui/` verboten. In `src/grafik/` gilt das nicht, weil `z` dort auch ein eigenes Datenfeld ist (`faerbung.js`).
+- **Ordnungsregeln** (Fehler, 2026-11-29, Runde 6, Datei `tools/regeln-ordnung.mjs`, Helfer in `tools/fundstelle.mjs`):
+  - `feldBesitzer` (in `src/sim/`): Schreiben in `besitz`, `meldungen`, `naechsteMeldungNr`, `kriege`, `waffenruhe`,
+    `zufall` (Zuweisung, `+=`, `++`/`--` davor und dahinter, `['feld'] =`, `push`/`splice`/`fill`/… und Glieder dahinter
+    wie `kriege[0].seitTag =`) nur in der Besitzer-Datei aus §5. In `ui/`/`grafik/` gilt ohnehin `nurLesen`; dort ist
+    z. B. `lage.besitz` ein eigenes Feld der Grafik. Gold bleibt in der älteren Regel `goldNurKasse`.
+  - `zufallNurTick`: `zufallX(…)` (jede Zieh-Hilfe aus `kern/zufall.js`) nie in `src/sim/abfragen*.js` und
+    `src/sim/befehle*.js`; `erstelleZufall` in `src/sim/` nur in `zustand.js`; außerhalb von `sim/` und `kern/` kein
+    Zug aus einem `….zufall` (ein eigener Zufall der Grafik ist erlaubt).
+  - `keinKreis` (über alle Dateien in `src/` und `data/`): Ein Befund je Importkreis, an der Importzeile der ersten
+    Datei, mit dem Kreis als Text („sim/krieg.js → sim/wege.js → sim/krieg.js“). Ein Kreis im Kommentar zählt nicht.
+  - Die Regeln greifen, sobald die Spielmechanik die Dateien baut. Fehlt eine Besitzer-Datei noch, schlägt nichts an.
+  - Grenzen: Schreiben über eine Zwischenvariable oder Destrukturierung (`const k = zustand.kriege; k.push(…)`,
+    `const { besitz } = zustand`), `Object.assign`, `delete` und Ziehen über eine Hilfe, die selbst zieht, sieht er
+    nicht. Das bleibt Handarbeit in der Abnahme.
 - Grenzen: Schreibzugriffe erkennt er nur über die Namen `zustand` und `karte` (in `src/ui/` auch `z`), nicht über
   andere Kurznamen oder Zwischenvariablen (`const h = zustand.holdings[i]; h.bau = …`); das bleibt Handarbeit in der
   Abnahme. Objekt- und Listen-Literale (`{ … }`, `[ … ]`, `.map()`) je Bild findet er nicht.
