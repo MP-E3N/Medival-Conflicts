@@ -9,7 +9,6 @@
  *          aktualisiere(zelle, strg, veraltet, jetzt) → marsch | null }
  *          marsch = { zelle, region, zielHolding, tage, grund, anhaengen, anzahl, belagern (Region | −1),
  *          belagerungTage, angreifen (Heer-ID | −1) } — die drei letzten aus marschVorschau (Runde 6)
- *          marsch = { zelle, region, zielHolding, tage, grund, anhaengen, anzahl, belagern, belagerungTage, angreifen }
  * LIEST:   src/sim/abfragen-heere.js (heerInfo, marschVorschau, holdingAnZelle), data/heere.js (SCHAR_MANN) — nur lesen
  * REGEL:   PROJEKT.md §9 „Heere“, Runde 4 Entscheidungen 1/6/9, Runde 5 Entscheidung 3. `heere` ist sortiert, das
  *          erste ist das Hauptheer (Route, Vorschau, Fenster). Ein Befehl je Heer, jeder für sich. Teilanzahl nur bei
