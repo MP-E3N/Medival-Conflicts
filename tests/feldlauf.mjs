@@ -3,7 +3,8 @@
  *                NICHT in alle.mjs).
  *
  * ZWECK:   Ein festes Marschprogramm über befehl() und tick(), das vor und nach jedem Tick misst: genau ein Ort je
- *          Heer, Lager nie auf Meer, fremdem Land oder einem Hauptort, höchstens ein Lager bzw. eine Garnison je Reich
+ *          Heer, Ort begehbar (Runde 6, invarianten.mjs: Lager nie auf Meer oder Hauptort, Garnison nur in eigener
+ *          Holding), höchstens ein Lager bzw. eine Garnison je Reich
  *          und Ort, Wegpunkte aufsteigend und vor dem Ziel; Vorschau = Befehl = Tick (ankunftTag); Tagesweg ohne
  *          Sprung (bitgenau, auch über Zwischenhalte) und kein Sprung beim Anhängen.
  * LIEFERT: feldLauf(karte, { tage, rundlaufTag?, messen? }) → { z, m, ms }
@@ -25,6 +26,7 @@ import { marschVorschau, heerInfo, heereAnsicht, heerPosition, holdingAnZelle } 
 import { MARSCH, SCHAR_MANN } from '../data/heere.js';
 import { TAGE_PRO_MONAT } from '../data/zeit.js';
 import { klon } from './wirtschaftslauf.mjs';
+import { begehbarImTest, ortFehler } from './invarianten.mjs';
 
 const TEILNEHMER = 6;
 const MIN_ZELLEN = 400;
@@ -58,29 +60,26 @@ function neueMessung() {
 
 const notiere = (liste, text) => { if (liste.length < MAX_BEISPIELE) liste.push(text); };
 
-/** Genau ein Ort, Lager/Garnison nur erlaubt, höchstens eins je Ort, Wegpunkte gültig. */
-function pruefeInvariante(z, karte, m) {
+/**
+ * Genau ein Ort, Ort begehbar (Runde 6: statt „eigenes Land“, invarianten.mjs), Garnison nur in eigener Holding,
+ * höchstens eins je Ort, Wegpunkte gültig.
+ */
+export function pruefeInvariante(z, karte, m) {
   const orte = new Set();
+  const geht = new Map();
   for (const h of z.heere) {
     const f = (t) => notiere(m.invariante, `Tag ${z.tag} Heer ${h.id}: ${t}`);
-    const n = (h.region >= 0 ? 1 : 0) + (h.lager >= 0 ? 1 : 0) + (h.marsch ? 1 : 0);
-    if (n !== 1) f(`${n} Orte`);
     const ort = h.region >= 0 ? `G${h.reich}:${h.region}` : h.lager >= 0 ? `L${h.reich}:${h.lager}` : '';
     if (ort && orte.has(ort)) f(`zweites Heer am selben Ort ${ort}`);
     orte.add(ort);
-    if (h.region >= 0 && z.besitz[h.region] !== h.reich) f('Garnison auf fremdem Land');
-    if (h.lager >= 0) {
-      if (!karte.land[h.lager]) f('Lager auf dem Meer');
-      else if (z.besitz[karte.region[h.lager]] !== h.reich) f('Lager auf fremdem Land');
-      if (holdingAnZelle(karte, h.lager) >= 0) f('Lager auf einem Hauptort');
-    }
+    if (!geht.has(h.reich)) geht.set(h.reich, begehbarImTest(z, karte, h.reich));
+    const fehler = ortFehler(z, karte, h, geht.get(h.reich));
+    if (fehler) f(fehler);
     if (h.marsch) {
       const { pfad, schritt, wegpunkte } = h.marsch;
       m.maxPfad = Math.max(m.maxPfad, pfad.length);
       if (!(schritt >= 0 && schritt < pfad.length)) f(`schritt ${schritt} bei ${pfad.length} Zellen`);
       wegpunkte.forEach((w, i) => { if (!(w >= 0 && w < pfad.length - 1 && (i === 0 || w > wegpunkte[i - 1]))) f(`wegpunkte ${wegpunkte}`); });
-      const ende = pfad[pfad.length - 1];
-      if (!karte.land[ende] || z.besitz[karte.region[ende]] !== h.reich) f('Ziel auf Meer oder fremdem Land');
     }
     if (h.staerke <= 0 || h.staerke % SCHAR_MANN !== 0) f(`Stärke ${h.staerke}`);
   }

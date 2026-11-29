@@ -2,7 +2,8 @@
  * heerlauf.mjs — Langlauf mit Heeren für tests/heere.mjs (keine eigenen Tests, steht NICHT in alle.mjs).
  *
  * ZWECK:   Ein festes Bau- und Marschprogramm über befehl() und tick(), das jeden Tag misst: Kasse = Kassenbuch,
- *          Sold = gebuchter Sold, Desertion nur bei Schulden, Heere nur auf eigenem Land oder Meer, Ende des
+ *          Sold = gebuchter Sold, Desertion nur bei Schulden, Ort begehbar und Garnison nur in eigener Holding (Runde 6,
+ *          invarianten.mjs), Ende des
  *          Tagesweg (`weg`) an Tag t = Anfang an Tag t + 1.
  * LIEFERT: heerLauf(karte, { tage, rundlaufTag?, messen? }) → { z, m, ms } · ANSICHT_TAGE
  * REGEL:   Ändert den Spielstand nur über befehl() und tick(). Programm (ohne Zufall):
@@ -23,6 +24,7 @@ import { heereAnsicht, heerPosition } from '../src/sim/abfragen-heere.js';
 import { AUSBILDUNG, SCHAR_MANN, SOLD_JE_SCHAR } from '../data/heere.js';
 import { TAGE_PRO_MONAT } from '../data/zeit.js';
 import { klon, summeBuch, messGold } from './wirtschaftslauf.mjs';
+import { pruefeOrte } from './invarianten.mjs';
 
 /** Alle so viele Tage neue Marschbefehle. */
 const MARSCH_TAKT = 40;
@@ -59,7 +61,7 @@ let m0 = neueMessung();
 
 function neueMessung() {
   return {
-    maersche: 0, ankuenfte: 0, zusammengelegt: 0, seeTage: 0, fremdesLand: [], kasse: [], sold: [], soldGesamt: 0,
+    maersche: 0, ankuenfte: 0, zusammengelegt: 0, seeTage: 0, ortFalsch: [], kasse: [], sold: [], soldGesamt: 0,
     ausbildungGesamt: 0, schuldenMonate: 0, desertionMonate: 0, ohneSchulden: 0, desertionOhneSchulden: [],
     schuldenOhneDesertion: [], staerkeSprung: [], ansichtTageMitMarsch: 0, wegSprung: [], positionDaneben: [],
     imMarschBeimRundlauf: 0,
@@ -113,8 +115,8 @@ function pruefeTag(z, karte, vor, m) {
     if (!h.marsch) continue;
     const c = h.marsch.pfad[h.marsch.schritt];
     if (!karte.land[c]) m.seeTage++;
-    else if (z.besitz[karte.region[c]] !== h.reich && m.fremdesLand.length < 5) m.fremdesLand.push(`Tag ${z.tag} Heer ${h.id}`);
   }
+  pruefeOrte(z, karte, (t) => { if (m.ortFalsch.length < 5) m.ortFalsch.push(t); });
   const nachher = staerkeJeReich(z);
   const monat = z.tag % TAGE_PRO_MONAT === 0;
   z.reiche.forEach((k, r) => {

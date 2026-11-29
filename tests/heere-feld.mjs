@@ -17,7 +17,7 @@ import { befehl, befehlPruefen } from '../src/sim/befehle.js';
 import { marschVorschau, heerInfo, heereInRegion, heereAnsicht, heerPosition } from '../src/sim/abfragen-heere.js';
 import { pruefsumme } from '../src/kern/pruefsumme.js';
 import { MARSCH, SCHAR_MANN } from '../data/heere.js';
-import { pruefe, bericht } from './hilfen.mjs';
+import { pruefe, bericht, feld as feldHilfe } from './hilfen.mjs';
 import { klon } from './wirtschaftslauf.mjs';
 import { feldLauf } from './feldlauf.mjs';
 
@@ -41,19 +41,8 @@ const strg = (h, zelle) => mar(h, zelle, { anhaengen: true });
 const gleich = (a, b) => a.x === b.x && a.z === b.z;
 const text = (p) => `(${p.x.toFixed(3)}, ${p.z.toFixed(3)})`;
 
-/** Nächste Landzelle der Region mit mindestens `ab` Zellen Abstand zum Hauptort (freies Feld). @returns {number} */
-function feld(r, ab) {
-  const hx = r.zelle % karte.breite;
-  const hy = Math.floor(r.zelle / karte.breite);
-  let beste = -1;
-  let bd = Infinity;
-  for (let c = 0; c < karte.region.length; c++) {
-    if (karte.region[c] !== r.id || c === r.zelle || !karte.land[c]) continue;
-    const d = Math.hypot((c % karte.breite) - hx, Math.floor(c / karte.breite) - hy);
-    if (d >= ab && d < bd) { beste = c; bd = d; }
-  }
-  return beste;
-}
+/** Freies Feld der Region mit mindestens `ab` Zellen Abstand zum Hauptort (hilfen.mjs). @returns {number} */
+const feld = (r, ab) => feldHilfe(karte, r, ab);
 
 /** Tickt, bis `fertig(z)` gilt (höchstens MAX_TICKS) — ein Marsch, der nie ankommt, wird rot statt zu hängen. */
 function tickeBis(z, fertig) {
@@ -245,7 +234,7 @@ function lauf() {
   pruefe('Partner: Lager- und Burg-Ankünfte, Zusammenlegen und Teilen im Lager, Strg, WEGPUNKTE, volle Märsche angekommen',
     m.reiche >= 4 && m.lagerAnkuenfte > 0 && m.burgAnkuenfte > 0 && m.zusammenLager > 0 && m.teilenImLager > 0 && m.angehaengt > 0 &&
     m.codes.WEGPUNKTE > 0 && m.volleHalte > 0);
-  pruefe('Invariante vor und nach jedem Tick (ein Ort, Lager nur auf eigenem Feld, je Ort ein Heer, Wegpunkte gültig)',
+  pruefe('Invariante vor und nach jedem Tick (ein Ort, Ort begehbar, Garnison nur in eigener Holding, je Ort ein Heer, Wegpunkte gültig)',
     m.invariante.length === 0, m.invariante.join(' | '));
   pruefe('Vorschau = Befehl: gleicher Grund, ankunftTag = heerInfo nach dem Befehl', m.vorschau.length === 0 && m.vorschauGleich === m.ok, m.vorschau.join(' | '));
   pruefe('Vorschau = Tick: jede Ankunft am ankunftTag des letzten Befehls', m.ankunftGenau > 0 && m.ankunftDaneben.length === 0, m.ankunftDaneben.join(' | '));

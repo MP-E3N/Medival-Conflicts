@@ -20,7 +20,7 @@ import { tick } from '../src/sim/tick.js';
 import { befehl } from '../src/sim/befehle.js';
 import { erstelleHeerauswahl, VORSCHAU_ABSTAND_MS } from '../src/heerauswahl.js';
 import { SCHAR_MANN } from '../data/heere.js';
-import { pruefe, bericht } from './hilfen.mjs';
+import { pruefe, bericht, feld as feldHilfe } from './hilfen.mjs';
 
 const ABSTAND_MS = VORSCHAU_ABSTAND_MS;
 const MAX_TICKS = 100;
@@ -32,27 +32,18 @@ const BRUEGGE = region('Brügge');
 const FR = PARIS.reich;
 const MEER = karte.land.indexOf(0);
 
-/** Nächste Landzelle der Region mit mindestens `ab` Zellen Abstand zum Hauptort (freies Feld). */
-function feld(r, ab) {
-  const hx = r.zelle % karte.breite;
-  const hy = Math.floor(r.zelle / karte.breite);
-  let beste = -1;
-  let bd = Infinity;
-  for (let c = 0; c < karte.region.length; c++) {
-    if (karte.region[c] !== r.id || c === r.zelle || !karte.land[c]) continue;
-    const d = Math.hypot((c % karte.breite) - hx, Math.floor(c / karte.breite) - hy);
-    if (d >= ab && d < bd) { beste = c; bd = d; }
-  }
-  return beste;
-}
+const feld = (r, ab) => feldHilfe(karte, r, ab);
 
-/** Attrappe der Kartenansicht (neue Schnittstelle Runde 5): zählt Aufrufe und merkt das letzte Argument. */
+/**
+ * Attrappe der Kartenansicht (Schnittstelle Runde 5, Runde 6: zeigeVorschau(zellen, reich)): zählt Aufrufe und merkt
+ * die letzten Argumente.
+ */
 function attrappe() {
   return {
-    n: { waehle: 0, route: 0, vorschau: 0 }, gewaehlt: null, route: null, vorschau: null,
+    n: { waehle: 0, route: 0, vorschau: 0 }, gewaehlt: null, route: null, vorschau: null, vorschauReich: -2,
     waehleHeere(ids) { this.n.waehle++; this.gewaehlt = [...ids]; },
     zeigeRoute(id) { this.n.route++; this.route = id; },
-    zeigeVorschau(zellen) { this.n.vorschau++; this.vorschau = zellen; },
+    zeigeVorschau(zellen, reich) { this.n.vorschau++; this.vorschau = zellen; this.vorschauReich = reich; },
   };
 }
 
@@ -128,6 +119,8 @@ pruefe('Feld unter der Maus: Hinweis mit Lager-Ziel, Vorschau als Zellen bis zum
   m1.zielHolding === -1 && m1.tage > 0 && !m1.anhaengen && m1.anzahl === 0 && Array.isArray(ansicht.vorschau) &&
   ansicht.vorschau.length >= 2 && ansicht.vorschau.at(-1) === f1 && ansicht.vorschau.every(Number.isInteger) &&
   ansicht.n.vorschau === s0 + 1, JSON.stringify(m1));
+// Runde 6 (Lead-Abnahme Kann 4): Die Vorschau-Linie bekommt das Reich des Heers (Glättung mit dessen Begehbar-Maske).
+pruefe('Vorschau trägt das Reich des Heers (zeigeVorschau(pfad, reich))', ansicht.vorschauReich === heer.reich, `${ansicht.vorschauReich}`);
 pruefe('gleicher Schlüssel im nächsten Bild: gleiches Objekt, keine Suche', ha.aktualisiere(f1, false, false, t + 1) === m1 && ansicht.n.vorschau === s0 + 1);
 const m2 = ha.aktualisiere(f2, false, false, t + 10);
 const m3 = ha.aktualisiere(BRUEGGE.zelle, false, false, t + ABSTAND_MS - 1);
