@@ -65,8 +65,11 @@ auf PROJEKT.md oder eine Entscheidung; DEBUG nennt den schnellsten Weg zum Nachs
   Mausüber ruft Vorschau und Prüfung auf; zöge sie, änderte das den Ausgang der nächsten Schlacht. Eine Hilfe, die
   zieht, rufen Abfragen deshalb auch nicht indirekt auf (das sieht der Prüfer nicht).
 - **Keine Importkreise** (2026-11-29, Runde 6 Entscheidung 12): Importe zeigen nur nach unten. Ordnung in `src/sim/`:
-  `meldungen.js`, `krieg.js` → `wege.js` → `erreichbar.js` → `heere.js` → `schlacht.js` → `belagerung.js` →
-  `besitz.js` → `tick.js`; die Befehle importieren nie `besitz`, `belagerung` oder `schlacht`.
+  `meldungen.js`, `kalender.js`, `krieg.js` → `wegkosten.js` → `wege.js` → `erreichbar.js` → `heere.js` →
+  `marsch.js` / `heimkehr.js` → `schlacht.js` → `belagerung.js` → `besitz.js` → `tick.js`; die Befehle importieren
+  nie `besitz`, `belagerung` oder `schlacht` (Runde 7, Entscheidung 6: Aufteilung von `wege.js` und `heere.js`).
+  `heere.js` (Bausteine, Sold, `desertiere`) importiert keine andere Sim-Datei; Abfragen dürfen reine Regeln aus
+  tieferen Dateien lesen (`abfragen-heere.js` → `aufRueckzug` aus `schlacht.js`).
 - **Erst suchen, dann schreiben:** vor neuen Hilfen `src/kern/` (Liste in PROJEKT.md §9 „Kern“) und das betroffene
   Modul durchsuchen. Fehlt eine Hilfe, die zwei Rollen brauchen → Wunsch an den Lead-Programmierer.
 - Keine toten Codepfade, keine auskommentierten Blöcke, keine `console.log` im fertigen Code (außer Testhilfen).
