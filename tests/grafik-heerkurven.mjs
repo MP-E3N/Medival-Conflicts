@@ -28,6 +28,8 @@ const BILDER = 8;
 const ABSTAND = 700; // km Kameraabstand (Maßstab der Figuren)
 const NAHT_KM = 0.01;
 const LINIE_KM = 0.01;
+/** Begehbar-Maske ohne Krieg (wie die Sim: 1 = eigenes Land) — Zeile eines Reichs für heerkurven (Runde 6). */
+const maskeEigen = (zz, r) => Uint8Array.from(zz.besitz, (b) => (b === r ? 1 : 0));
 
 const karte = erstelleKarte();
 const feld = erstelleHoehenfeld(karte);
@@ -64,7 +66,7 @@ function abstandZurKurve(k, x, zz) {
 const z = neuerZustand(karte, 0);
 const maersche = starte(z);
 pruefe('genug Märsche gestartet', maersche >= 15, `${maersche}`);
-const kurven = erstelleHeerkurven(karte, () => z.besitz, Infinity);
+const kurven = erstelleHeerkurven(karte, (r) => maskeEigen(z, r), Infinity);
 const heere = erstelleHeere(karte, feld, orte, bild);
 const q = { x: 0, y: 0, z: 0 };
 let naht = 0; let linie = 0; let linieN = 0; let angehaengt = 0; let anhangSprung = 0;
@@ -140,7 +142,7 @@ pruefe('Partnerprobe: glatt besser als festes Tempo je Tag', gMax < fMax && g90 
 // ── Budget beim Start: erst Zellweg, nach nachholen() die Kurve ─────
 const z2 = neuerZustand(karte, 0);
 starte(z2);
-const knapp = erstelleHeerkurven(karte, () => z2.besitz, 50);
+const knapp = erstelleHeerkurven(karte, (r) => maskeEigen(z2, r), 50);
 const liste2 = heereAnsicht(z2, karte);
 knapp.setze(liste2);
 const offen = knapp.info().offen;

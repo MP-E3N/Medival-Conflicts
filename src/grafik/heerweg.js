@@ -4,12 +4,14 @@
  *
  * ZWECK:   heere.js zeichnet, hier wird gerechnet. Alles schreibt in ein übergebenes `ziel` (keine neuen Objekte),
  *          weil es jedes Bild für bis zu 256 Heere läuft.
- * LIEFERT: STAERKE_SCHWELLEN, STELLPLAETZE, staerkeStufe(staerke), stellplatz(rang, ziel), wegLaenge(puffer, anfang, anzahl),
+ * LIEFERT: STAERKE_SCHWELLEN, STELLPLAETZE, BELAGERER_PLAETZE, BELAGERER_RANG, staerkeStufe(staerke),
+ *          stellplatz(rang, ziel) (rang ≥ BELAGERER_RANG = Belagerer-Platz), wegLaenge(puffer, anfang, anzahl),
  *          punktAufWeg(puffer, anfang, anzahl, laenge, anteil, ziel), strahlZuSaeule(o, d, x, y, z, hoehe, ziel),
  *          VERDECKT_RADIEN, verdeckt(feld, o, d, t, radius, boden),
  *          UEBERGANG, uebergangsArt(tagAlt, tag, gleicherWeg, stetig), uebergangsFaktor(a, a0),
  *          tagesAnteilGlatt(a, gestern, heute, morgen),
- *          holdingAm(orte, x, z), stellplatzBei(feld, orte, region, rang, s, ziel)
+ *          holdingAm(orte, x, z), stellplatzBei(feld, orte, region, rang, s, ziel),
+ *          fuesseImRechteck(e, bild, rechteck, lagen, wegAnzahl, ids, anzahl) → Heer-IDs (Rahmenauswahl)
  * REGEL:   Kein three, kein DOM → in Node testbar. Wege sind flache Listen [x0, z0, x1, z1, …] in km
  *          (PROJEKT.md §9 „Grafik“, Runde 3 Entscheidung 4: `weg` aus heereAnsicht, Tagesbeginn → Tagesende).
  * WARUM Lage nach Streckenlänge: Die Sim liefert je Tag die erreichten Zellmitten; gleichmäßig entlang dieser
@@ -31,6 +33,14 @@ export const STAERKE_SCHWELLEN = [500, 1000];
  * bleibt der Burgwimpel (links am Bergfried) frei.
  */
 export const STELLPLAETZE = [[1.25, 0.65], [-1.25, 0.65], [1.4, -0.5], [-1.4, -0.5]];
+/**
+ * Belagerer-Stellplätze (Runde 6, Entscheidung 1): eigene Liste links außen, weiter weg als jeder Garnisonsplatz.
+ * WARUM eigene Liste: Die Garnison wählt ihren Platz nach Land (stellplatzBei) — aus derselben Liste könnten beide
+ * auf demselben Platz landen. Ab dem 4. Belagerer eine Reihe nach links.
+ */
+export const BELAGERER_PLAETZE = [[-2.4, 0.65], [-2.55, -0.5], [2.55, -0.5]];
+/** Rang ab diesem Wert = Belagerer-Platz (rang − BELAGERER_RANG). Passt in Int16 (heere.js `platz`). */
+export const BELAGERER_RANG = 1000;
 /** Ab dem 5. Heer derselben Holding: weitere Plätze in einer Reihe nach rechts, so weit auseinander (Burgbreiten). */
 const REIHE_ABSTAND = 1.1;
 
@@ -45,12 +55,15 @@ export function staerkeStufe(staerke) {
  * @param {number} rang @param {{ x: number, z: number }} ziel @returns {{ x: number, z: number }} ziel
  */
 export function stellplatz(rang, ziel) {
-  if (rang < STELLPLAETZE.length) {
-    ziel.x = STELLPLAETZE[rang][0];
-    ziel.z = STELLPLAETZE[rang][1];
+  const belagerer = rang >= BELAGERER_RANG;
+  const liste = belagerer ? BELAGERER_PLAETZE : STELLPLAETZE;
+  const r = belagerer ? rang - BELAGERER_RANG : rang;
+  if (r < liste.length) {
+    ziel.x = liste[r][0];
+    ziel.z = liste[r][1];
   } else {
-    ziel.x = STELLPLAETZE[0][0] + (rang - STELLPLAETZE.length + 1) * REIHE_ABSTAND;
-    ziel.z = STELLPLAETZE[0][1];
+    ziel.x = liste[0][0] + (r - liste.length + 1) * (belagerer ? -REIHE_ABSTAND : REIHE_ABSTAND);
+    ziel.z = liste[0][1];
   }
   return ziel;
 }
@@ -227,11 +240,37 @@ export function holdingAm(orte, x, z) {
 export function stellplatzBei(feld, orte, region, rang, s, ziel) {
   if (region < 0) { ziel.x = 0; ziel.z = 0; return ziel; }
   const o = orte[region];
-  let anLand = 0;
-  for (let k = 0; k < STELLPLAETZE.length; k++) {
+  const basis = rang >= BELAGERER_RANG ? BELAGERER_RANG : 0;
+  const plaetze = basis ? BELAGERER_PLAETZE.length : STELLPLAETZE.length;
+  let anLand = basis;
+  for (let k = basis; k < basis + plaetze; k++) {
     stellplatz(k, ziel);
     if (landAnteil(feld, o.x + ziel.x * s, o.z + ziel.z * s) >= KUESTEN_SCHWELLE && anLand++ === rang) return ziel;
   }
   // WARUM Rückfall: An Küsten und kleinen Inseln liegen nicht genug Plätze an Land → Reihenfolge wie gewohnt.
   return stellplatz(rang, ziel);
+}
+
+/**
+ * Heere, deren gezeichneter Fuß im Rechteck (CSS-Bildpunkte, Ursprung oben links) liegt — für die Rahmenauswahl.
+ * Hinter der Kamera zählt nicht; verdeckte Heere zählen mit (man zieht den Rahmen über die Karte, nicht über Sicht).
+ * @param {ArrayLike<number>} e View-Projection-Matrix (elements, spaltenweise) @param {{ breite: number, hoehe: number }} bild
+ * @param {{ x0: number, y0: number, x1: number, y1: number }} r @param {ArrayLike<number>} lagen Fuß x, y, z je Heer
+ * @param {ArrayLike<number>} wegAnzahl 0 = nicht gezeichnet @param {ArrayLike<number>} ids @param {number} anzahl
+ * @returns {number[]} Heer-IDs
+ */
+export function fuesseImRechteck(e, bild, r, lagen, wegAnzahl, ids, anzahl) {
+  const x0 = Math.min(r.x0, r.x1); const x1 = Math.max(r.x0, r.x1);
+  const y0 = Math.min(r.y0, r.y1); const y1 = Math.max(r.y0, r.y1);
+  const treffer = [];
+  for (let i = 0; i < anzahl; i++) {
+    if (wegAnzahl[i] === 0) continue;
+    const x = lagen[3 * i]; const y = lagen[3 * i + 1]; const z = lagen[3 * i + 2];
+    const w = e[3] * x + e[7] * y + e[11] * z + e[15];
+    if (!(w > 0)) continue;
+    const px = ((e[0] * x + e[4] * y + e[8] * z + e[12]) / w + 1) * 0.5 * bild.breite;
+    const py = (1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / w) * 0.5 * bild.hoehe;
+    if (px >= x0 && px <= x1 && py >= y0 && py <= y1) treffer.push(ids[i]);
+  }
+  return treffer;
 }

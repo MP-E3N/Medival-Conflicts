@@ -1,14 +1,17 @@
 /**
  * heere.js — Heer-Figuren auf der Karte: Spielstein mit Banner in Reichsfarbe, Gleiten auf der geglätteten Kurve,
- *            Stellplätze neben der Burg, Lager auf freiem Feld, Übergang beim Umlenken, Auswahl-Ringe,
- *            „Heer unter dem Strahl“, „Heere im Rahmen“.
+ *            Stellplätze neben der Burg (auch für Belagerer), Lager auf freiem Feld, Übergang beim Umlenken, Ringe
+ *            (Auswahl, Feind, belagerte Burg — heerringe.js), „Heer unter dem Strahl“, „Heere im Rahmen“.
  *
  * ZWECK:   Bis zu KAPAZITAET Heere in 3 Draw-Calls (Figur, Banner, Ringe — je ein InstancedMesh).
- * LIEST:   karte.reiche[].farbe, Höhenfeld, Burg-Standorte (holdings.orte), Heer-Liste aus heereAnsicht (nur lesen),
- *          Kurven je Heer (heerkurven.js), Bildgröße (kartenansicht.js: bild, je Bild gemessen)
- * LIEFERT: erstelleHeere(karte, feld, orte, bild) → { gruppe, setze(liste, tag?, kurven?), waehle(ids), unter(strahl),
- *          imRechteck(camera, rechteck), vorBild(abstand, tagesAnteil), lage(id, ziel), info(), entsorge() }
- * REGEL:   PROJEKT.md §9 „Grafik“, Runde 3 Entscheidungen 4 + 5, Runde 4 Entscheidung 7, Runde 5 Entscheidung 2.
+ * LIEST:   karte.reiche[].farbe, Höhenfeld, Burg-Standorte (holdings.orte), Heer-Liste aus heereAnsicht (nur lesen,
+ *          mit feind/belagert ab Runde 6), Kurven je Heer (heerkurven.js), Bildgröße (kartenansicht.js: bild)
+ * LIEFERT: erstelleHeere(karte, feld, orte, bild) → { gruppe, setze(liste, tag?, kurven?), setzeBelagerungen(liste),
+ *          waehle(ids), unter(strahl), imRechteck(camera, rechteck), vorBild(abstand, tagesAnteil), lage(id, ziel),
+ *          info(), entsorge() }
+ * REGEL:   PROJEKT.md §9 „Grafik“, Runde 3 Entscheidungen 4 + 5, Runde 4 Entscheidung 7, Runde 5 Entscheidung 2,
+ *          Runde 6 Entscheidung 1: Ein Belagerer (`belagert` = r) steht auf einem Belagerer-Stellplatz der Burg r,
+ *          nicht auf seiner Rasterzelle (Belagerungszelle); beim Eintreffen gleitet er über heeruebergang.js dorthin.
  *          Heere täglich setzen (und nach Befehlen), nie je Bild. Je Bild nur Matrizen schreiben, und nur, wenn sich
  *          Tagesanteil, Maßstab, Liste oder Auswahl geändert haben. Höhe nur über hoeheBei. Größe = Burgmaßstab.
  *          Marschiert ein Heer und ist seine Kurve fertig, ist der Tagesweg das Stück der Kurve von s0 bis s1
@@ -27,8 +30,10 @@ import { massstabBei } from './holdings.js';
 import { heerTeile, MASSE } from './heerfigur.js';
 import {
   staerkeStufe, wegLaenge, punktAufWeg, strahlZuSaeule, verdeckt, holdingAm, stellplatzBei, tagesAnteilGlatt,
+  BELAGERER_RANG, fuesseImRechteck,
 } from './heerweg.js';
-import { erstelleUebergaenge } from './heeruebergang.js';
+import { erstelleUebergaenge, erstelleTempoGedaechtnis } from './heeruebergang.js';
+import { erstelleHeerringe, ringKapazitaet } from './heerringe.js';
 import { klemme, mische } from '../kern/mathe.js';
 
 /** Höchstens so viele Heere werden gezeichnet (Rest: info().ueberlauf). */
@@ -53,7 +58,8 @@ const PICK_MIN_PX = 9;
  * @param {{ breite: number, hoehe: number, kmJePx: number }} bild Bildmaße, je Bild von kartenansicht.js geschrieben
  */
 export function erstelleHeere(karte, feld, orte, bild) {
-  const { gruppe, figuren, banner, ringe, entsorge } = heerTeile(KAPAZITAET);
+  const { gruppe, figuren, banner, ringe: ringMesh, entsorge } = heerTeile(KAPAZITAET, ringKapazitaet(KAPAZITAET, orte.length));
+  const ringe = erstelleHeerringe(ringMesh);
   const reichFarben = karte.reiche.map((r) => new THREE.Color(r.farbe));
   const weiss = new THREE.Color('#ffffff');
   for (let i = 0; i < KAPAZITAET; i++) banner.setColorAt(i, weiss); // Instanzfarbe vor dem ersten Bild anlegen
@@ -68,20 +74,19 @@ export function erstelleHeere(karte, feld, orte, bild) {
   const gestern = new Float32Array(KAPAZITAET);
   const morgen = new Float32Array(KAPAZITAET);
   const gewaehlt = new Uint8Array(KAPAZITAET);
-  /** Holding (Region) und Stellplatz-Rang am Weg-Anfang und -Ende; −1 = kein Stellplatz */
+  /** 1 = Kriegsgegner des Spielers (heereAnsicht `feind`, fehlt → 0) → Warnring */
+  const feind = new Uint8Array(KAPAZITAET);
+  /** Holding (Region) und Stellplatz-Rang am Weg-Anfang und -Ende; −1 = kein Stellplatz; Rang ≥ BELAGERER_RANG = Belagerer */
   const platz = new Int16Array(KAPAZITAET * 4);
   /** Stellplatz-Versatz in Burgbreiten am Weg-Anfang (x, z) und -Ende (x, z); neu nur nach setze/Maßstabwechsel */
   const versatz = new Float32Array(KAPAZITAET * 4);
   const lagen = new Float32Array(KAPAZITAET * 3); // zuletzt gezeichneter Fuß x, y, z (Picking, Ring, Rahmen)
   const uebergaenge = erstelleUebergaenge(KAPAZITAET, MAX_WEG_PUNKTE * 2);
-  /** Vorige Liste für das Tempo von gestern: ID, Länge, Anfang/Ende des Wegs, Punkte, gestern */
-  const alt = { ids: new Int32Array(KAPAZITAET), laenge: new Float32Array(KAPAZITAET), gestern: new Float32Array(KAPAZITAET),
-    rand: new Float32Array(KAPAZITAET * 4), punkte: new Uint8Array(KAPAZITAET), anzahl: 0, tag: -1 };
+  const tempo = erstelleTempoGedaechtnis(KAPAZITAET, MAX_WEG_PUNKTE * 2);
   let anzahl = 0;
   let ueberlauf = 0;
   /** @type {Set<number>} gewählte Heer-IDs */
   let auswahl = new Set();
-  let ringAnzahl = 0;
   let neu = true;
   let versatzNeu = true;
   let massstab = 0;       // Burgbreite in km, wie holdings.js gezeichnet
@@ -110,10 +115,13 @@ export function erstelleHeere(karte, feld, orte, bild) {
     return n;
   }
 
-  /** Stellplatz-Rang in der Holding `region`: Zahl der dort stationierten Heere mit kleinerer ID (auch für Weg-Enden). */
-  function rangVon(liste, i, region) {
-    let rang = 0;
-    for (let k = 0; k < anzahl; k++) if (k !== i && liste[k].region === region && liste[k].id < liste[i].id) rang++;
+  /**
+   * Stellplatz-Rang in der Holding `region`: Zahl der dort stationierten Heere mit kleinerer ID (auch für Weg-Enden);
+   * für Belagerer (feld 'belagert') die Zahl der Belagerer derselben Burg mit kleinerer ID + BELAGERER_RANG.
+   */
+  function rangVon(liste, i, region, feld = 'region') {
+    let rang = feld === 'belagert' ? BELAGERER_RANG : 0;
+    for (let k = 0; k < anzahl; k++) if (k !== i && liste[k][feld] === region && liste[k].id < liste[i].id) rang++;
     return rang;
   }
 
@@ -124,10 +132,17 @@ export function erstelleHeere(karte, feld, orte, bild) {
     const o = i * MAX_WEG_PUNKTE * 2;
     ids[i] = h.id;
     gewaehlt[i] = auswahl.has(h.id) ? 1 : 0;
+    feind[i] = h.feind ? 1 : 0;
     stufe[i] = staerkeStufe(h.staerke);
     banner.setColorAt(i, reichFarben[h.reich] ?? weiss);
     morgen[i] = -1;
-    if (h.region >= 0 && orte[h.region]) {
+    const belagert = h.belagert ?? -1;
+    if (belagert >= 0 && orte[belagert]) {
+      // Belagerer: fester Platz neben der Burg statt auf der Belagerungszelle (Runde 6, Entscheidung 1)
+      wegAnzahl[i] = wegUebernehmen(i, [orte[belagert].x, orte[belagert].z]);
+      platz[q] = platz[q + 2] = belagert;
+      platz[q + 1] = platz[q + 3] = rangVon(liste, i, belagert, 'belagert');
+    } else if (h.region >= 0 && orte[h.region]) {
       // Stationiert: weg = ein Punkt = holdingPunkt der Sim (dort steht auch die Burg, holdings.js)
       wegAnzahl[i] = wegUebernehmen(i, h.weg?.length >= 2 ? h.weg : [orte[h.region].x, orte[h.region].z]);
       platz[q] = platz[q + 2] = h.region;
@@ -146,36 +161,6 @@ export function erstelleHeere(karte, feld, orte, bild) {
     wegLaengen[i] = wegLaenge(wege, o, wegAnzahl[i]);
   }
 
-  /** Vorige Liste merken (vor dem Überschreiben): Länge, Anfang/Ende, gestern je Heer. */
-  function altMerken(tag) {
-    alt.anzahl = anteil >= 0 ? anzahl : 0;
-    for (let j = 0; j < alt.anzahl; j++) {
-      const o = j * MAX_WEG_PUNKTE * 2;
-      const n = Math.max(1, wegAnzahl[j]);
-      alt.ids[j] = ids[j]; alt.laenge[j] = wegLaengen[j]; alt.gestern[j] = gestern[j]; alt.punkte[j] = wegAnzahl[j];
-      alt.rand[4 * j] = wege[o]; alt.rand[4 * j + 1] = wege[o + 1];
-      alt.rand[4 * j + 2] = wege[o + 2 * n - 2]; alt.rand[4 * j + 3] = wege[o + 2 * n - 1];
-    }
-    return alt.tag;
-  }
-
-  /**
-   * Tagesstrecke von gestern je Heer: Folgetag mit stetigem Weg → die alte Länge; gleicher Tag, gleicher Weg → wie
-   * bisher; Umlenken → die alte Länge (läuft weiter); stand es vorher (ein Punkt) oder ist es neu → 0 (läuft an).
-   */
-  function gesternSetzen(tagAlt, tag) {
-    for (let i = 0; i < anzahl; i++) {
-      let j = -1;
-      for (let k = 0; k < alt.anzahl && j < 0; k++) if (alt.ids[k] === ids[i]) j = k;
-      const o = i * MAX_WEG_PUNKTE * 2;
-      const n = Math.max(1, wegAnzahl[i]);
-      if (j < 0 || alt.punkte[j] < 2) { gestern[i] = 0; continue; }
-      const gleicherAnfang = alt.rand[4 * j] === wege[o] && alt.rand[4 * j + 1] === wege[o + 1];
-      const gleich = gleicherAnfang && alt.rand[4 * j + 2] === wege[o + 2 * n - 2] && alt.rand[4 * j + 3] === wege[o + 2 * n - 1];
-      gestern[i] = tag >= 0 && tag === tagAlt && gleich ? alt.gestern[j] : alt.laenge[j];
-    }
-  }
-
   /** Stellplatz-Versatz aller Heere für Maßstab s (Landprüfung hängt vom Maßstab ab) — nicht je Bild. */
   function versatzRechnen(s) {
     for (let i = 0; i < anzahl; i++) {
@@ -189,7 +174,7 @@ export function erstelleHeere(karte, feld, orte, bild) {
   /** Lage aller Figuren (und Ringe) für Tagesanteil a, Maßstab s und Bannerfaktor b schreiben. */
   function lagenSchreiben(a, s, b) {
     const f = s * FIGUR_ANTEIL;
-    ringAnzahl = 0;
+    ringe.beginne();
     for (let i = 0; i < anzahl; i++) {
       const n = wegAnzahl[i];
       const q = 4 * i;
@@ -201,16 +186,15 @@ export function erstelleHeere(karte, feld, orte, bild) {
       const g = n > 0 ? f : 0; // Heer ohne Weg: unsichtbar statt am Kartenursprung
       matrix.compose(lage.set(p.x, y, p.z), ohneDrehung, groesse.set(g, g, g));
       figuren.setMatrixAt(i, matrix);
-      if (gewaehlt[i] && n > 0) ringe.setMatrixAt(ringAnzahl++, matrix);
+      if (n > 0) ringe.heer(p.x, y, p.z, f, gewaehlt[i] === 1, feind[i] === 1);
       lage.y = y + MASSE.stangeOben * f;
       matrix.compose(lage, neigung, groesse.set(g * b, g * b * MASSE.bannerHoehe[stufe[i]], g * b));
       banner.setMatrixAt(i, matrix);
     }
+    ringe.burgen(orte, s);
+    ringe.fertig();
     figuren.instanceMatrix.needsUpdate = true;
     banner.instanceMatrix.needsUpdate = true;
-    ringe.instanceMatrix.needsUpdate = true;
-    ringe.count = ringAnzahl;
-    ringe.visible = ringAnzahl > 0;
   }
 
   return {
@@ -224,19 +208,23 @@ export function erstelleHeere(karte, feld, orte, bild) {
      */
     setze(liste, tag = -1, kurven = null) {
       // WARUM nur, wenn schon gezeichnet: Vorher gibt es keine Lage, von der ein Übergang ausgehen könnte.
-      uebergaenge.merke(anteil >= 0 ? anzahl : 0, ids, lagen, wege, wegAnzahl, wegLaengen);
-      const tagAlt = altMerken(tag);
+      const gezeichnet = anteil >= 0 ? anzahl : 0;
+      uebergaenge.merke(gezeichnet, ids, lagen, wege, wegAnzahl, wegLaengen);
+      const tagAlt = tempo.merke(gezeichnet, ids, wege, wegAnzahl, wegLaengen, gestern);
       anzahl = Math.min(liste.length, KAPAZITAET);
       ueberlauf = liste.length - anzahl;
       for (let i = 0; i < anzahl; i++) eintragSetzen(liste, i, kurven);
-      gesternSetzen(tagAlt, tag);
-      alt.tag = tag;
+      tempo.gestern(anzahl, ids, wege, wegAnzahl, gestern, tagAlt, tag);
       uebergaenge.entscheide(anzahl, ids, wege, wegAnzahl, wegLaengen, tag);
       if (banner.instanceColor) banner.instanceColor.needsUpdate = true;
       figuren.count = banner.count = anzahl;
       figuren.visible = banner.visible = anzahl > 0;
       neu = true;
       versatzNeu = true;
+    },
+    /** @param {ArrayLike<number> | null} liste Reich des Belagerers je Region (−1 = keine) → Ring um die Burg */
+    setzeBelagerungen(liste) {
+      if (ringe.setzeBelagerungen(liste)) neu = true;
     },
     /** @param {ArrayLike<number>} liste gewählte Heer-IDs (leer = keins) → je Heer ein Ring */
     waehle(liste) {
@@ -273,20 +261,8 @@ export function erstelleHeere(karte, feld, orte, bild) {
      * @param {{ x0: number, y0: number, x1: number, y1: number }} r @returns {number[]} Heer-IDs
      */
     imRechteck(camera, r) {
-      const x0 = Math.min(r.x0, r.x1); const x1 = Math.max(r.x0, r.x1);
-      const y0 = Math.min(r.y0, r.y1); const y1 = Math.max(r.y0, r.y1);
       const e = sicht.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
-      const treffer = [];
-      for (let i = 0; i < anzahl; i++) {
-        if (wegAnzahl[i] === 0) continue;
-        const x = lagen[3 * i]; const y = lagen[3 * i + 1]; const z = lagen[3 * i + 2];
-        const w = e[3] * x + e[7] * y + e[11] * z + e[15];
-        if (!(w > 0)) continue;
-        const px = ((e[0] * x + e[4] * y + e[8] * z + e[12]) / w + 1) * 0.5 * bild.breite;
-        const py = (1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / w) * 0.5 * bild.hoehe;
-        if (px >= x0 && px <= x1 && py >= y0 && py <= y1) treffer.push(ids[i]);
-      }
-      return treffer;
+      return fuesseImRechteck(e, bild, r, lagen, wegAnzahl, ids, anzahl);
     },
     /**
      * Je Bild vor dem Zeichnen. @param {number} abstand km
@@ -314,7 +290,8 @@ export function erstelleHeere(karte, feld, orte, bild) {
       return null;
     },
     info: () => ({
-      heere: anzahl, ueberlauf, gewaehlt: [...auswahl], ringe: ringAnzahl, massstab: +massstab.toFixed(2),
+      heere: anzahl, ueberlauf, gewaehlt: [...auswahl], ringe: ringe.anzahl(), belagert: ringe.belagert(),
+      feinde: feind.subarray(0, anzahl).reduce((a, b) => a + b, 0), massstab: +massstab.toFixed(2),
       uebergaenge: uebergaenge.aktiv(anzahl),
     }),
     entsorge,

@@ -1,13 +1,14 @@
 /**
  * kurve.js — Abfragen auf einer geglätteten Marschkurve (glaettung.js): Punkt und Länge beim Fortschritt s,
- *            Punkt bei einer Länge, rote Stücke, Besitzer eines Pfads. Ohne three.
+ *            Punkt bei einer Länge, rote Stücke; Bausteine der Glättung (Catmull-Rom, Erbe beim Anhängen). Ohne three.
  *
  * ZWECK:   Figur (heere.js über heerkurven.js), Route und Vorschau lesen die Kurve mit denselben Funktionen.
- * LIEST:   Kurve (nur lesen), karte (land, gelaende, region), data/heere.js (MARSCH.langsamGelaende)
+ * LIEST:   Kurve (nur lesen), karte (land, gelaende), data/heere.js (MARSCH.langsamGelaende)
  * LIEFERT: punktBeiS(kurve, s, ziel) · laengeBeiS(kurve, s) · punktBeiLaenge(kurve, l, ziel) · sBeiLaenge(kurve, l)
- *          langsamBeiS(karte, kurve, s) · reichDesPfads(karte, besitz, pfad)
+ *          langsamBeiS(karte, kurve, s) · catmullRom(…) · erbeVersatz(alt, pfad) → k | −1 · erbeUebernehmen(…)
  * REGEL:   Runde 5, Entscheidungen 1 + 2. Schreibt nur in übergebene `ziel`-Objekte (keine neuen Objekte) → je Bild
  *          erlaubt. Zwischen zwei Stützstellen linear (die Route zeichnet dieselben Stützstellen).
+ *          Runde 6: „Wem gehört der Pfad?“ fragt die Grafik nicht mehr selbst (reichDesPfads entfernt, Entscheidung 10).
  * DEBUG:   tests/grafik-glaettung.mjs
  */
 import { MARSCH } from '../../data/heere.js';
@@ -78,11 +79,56 @@ export function langsamBeiS(karte, kurve, s) {
   return karte.land[c] === 1 && LANGSAM[karte.gelaende[c]] === 1;
 }
 
+// ── Catmull-Rom und Erbe beim Anhängen (aus glaettung.js, Pflege Runde 6) ─────
+
+/** Zentripetale Catmull-Rom (Barry-Goldman) zwischen P1 und P2 bei t ∈ [0, 1]; hängt x, z an. */
+export function catmullRom(p0x, p0z, p1x, p1z, p2x, p2z, p3x, p3z, t, xs, zs) {
+  const d01 = Math.sqrt(Math.hypot(p1x - p0x, p1z - p0z)) || 1e-6;
+  const d12 = Math.sqrt(Math.hypot(p2x - p1x, p2z - p1z)) || 1e-6;
+  const d23 = Math.sqrt(Math.hypot(p3x - p2x, p3z - p2z)) || 1e-6;
+  const t1 = d01; const t2 = t1 + d12; const t3 = t2 + d23;
+  const u = t1 + d12 * t;
+  const mix = (a, b, ta, tb) => ((tb - u) * a + (u - ta) * b) / (tb - ta);
+  const a1x = mix(p0x, p1x, 0, t1); const a1z = mix(p0z, p1z, 0, t1);
+  const a2x = mix(p1x, p2x, t1, t2); const a2z = mix(p1z, p2z, t1, t2);
+  const a3x = mix(p2x, p3x, t2, t3); const a3z = mix(p2z, p3z, t2, t3);
+  const b1x = mix(a1x, a2x, 0, t2); const b1z = mix(a1z, a2z, 0, t2);
+  const b2x = mix(a2x, a3x, t1, t3); const b2z = mix(a2z, a3z, t1, t3);
+  xs.push(mix(b1x, b2x, t1, t2)); zs.push(mix(b1z, b2z, t1, t2));
+}
+
 /**
- * Wem gehört das Land eines Pfads? (Vorschau: die Sim führt Land nur über eigenes Land.) −1 = nur Meer.
- * @returns {number} Reichs-ID
+ * Versatz k, falls `pfad` die gekürzte Verlängerung der alten Kurve ist (pfad[i] = alt.pfad[i + k] für den ganzen
+ * alten Rest), sonst −1. Prüft den ganzen alten Rest (einmal je Befehl).
+ * @param {Kurve} alt @param {ArrayLike<number>} pfad @returns {number}
  */
-export function reichDesPfads(karte, besitz, pfad) {
-  for (let i = 0; i < pfad.length; i++) if (karte.land[pfad[i]]) return besitz[karte.region[pfad[i]]];
+export function erbeVersatz(alt, pfad) {
+  const ap = alt.pfad;
+  for (let k = 0; k < ap.length - 1; k++) {
+    if (ap[k] !== pfad[0] || ap.length - k > pfad.length) continue;
+    let gleich = true;
+    for (let i = 1; gleich && i + k < ap.length; i++) gleich = ap[i + k] === pfad[i];
+    if (gleich) return k;
+  }
   return -1;
+}
+
+/**
+ * Alte Stützstellen bis zum vorletzten alten Anker übernehmen (s − k) und die alten Anker davor als Tangente.
+ * @returns {number} Zellindex, ab dem neu geglättet wird (0 = nichts übernommen)
+ */
+export function erbeUebernehmen({ alt, k }, out, anker, ankerX, ankerZ) {
+  const bis = alt.anker[alt.anker.length - 2] - k; // vorletzter alter Anker, im neuen Pfad
+  if (!(bis > 0)) return 0;
+  for (let q = 0; q < alt.anker.length - 1; q++) {
+    anker.push(alt.anker[q] - k); ankerX.push(alt.ankerX[q]); ankerZ.push(alt.ankerZ[q]);
+  }
+  const p = { x: 0, z: 0 };
+  punktBeiS(alt, k, p);
+  out.x.push(p.x); out.z.push(p.z); out.s.push(0);
+  for (let j = 0; j < alt.n; j++) {
+    const s = alt.s[j] - k;
+    if (s > 0 && s <= bis) { out.x.push(alt.x[j]); out.z.push(alt.z[j]); out.s.push(s); }
+  }
+  return bis;
 }

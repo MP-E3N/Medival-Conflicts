@@ -3,8 +3,8 @@
  *                 beim Start über mehrere Bilder verteilt; daraus Tagesweg, Tageslängen und Routenpunkte.
  *
  * ZWECK:   Figur (heere.js) und Route (kartenansicht.js) lesen dieselbe Kurve → die Figur steht genau auf der Linie.
- * LIEST:   Heer-Liste aus heereAnsicht (pfad, s0, s1, s2, halte, reich — nur lesen), Besitz je Region, Karte
- * LIEFERT: erstelleHeerkurven(karte, besitzLesen, budgetZellen?) → { setze(liste), nachholen(), kurve(id, sofort?),
+ * LIEST:   Heer-Liste aus heereAnsicht (pfad, s0, s1, s2, halte, reich — nur lesen), Begehbar-Maske je Reich, Karte
+ * LIEFERT: erstelleHeerkurven(karte, maskeLesen, budgetZellen?) → { setze(liste), nachholen(), kurve(id, sofort?),
  *          tagesweg(h, puffer, anfang, max) → Punkte, laengen(h, ziel), routenPunkte(id, ziel) → { punkte, rot, halte },
  *          info() }
  * REGEL:   Runde 5, Entscheidung 2. Schlüssel ist der Verweis `pfad` (die Sim ersetzt ihn bei jedem Befehl, ändert
@@ -15,18 +15,19 @@
  *          das Heer auf dem Zellweg der Sim (`weg`), der Wechsel gleitet über heeruebergang.js (Tageswechsel, unstetig).
  * DEBUG:   spiel.ansicht.info().kurven
  */
-import { glaetteZellpfad, erbeVersatz } from './glaettung.js';
-import { punktBeiS, laengeBeiS, langsamBeiS } from './kurve.js';
+import { glaetteZellpfad } from './glaettung.js';
+import { punktBeiS, laengeBeiS, langsamBeiS, erbeVersatz } from './kurve.js';
 
 /** Pfadzellen je setze()/Bild (≈ 8 µs je Zelle → ≈ 5 ms). */
 const BUDGET_ZELLEN = 600;
 
 /**
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
- * @param {() => ArrayLike<number>} besitzLesen liefert den zuletzt gezeichneten Besitz je Region
+ * @param {(reich: number) => ArrayLike<number>} maskeLesen Begehbar-Maske je Region für ein Reich (Zeile der Sim-Maske
+ *   begehbarAnsicht, zuletzt mit setzeHeere gesetzt; Runde 6, Entscheidung 10)
  * @param {number} [budgetZellen]
  */
-export function erstelleHeerkurven(karte, besitzLesen, budgetZellen = BUDGET_ZELLEN) {
+export function erstelleHeerkurven(karte, maskeLesen, budgetZellen = BUDGET_ZELLEN) {
   /** @type {Map<number, { pfad: ArrayLike<number>, kurve: import('./glaettung.js').Kurve | null, h: any }>} */
   const merk = new Map();
   /** IDs, deren Kurve noch fehlt (Reihenfolge der Liste) */
@@ -38,7 +39,7 @@ export function erstelleHeerkurven(karte, besitzLesen, budgetZellen = BUDGET_ZEL
   function rechne(e, h) {
     const alt = e.alt;
     const k = alt ? erbeVersatz(alt, h.pfad) : -1;
-    e.kurve = glaetteZellpfad(karte, besitzLesen(), h.reich, h.pfad, h.halte, k >= 0 ? { alt, k } : null);
+    e.kurve = glaetteZellpfad(karte, maskeLesen(h.reich), h.pfad, h.halte, k >= 0 ? { alt, k } : null);
     e.alt = null;
     rest -= h.pfad.length;
   }
