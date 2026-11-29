@@ -7,7 +7,7 @@
  * ABLAUF: Die Dateien außerhalb von ZEITKRITISCH laufen in einem Pool von min(4, Kerne − 1) Prozessen; ihre Ausgabe
  *        wird je Datei gepuffert und in Listenreihenfolge gedruckt. Danach laufen die ZEITKRITISCH-Dateien allein,
  *        eine nach der anderen — ihre ms-Grenzen gelten nur ohne fremde Last (Runde 7, Entscheidung 9).
- *        `npm test -- --seriell`: alter Ablauf, alles nacheinander (genaue Zeiten je Datei).
+ *        `npm test -- --seriell`: alter Ablauf, alles nacheinander (genaue Zeiten je Datei; 10 s dort nur WARNUNG).
  * REGEL: Neue Testdatei → in DATEIEN eintragen (eine Datei je Zeile, alphabetisch, Komma am Ende). Prüft sie eine
  *        Zeit in ms mit knappem Abstand (Regel bei ZEITKRITISCH), zusätzlich dort. Jede Datei läuft in einem eigenen Prozess,
  *        damit sich die Zähler von hilfen.mjs nicht vermischen.
@@ -20,6 +20,7 @@ import { LAUFZEIT_GRENZEN, laufzeitBefunde, sekundenText } from '../tools/laufze
 
 const DATEIEN = [
   'tests/belagerung-verluste.mjs',
+  'tests/grafik-belagerungszeichen.mjs',
   'tests/grafik-glaettung.mjs',
   'tests/grafik-heerkurven.mjs',
   'tests/grafik-heerweg.mjs',
@@ -140,8 +141,11 @@ for (const w of jeDatei.warnungen.filter((x) => !imPool(x))) console.log(`  WARN
 const poolLangsam = jeDatei.warnungen.filter(imPool).map((w) => w.split(' ')[0]);
 if (poolLangsam.length) console.log(`  Hinweis: im Pool über 1 s: ${poolLangsam.join(', ')} (genau: npm test -- --seriell)`);
 for (const d of wackler) console.log(`  WARNUNG ${d}: Zeitgrenze erst im zweiten Versuch grün (wackelt)`);
-for (const f of [...gesamt.fehler, ...registrierung]) console.log(`  FEHLER  ${f}`);
-if (gesamt.fehler.length) rot++;
+// WARUM --seriell nur WARNUNG: Der Modus misst genaue Dateizeiten und ist absichtlich langsam (≈ Summe der Dateien);
+// die 10-s-Grenze gilt für den gewöhnlichen Lauf (Abnahme Runde 7, Lead).
+for (const f of gesamt.fehler) console.log(SERIELL ? `  WARNUNG ${f} (seriell, kein Fehler)` : `  FEHLER  ${f}`);
+for (const f of registrierung) console.log(`  FEHLER  ${f}`);
+if (gesamt.fehler.length && !SERIELL) rot++;
 rot += registrierung.length;
 for (const z of zeiten) if (z.status !== 0) console.log(`  ROT     ${z.datei}`);
 console.log(rot ? `\nROT: ${rot} Fehler (Testdateien, Liste oder Laufzeit)` : '\nALLES GRÜN');

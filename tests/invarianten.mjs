@@ -13,6 +13,13 @@
  */
 import { belagerungsZelle } from '../src/sim/krieg.js';
 import { MELDUNGEN } from '../data/krieg.js';
+import { SCHAR_MANN } from '../data/heere.js';
+
+/**
+ * Verlustkonto einer Belagerung (Runde 7, v6): Promille einer Schar, nach jedem Tag 0…999 — ab 1000 fällt eine Schar.
+ * WARUM eigene Zahl statt PROMILLE aus belagerung.js: dort nicht exportiert, und die Prüfung soll die Regel selbst kennen.
+ */
+const KONTO_GRENZE = 1000;
 
 /** @returns {(c: number) => boolean} darf ein Heer von `reich` auf Zelle c stehen bzw. durch sie ziehen? */
 export function begehbarImTest(z, karte, reich) {
@@ -61,7 +68,8 @@ export function pruefeOrte(z, karte, notiere) {
 }
 
 /**
- * Kriegsstand, Belagerungen, Eingliederungen, Hauptstädte und Meldungen nach einem Tick.
+ * Kriegsstand, Belagerungen (mit Belagerer am Tagesende, Verlustkonten 0…999, Verlustsummen in Scharen),
+ * Eingliederungen, Hauptstädte, höchstens ein Lager je Reich und Zelle, Meldungen nach einem Tick.
  * @returns {string[]} Fehlertexte
  */
 export function kriegsFehler(z, karte) {
@@ -78,6 +86,12 @@ export function kriegsFehler(z, karte) {
       if (!krieg(b.reich, z.besitz[r])) f.push(`Belagerung ${r} ohne Krieg`);
       if (!(b.startTag <= z.tag && z.tag < b.fertigTag)) f.push(`Belagerung ${r}: Tag ${z.tag} außerhalb ${b.startTag}…${b.fertigTag}`);
       if (!z.heere.some((x) => x.reich === b.reich && x.lager === belagerungsZelle(karte, r))) f.push(`Belagerung ${r} ohne Belagerer`);
+      for (const k of ['kontoBelagerer', 'kontoGarnison']) {
+        if (!(b[k] >= 0 && b[k] < KONTO_GRENZE)) f.push(`Belagerung ${r}: ${k} ${b[k]} außerhalb 0…${KONTO_GRENZE - 1}`);
+      }
+      for (const k of ['verlustBelagerer', 'verlustGarnison']) {
+        if (!(Number.isInteger(b[k]) && b[k] >= 0 && b[k] % SCHAR_MANN === 0)) f.push(`Belagerung ${r}: ${k} ${b[k]} keine Scharen`);
+      }
     }
     const e = h.eingliederung;
     if (e && !(e.abTag <= z.tag && z.tag < e.vollTag)) f.push(`Eingliederung ${r}: Tag ${z.tag} außerhalb ${e.abTag}…${e.vollTag}`);
@@ -87,6 +101,13 @@ export function kriegsFehler(z, karte) {
     if (land ? z.besitz[k.hauptstadt] !== reich : k.hauptstadt !== -1) f.push(`Reich ${reich}: Hauptstadt ${k.hauptstadt}`);
     if (!land && z.heere.some((h) => h.reich === reich)) f.push(`Reich ${reich} ohne Land hat Heere`);
   });
+  const lager = new Set();
+  for (const h of z.heere) {
+    if (h.lager < 0) continue;
+    const schluessel = `${h.reich}/${h.lager}`;
+    if (lager.has(schluessel)) f.push(`Reich ${h.reich}: zwei Lager auf Zelle ${h.lager}`);
+    lager.add(schluessel);
+  }
   const nr = z.meldungen.map((m) => m.nr);
   if (nr.length > MELDUNGEN.hoechstens || nr.some((x, i) => i > 0 && x !== nr[i - 1] + 1) || (nr.length && nr.at(-1) !== z.naechsteMeldungNr - 1)) {
     f.push(`Meldungen: ${nr.length} Stück, Nummern ${nr.slice(-3)} / nächste ${z.naechsteMeldungNr}`);
