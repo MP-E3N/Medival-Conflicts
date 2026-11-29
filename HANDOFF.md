@@ -5,7 +5,7 @@
 2. Jede Runde nach `Projekte/.claude/skills/bannerland-team/SKILL.md` („folge der Bannerland-Routine“).
 3. Vorschau „bannerland“ (Port 5181), Tests `npm test` (532 ok, ~5 s), Regeln `npm run regeln` (0 Fehler/Warnungen).
 4. Letzte Runde: `.claude/team/protokolle/2026-11-29-runde5.md`. Remote: github.com/MP-E3N/Medival-Conflicts
-   (gepusht ist der Stand nach M2 = 3453bef; **Runde 4 + 5 nur lokal committet**, Push nur auf Wunsch).
+   (Runde 4 + 5 inkl. Wald-Rot gepusht 2026-11-29; Push nur auf Wunsch).
 5. **Experten frisch starten** (Brief + Lernbuch + Protokolle) — bewährt in Runde 3 und 4.
 
 ## Stand 2026-11-28 — M0, M1, M2 und M2b gebaut
