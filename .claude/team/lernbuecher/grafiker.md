@@ -114,3 +114,19 @@
   der Achse bei 150/700/5000 km.
 - **Lehre:** Ringgröße am Bild festlegen (× 1,3 verdeckte den Burgring). Instanzfarben und Float32 brauchen Toleranz im
   Test. Zeitgrenzen in Tests messen Ausreißer nach (unter Last 7 ms statt ≤ 3).
+
+### 2026-11-29 · Runde 7 (Belagerungszeichen, Burg-Auswahl)
+- **Beobachtung:** Draw-Calls am Anschlag (10) → Zeichen als CSS2D in der Schilder-Ebene (0 Calls). Erste Fassung
+  (nackte Schwerter, 18 px, dunkler Rand) las sich bei 150 km nur als dunkles Kreuz; der Rand fraß die schmale Klinge.
+  `main.js` ruft `ansicht.waehle` in JEDEM Bild.
+- **Änderung:** Schwerter auf dunkler Plakette mit hellem Rand, 2 Burgbreiten, 22–36 px, Unterkante 2,6 Burgbreiten
+  über dem Fuß (Garnisonsbanner reicht bis 2,4). Fester Vorrat (32 CSS2DObject), nur sichtbar/Lage/Größe bei Änderung.
+  Burgring weiß 1,9 im Ring-Mesh; bei Belagerung Warnring 2,5 außen (Bänder rechnerisch getrennt); `waehleBurg` meldet
+  „geändert?“ → nur eine neue ID schreibt die Ringe.
+- **Messung:** 7 Draw-Calls ohne Route (wie vorher), GPU-Median 0,9–1,1 ms mit/ohne Zeichen (Rauschen); `vorBild` der
+  Kartenansicht mit gleicher Auswahl 8,3 µs, mit Wechsel je Bild 18,7 µs; Matrix-Version nach 50 gleichen `waehle` +0;
+  DOM nach 20 Wechseln gleich (3 Elemente), Geometrien gleich (9).
+- **Lehre:** Ein Warnzeichen braucht einen eigenen Grund (Plakette), sonst entscheidet die Landfarbe über die
+  Lesbarkeit — der Warnring in Magenta verschwindet auf Kastilien, die Plakette nicht. Bildschirmfotos einer kleinen
+  Vorschau: Lupe per `documentElement.style.transform = scale(3)` statt Kamera-Zoom (die Kamera klemmt bei 120 km).
+  Testhilfe `spiel.zeige(r)` WÄHLT die Region (lauf.auswahl) — „ungewählt“-Bilder danach `lauf.auswahl = −1`.

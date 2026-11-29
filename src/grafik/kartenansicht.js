@@ -14,7 +14,8 @@
  *          die Farbtabelle (256 Texel), Bannerfarben und Reichsschilder — nie das Relief.
  *          Draw-Calls: Meer, Relief, Burgen, Banner = 4 (Grenzen zeichnet der Relief-Shader mit); mit Heeren
  *          + Figuren, Heer-Banner, Ringe, Route, Vorschau, Wegmarken = höchstens 10 (Rot je Stück über Vertexfarben,
- *          Feind- und Belagerungsringe über Instanzfarben im Ring-Mesh — kein eigener Draw-Call).
+ *          Feind-, Belagerungs- und Burg-Auswahlringe über Instanzfarben im Ring-Mesh — kein eigener Draw-Call).
+ *          Runde 7, Entscheidung 7: Belagerungszeichen als CSS2D in der Schilder-Ebene (0 Draw-Calls).
  *          Runde 6, Entscheidung 10: Welches Land eine Linie betreten darf, sagt die Maske der Sim (setzeHeere).
  *          Runde 5, Entscheidung 2: Route und Figur benutzen dieselbe geglättete Kurve je Heer (heerkurven.js);
  *          die Vorschau bekommt Zellen und wird hier geglättet (glaettung.js).
@@ -29,6 +30,7 @@ import { erstelleMeer } from './meer.js';
 import { erstelleHoldings } from './holdings.js';
 import { erstelleSchilder } from './schilder.js';
 import { erstelleHeere } from './heere.js';
+import { erstelleBelagerungszeichen } from './belagerungszeichen.js';
 import { erstelleRoute } from './route.js';
 import { erstelleWegmarken } from './wegmarken.js';
 import { erstelleHeerkurven, kurveAb } from './heerkurven.js';
@@ -52,7 +54,10 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
   const route = erstelleRoute(feld, 'marsch');
   const vorschau = erstelleRoute(feld, 'vorschau');
   const marken = erstelleWegmarken(feld);
-  const objekte = [meer.mesh, relief, holdings.gruppe, schilder.gruppe, heere.gruppe, route.linie, vorschau.linie, marken.mesh];
+  const zeichen = erstelleBelagerungszeichen(holdings.orte);
+  const objekte = [
+    meer.mesh, relief, holdings.gruppe, schilder.gruppe, heere.gruppe, route.linie, vorschau.linie, marken.mesh, zeichen.gruppe,
+  ];
   scene.add(...objekte);
 
   /** @type {number[]} zuletzt gezeichneter Besitz (Reichs-ID je Region) */
@@ -117,8 +122,15 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
     },
     /** @param {number} id Region unter der Maus, −1 = keine */
     markiere: (id) => faerbung.markiere(id),
-    /** @param {number} id gewählte Region, −1 = keine */
-    waehle: (id) => faerbung.waehle(id),
+    /**
+     * Gewählte Region: weißer Rand um das Gebiet (Relief-Shader) und weißer Ring um ihre Burg (Runde 7, Entscheidung 8).
+     * main.js ruft das jedes Bild — beides schreibt nur bei neuer ID (Uniform bzw. heerringe.waehleBurg).
+     * @param {number} id gewählte Region, −1 = keine
+     */
+    waehle(id) {
+      faerbung.waehle(id);
+      heere.waehleBurg(id);
+    },
     /**
      * Heere zeichnen — täglich und nach Befehlen, nie je Bild (Liste aus heereAnsicht der Sim, mit pfad/s0/s1/s2/halte).
      * Die gezeigte Route (zeigeRoute) wird dabei mit erneuert.
@@ -134,10 +146,14 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
       if (routeHeer >= 0) routeSchreiben();
     },
     /**
-     * Belagerte Burgen (Ring in Warnfarbe) — täglich und nach Befehlen (belagerungenAnsicht der Sim).
+     * Belagerte Burgen (Ring in Warnfarbe + gekreuzte Schwerter darüber) — täglich und nach Befehlen
+     * (belagerungenAnsicht der Sim).
      * @param {ArrayLike<number> | null} liste Reich des Belagerers je Region, −1 = keine
      */
-    setzeBelagerungen: (liste) => heere.setzeBelagerungen(liste),
+    setzeBelagerungen(liste) {
+      heere.setzeBelagerungen(liste);
+      zeichen.setze(liste);
+    },
     /** @param {ArrayLike<number>} ids gewählte Heere (je ein weißer Ring), leer = keins */
     waehleHeere: (ids) => heere.waehle(ids),
     /** Kurzform für ein Heer. @param {number} id gewähltes Heer, −1 = keins */
@@ -210,6 +226,7 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
       route.vorBild(bild);
       vorschau.vorBild(bild);
       marken.vorBild(abstand);
+      zeichen.vorBild(abstand, bild);
     },
     /** Debug: gezeichneter Fuß eines Heers ({x, y, z}) oder null */
     heerLage: (id) => heere.lage(id, { x: 0, y: 0, z: 0 }),
@@ -218,13 +235,14 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
       schilder: schilder.sichtbar(), holdings: holdings.orte.length, reliefMax: +feld.max.toFixed(2),
       ...heere.info(), kurven: kurven.info(), routenStuecke: route.stuecke(), routeRot: route.roteStuecke(),
       vorschauStuecke: vorschau.stuecke(), vorschauRot: vorschau.roteStuecke(), marker: marken.anzahl(),
+      zeichen: zeichen.regionen(), zeichenUeberlauf: zeichen.ueberlauf(), zeichenPx: zeichen.groessePx(),
     }),
     /** Debug/Ersetzen: alles aus der Szene nehmen und GPU-Speicher freigeben. */
     entsorge() {
       scene.remove(...objekte);
       relief.geometry.dispose();
       faerbung.entsorge(); meer.entsorge(); holdings.entsorge(); schilder.entsorge(); heere.entsorge();
-      route.entsorge(); vorschau.entsorge(); marken.entsorge();
+      route.entsorge(); vorschau.entsorge(); marken.entsorge(); zeichen.entsorge();
     },
   };
 }

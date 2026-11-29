@@ -17,7 +17,7 @@ import { erstelleKarte } from '../src/sim/karte/erzeugen.js';
 import { erstelleHoehenfeld } from '../src/grafik/hoehe.js';
 import { erstelleHoldings, massstabBei } from '../src/grafik/holdings.js';
 import { erstelleHeere } from '../src/grafik/heere.js';
-import { RING_FARBEN, ringKapazitaet } from '../src/grafik/heerringe.js';
+import { RING_FARBEN, RING_GROESSE, ringKapazitaet } from '../src/grafik/heerringe.js';
 import { belagerungsZelle as simBelagerungsZelle } from '../src/sim/krieg.js';
 import { pruefe, bericht } from './hilfen.mjs';
 
@@ -96,7 +96,9 @@ pruefe('Eintreffen: am Tagesende auf dem Belagerer-Platz', Math.hypot(endeTag.x 
 // ── Ringe im EINEN Mesh ─────
 const ringe = erstelleHeere(karte, feld, orte, bild);
 const m = ringMesh(ringe);
-pruefe('Ring-Kapazität: je Heer 2 + je Region 1', m.instanceMatrix.count === ringKapazitaet(256, orte.length), `${m.instanceMatrix.count}`);
+pruefe('Ring-Kapazität: je Heer 2 + je Region 1 + 1 Burg-Auswahl (Runde 7)',
+  ringKapazitaet(256, orte.length) === 2 * 256 + orte.length + 1 && m.instanceMatrix.count === ringKapazitaet(256, orte.length),
+  `${m.instanceMatrix.count}`);
 pruefe('Instanzfarbe schon vor dem ersten Bild (kein Shader-Neubau)', !!m.instanceColor);
 const warn = new THREE.Color(RING_FARBEN.feind);
 const farbeVon = (i) => ({ equals: (c) => Math.abs(m.instanceColor.array[3 * i] - c.r) + Math.abs(m.instanceColor.array[3 * i + 1] - c.g) + Math.abs(m.instanceColor.array[3 * i + 2] - c.b) < 1e-5 });
@@ -120,6 +122,39 @@ ringe.setzeBelagerungen(null);
 ringe.waehle([]);
 ringe.vorBild(700, 0);
 pruefe('keine Belagerung, keine Auswahl → nur die 2 Feindringe', m.count === 2 && farbeVon(0).equals(warn));
+
+// ── Burg-Auswahl (Runde 7, Entscheidung 8): weißer Ring 1,9; belagert → Warnring außen; gleiche ID schreibt nichts ─────
+const burg = erstelleHeere(karte, feld, orte, bild);
+const bm = ringMesh(burg);
+const weiss = new THREE.Color(RING_FARBEN.auswahl);
+const farbeIn = (i) => new THREE.Color().fromArray(bm.instanceColor.array, 3 * i);
+const skalaIn = (i) => new THREE.Matrix4().fromArray(bm.instanceMatrix.array, 16 * i).getMaxScaleOnAxis() / massstabBei(700);
+const nah = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 1e-5;
+burg.setze([]);
+burg.waehleBurg(paris.id);
+burg.vorBild(700, 0);
+pruefe('gewählte Burg → 1 weißer Ring, 1,9 Burgbreiten', bm.count === 1 && nah(farbeIn(0), weiss) && Math.abs(skalaIn(0) - RING_GROESSE.burg) < 1e-3,
+  `${bm.count} Ringe, ${skalaIn(0).toFixed(3)}`);
+pruefe('Ring liegt auf der Burg', Math.hypot(bm.instanceMatrix.array[12] - orte[paris.id].x, bm.instanceMatrix.array[14] - orte[paris.id].z) < 1e-3);
+const nurParis = new Int16Array(orte.length).fill(-1);
+nurParis[paris.id] = 1;
+burg.setzeBelagerungen(nurParis);
+burg.vorBild(700, 0);
+pruefe('gewählt + belagert → Warnring außen (2,5) + weißer Ring (1,9)',
+  bm.count === 2 && nah(farbeIn(0), warn) && Math.abs(skalaIn(0) - RING_GROESSE.burgAussen) < 1e-3
+  && nah(farbeIn(1), weiss) && Math.abs(skalaIn(1) - RING_GROESSE.burg) < 1e-3, `${skalaIn(0).toFixed(3)} / ${skalaIn(1).toFixed(3)}`);
+pruefe('Bänder überlappen nicht (Warnband innen > weißes Band außen)', 0.5 * RING_GROESSE.burgAussen > 0.64 * RING_GROESSE.burg);
+// Gleiche ID wie jedes Bild aus main.js → keine neuen Matrizen (needsUpdate-Version bleibt gleich)
+const version = bm.instanceMatrix.version;
+for (let k = 0; k < 5; k++) { burg.waehleBurg(paris.id); burg.vorBild(700, 0); }
+pruefe('waehleBurg mit gleicher ID schreibt nichts neu', bm.instanceMatrix.version === version, `${bm.instanceMatrix.version - version}×`);
+burg.waehleBurg(5);
+burg.vorBild(700, 0);
+pruefe('neue ID schreibt neu: Paris nur noch Warnring 1,9, Region 5 weiß',
+  bm.instanceMatrix.version > version && bm.count === 2 && Math.abs(skalaIn(0) - RING_GROESSE.burg) < 1e-3 && nah(farbeIn(1), weiss));
+burg.waehleBurg(-1);
+burg.vorBild(700, 0);
+pruefe('keine Auswahl → nur der Belagerungsring', bm.count === 1 && burg.info().burgRing === -1);
 
 // ── Vorgabewerte: alte Liste ohne feind/belagert → wie Runde 5 ─────
 const alt = erstelleHeere(karte, feld, orte, bild);
