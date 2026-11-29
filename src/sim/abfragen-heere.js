@@ -11,12 +11,14 @@
  *             ankunftTag, tage, pfad } | null
  *           ausbildungDerRegion(z, k, id, reich = Spieler) → { kaserne, laufend, tage, optionen }
  *           marschVorschau(z, k, befehl) → { grund, tage, ankunftTag, pfad }
- *           heereAnsicht(z, k) → [{ id, reich, staerke, region, lager, zielZelle, weg: [x, z, …] }]
+ *           heereAnsicht(z, k) → [{ id, reich, staerke, region, lager, zielZelle, weg: [x, z, …], pfad, s0, s1, s2,
+ *             halte }]
  *           heerPosition(z, k, id, tagesAnteil, ziel?) → { x, z, richtung } | null
  * REGEL:    Protokoll Runde 3, Entscheidungen 3–5; Runde 4, Entscheidung 6. Ein stehendes Heer (Garnison oder Lager)
  *           steht auf der Mitte seiner Zelle (heerZelle) — bei der Garnison ist das der holdingPunkt; ein Heer im
  *           Marsch zwischen den Zellmitten seines Pfads. `weg` geht vom Stand bei Tagesbeginn bis zum Stand nach dem
- *           nächsten Tick → Ende(weg an Tag t) = Anfang(weg an Tag t + 1). Es gibt kein Feld `ziel` mehr: Wer es
+ *           nächsten Tick → Ende(weg an Tag t) = Anfang(weg an Tag t + 1); ebenso s1(Tag t) = s0(Tag t + 1) bitgenau
+ *           (Fortschritt auf dem ganzen Pfad, Runde 5, Entscheidung 1). Es gibt kein Feld `ziel` mehr: Wer es
  *           liest, bekommt undefined und soll laut scheitern statt still falsch zu rechnen (Entscheidung 1).
  * WARUM nur bei Änderung abfragen: marschVorschau sucht einen Weg (alle Reiche Median 0,06–0,09 ms, Wüstenreiche bis
  *           ≈ 12 ms) — je Zelle merken und gedrosselt rufen, nie je Bild. heereAnsicht einmal je Tag und nach jedem
@@ -159,10 +161,25 @@ function punktAufPfad(karte, pfad, schritt, punkte, ziel) {
 }
 
 /**
+ * Fortschritt auf dem Pfad beim Stand (schritt, punkte): schritt + Anteil des angebrochenen Schritts; am Pfadende
+ * genau pfad.length − 1 (Reststrecke nach der Ankunft zählt nicht).
+ * @returns {number} 0 … pfad.length − 1
+ */
+function fortschritt(karte, pfad, schritt, punkte) {
+  if (schritt >= pfad.length - 1) return pfad.length - 1;
+  return schritt + punkte / schrittKosten(karte, pfad[schritt], pfad[schritt + 1]);
+}
+
+/**
  * Tagesstrecke jedes Heers für die Grafik: Anfang = Stand jetzt, Ende = Stand nach dem nächsten Tick, dazwischen
  * die Zellmitten, durch die es kommt. Steht es (Garnison oder Lager): nur die Mitte seiner Zelle ([x, z]).
+ * Dazu für die geglättete Route (Runde 5, Entscheidung 1): `pfad` = Verweis auf marsch.pfad (KEINE Kopie, nur lesen;
+ * null ohne Marsch), `s0`/`s1`/`s2` = Fortschritt jetzt, nach dem nächsten und nach dem übernächsten Tick (ohne
+ * Marsch 0), `halte` = Kopie von marsch.wegpunkte (Indizes in pfad; ohne Marsch []).
+ * WARUM s2: Die Figur gleitet über die Tagesgrenze hinweg monoton glatt, wenn sie das Ziel des Folgetags kennt.
+ * WARUM bitgenau: s1 und s2 entstehen mit gehe aus denselben Ganzzahlen wie der Tick → s1(t) = s0(t + 1).
  * @returns {{ id: number, reich: number, staerke: number, region: number, lager: number, zielZelle: number,
- *   weg: number[] }[]}
+ *   weg: number[], pfad: number[]|null, s0: number, s1: number, s2: number, halte: number[] }[]}
  */
 export function heereAnsicht(zustand, karte) {
   const stand = { schritt: 0, punkte: 0 };
@@ -170,7 +187,8 @@ export function heereAnsicht(zustand, karte) {
   return zustand.heere.map((heer) => {
     const m = heer.marsch;
     const eintrag = { id: heer.id, reich: heer.reich, staerke: heer.staerke, region: heer.region, lager: heer.lager,
-      zielZelle: m ? m.pfad[m.pfad.length - 1] : -1, weg: [] };
+      zielZelle: m ? m.pfad[m.pfad.length - 1] : -1, weg: [], pfad: m ? m.pfad : null, s0: 0, s1: 0, s2: 0,
+      halte: m ? [...m.wegpunkte] : [] };
     if (!m) {
       const p = karte.zelleZuWelt(heerZelle(karte, heer));
       eintrag.weg.push(p.x, p.z);
@@ -187,6 +205,10 @@ export function heereAnsicht(zustand, karte) {
       punktAufPfad(karte, m.pfad, stand.schritt, stand.punkte, punkt);
       eintrag.weg.push(punkt.x, punkt.z);
     }
+    eintrag.s0 = fortschritt(karte, m.pfad, m.schritt, m.punkte);
+    eintrag.s1 = fortschritt(karte, m.pfad, stand.schritt, stand.punkte);
+    gehe(karte, m.pfad, stand.schritt, stand.punkte + MARSCH.tempoMeter, stand);
+    eintrag.s2 = fortschritt(karte, m.pfad, stand.schritt, stand.punkte);
     return eintrag;
   });
 }

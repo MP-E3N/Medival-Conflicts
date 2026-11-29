@@ -2,7 +2,7 @@
  * heere.js — Spielwerte der Heere: Truppengröße, Sold, Ausbildung, Startheere, Desertion, Marsch und Seefahrt.
  *
  * ZWECK:  Alle Zahlen, nach denen Heere entstehen, Gold kosten und über die Karte ziehen, an einer Stelle.
- * REGEL:  Protokoll Runde 3, Entscheidungen 1–3. Eine Truppenart („Mann“), Stärke immer ein Vielfaches von
+ * REGEL:  Protokoll Runde 3, Entscheidungen 1–3; Runde 5, Entscheidung 1 (langsamGelaende).Eine Truppenart („Mann“), Stärke immer ein Vielfaches von
  *         SCHAR_MANN → Sold und Kosten sind immer ganze Zahlen. Marschkosten in Metern × Gelände-Prozent (ganzzahlig,
  *         damit die Wegfindung in jedem Browser gleich rechnet).
  * QUELLE: Eigene Werte (Frühwarnung Runde 3, gemessen), keine Werte aus einem anderen Spiel (E-002).
@@ -46,4 +46,8 @@ export const MARSCH = Object.freeze({
   hoechstWegpunkte: 8,
   // Prozent je Geländeart (Schlüssel aus data/gelaende.js); „meer“ steht hier nicht, dafür gilt seeProzent.
   gelaendeProzent: Object.freeze({ ebene: 100, wald: 150, huegel: 150, gebirge: 300, wueste: 200, steppe: 100, sumpf: 250 }),
+  // Langsames Gelände: Dort zeichnet die Grafik die Route rot (gefärbt nach der Zielzelle eines Schritts). Nur Anzeige,
+  // das Tempo kommt allein aus gelaendeProzent. WARUM diese vier: Nutzerwunsch Runde 5 (Berge, Hügel, Wüste), dazu
+  // Sumpf (250 %, noch langsamer). Wald (150 % wie Hügel) bleibt vorerst weiß — offene Frage an den Nutzer.
+  langsamGelaende: Object.freeze(['huegel', 'gebirge', 'wueste', 'sumpf']),
 });

@@ -76,3 +76,13 @@
   - Einen Umbau-Vergleich nur mit Befehlen führen, die nicht vom Weg abhängen (frische Märsche): Umlenken mitten im
     Marsch hängt auch an gleich teuren Wegen.
   - Im Messskript jeden Wert vor dem Befehl lesen, den der Befehl selbst ändert.
+
+### 2026-11-29 · Runde 5 · Sim-Naht für glatte Wege (s0/s1/s2, Heer-ID aus befehl)
+- **Beobachtung:** Die Grafik glättet den ganzen Pfad und braucht den Fortschritt darauf, nicht nur das Tagesstück.
+- **Ursache:** `heereAnsicht` lieferte nur Weltpunkte des Tags; die Kurve der Grafik ist eine andere Linie.
+- **Änderung:** `pfad` (Verweis), `s0`/`s1`/`s2` (schritt + punkte/schrittKosten, Ende = pfad.length − 1) und `halte`
+  aus derselben `gehe`-Kette wie der Tick; `befehl()` gibt bei MARSCHIEREN `heer` zurück (beim Teilen der neue Teil).
+- **Messung:** 720 Tage, alle Reiche, 8.029 erfolgreiche Befehle (105 geteilt): 90.408 von 90.408 Nähten s1→s0 und
+  s2→s1 bitgenau (Object.is), 0 falsche IDs, Verweis/Kopie/Monotonie 0 Fehler.
+- **Lehre:** Naht nur vergleichen, solange der Pfad-Verweis gleich bleibt — jeder Befehl baut einen neuen Pfad, damit
+  ist „kein Befehl dazwischen“ ohne Buchführung erkennbar.
