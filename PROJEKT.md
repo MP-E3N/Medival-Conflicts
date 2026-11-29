@@ -148,11 +148,11 @@ nächsten Küste. Wachstumskosten je Geländeart: `data/gelaende.js` (`wachstum`
 - `farbe.js`: `hexZuRgb('#rrggbb') → [r, g, b]`
 - `pruefsumme.js`: `pruefsumme(...teile) → 0..2³²−1` (FNV-1a über Typed Arrays, Zahlen, Texte, Listen)
 
-### Spielstand — `neuerZustand(karte, spielerReich, startwert?)` in `src/sim/zustand.js` (v2 seit Runde 2, v3 Heere, v4 Lager/Wegpunkte, v5 Krieg)
+### Spielstand — `neuerZustand(karte, spielerReich, startwert?)` in `src/sim/zustand.js` (v2 seit Runde 2, v3 Heere, v4 Lager/Wegpunkte, v5 Krieg, v6 Belagerungsverluste)
 Reines JSON, Verweise nur über IDs. Ändern dürfen ihn nur `tick()` und `befehl()`. Gold nur über `buche()`
 in `src/sim/kasse.js` (Regel-Prüfer `goldNurKasse`).
 ```
-zustand = { version: 5, tag, spieler, besitz: Reichs-ID je Region,
+zustand = { version: 6, tag, spieler, besitz: Reichs-ID je Region,
   reiche:   [{ gold (ganzzahlig), hauptstadt (Regions-ID, −1 = vernichtet), buch: { monat, vormonat, gesamt } }],
                                  // buch: Betrag je Buchungsart start/ertrag/gebaeude (+), unterhalt/bau/sold/eingliederung (−)
   holdings: [{ gebaeude: ['gutshof', …], bau: null | { gebaeude, startTag, fertigTag }, ausbildung, belagerung,
@@ -167,7 +167,7 @@ Tick: Tag + 1 → fertige Bauten → bei `tag % 30 === 0` Monatsbuchung (erste a
 `{ art: 'REICH_WAEHLEN', reich }` (nur Tag 0). Codes: BEFEHL, REICH, REGION, GEBAEUDE, FREMD, FERTIG, IM_BAU,
 BAUPLATZ, KUESTE, BERGLAND, GOLD, NUR_TAG_0, EIGEN, OHNE_LAND.
 
-### Heere (M2, M2b) — `src/sim/heere.js`, `wege.js`, `befehle-heere.js`, `abfragen-heere.js`, `data/heere.js`
+### Heere (M2, M2b) — `src/sim/heere.js` (Bausteine, Sold, Desertion), `marsch.js` (gehe, Ankunft, Ausbildung fertig), `heimkehr.js`, `wegkosten.js` (Netz, Schrittkosten), `wege.js` (A*), `befehle-heere.js`, `abfragen-heere.js`, `data/heere.js`
 Spielstand v4: `heere: [{ id, reich, staerke, region, lager, marsch }]` — **genau eins** gesetzt: `region` ≥ 0 =
 Garnison dieser Holding, `lager` ≥ 0 = Feldlager auf dieser Zelle (nie Meer, fremdes Land oder Hauptort), `marsch =
 { pfad: [Zellen], schritt, punkte, wegpunkte: [Index in pfad] }` (Zwischenhalte, Ziel = letzte Zelle). Nur `setzeOrt`
@@ -204,7 +204,9 @@ Heer → Burg → Feld (`main.js: zielZelleUnter`); **Strg + Rechtsklick** = Weg
 Spielstand v5 (zusätzlich): `kriege: [{ a, b, seitTag }]` (a < b, sortiert), `waffenruhe: [{ a, b, bisTag }]` (gilt
 solange tag < bisTag), `zufall: { stand }` (Startwert = 3. Parameter von `neuerZustand`, Vorgabe KRIEG.zufallStart;
 ziehen nur Schlacht und Sturm im Tick), `meldungen: [{ nr, tag, art, …IDs/Zahlen }]` (≤ 30), `naechsteMeldungNr`,
-`holdings[].belagerung: null | { reich, startTag, fertigTag }`, `holdings[].eingliederung: null | { abTag, vollTag }`,
+`holdings[].belagerung: null | { reich, startTag, fertigTag, kontoBelagerer, kontoGarnison, verlustBelagerer,
+verlustGarnison }` (v6, Runde 7: Konto in Promille einer Schar 0–999, Verluste in Mann seit Beginn ohne Sturm),
+`holdings[].eingliederung: null | { abTag, vollTag }`,
 `heere[].schutzBis` (Tag, −1 = keiner; bis dahin keine Schlacht). Schreiber (Regel-Prüfer `feldBesitzer`): besitz nur
 `besitz.js` (`wechsleBesitz`), meldungen nur `melde()`, kriege/waffenruhe nur `krieg.js`, zufall nur `zustand.js`;
 Zufall ziehen nur Tick-Systeme (`zufallNurTick`); keine Importkreise (`keinKreis`).
@@ -221,6 +223,9 @@ ziel)`, Schlüssel = Maske, wird nie ungültig), dann die Suche. `sucheWeg(z, k,
 **Regeln:** Belagerungszelle = erster gerader Land-Nachbar des Hauptorts in derselben Region (`belagerungsZelle(k, r)`,
 `belagerungsZiel(k, zelle) → r | −1`); wer als Kriegsgegner dort lagert, belagert. Dauer 30 + 4 je Schar der Garnison,
 höchstens 120, bei Beginn fest (`belagerungsDauer(z, r)`); Sturm mit Mauer +100 %; ohne Garnison fällt die Burg.
+**Verluste (Runde 7):** täglich, ganzzahlig, ohne Zufall: Konto += Scharen × Promille (Belagerer 5, Garnison 3), je
+volle 1.000 eine Schar weg. Je Region: aufheben → Verlust → Sturm → beginnen. Belagerer verliert Leute und hat < 300 Mann
+→ aufgelöst, Belagerung endet im selben Schritt (BELAGERUNG_AUF); Garnison 0 → entfernt, Burg fällt am Sturmtag kampflos.
 Begegnung: nur Feldheere an Land im Krieg, kürzeste Annäherung über den Tag ≤ 25 km, Paare in ID-Reihenfolge, je Heer
 eine Schlacht am Tag; Zufall 75–125 %, Verteidiger (Lager gegen Marsch) +20 % + Gelände (Hügel/Wald +15, Gebirge/Sumpf
 +30). Verlierer < 300 Mann → aufgelöst, sonst Rückzug zur nächsten eigenen, nicht belagerten Holding derselben
@@ -230,23 +235,25 @@ Posten), neue Hauptstadt = höchster Ertrag (Gleichstand kleinere ID), Reich ohn
 enden). Heimkehr (`heimkehr`, EINE Regel nach jedem Kriegs- oder Besitzwechsel): Heer auf nicht begehbarem Ort/Restweg
 → nächste eigene Holding (Luftlinie), zusammengelegt, Meldung HEIMKEHR.
 Tick: Tag + 1 → Bauten → Ausbildung → tagesStart → Marsch → Schlachten → Belagerungen → Einnahme → Eingliederung fertig
-→ Monatsbuchung → Desertion.
+→ Monatsbuchung → Desertion → `hebeAuf` (Belagerung ohne Belagerer endet noch am selben Tag, Runde 7).
 
 **Abfragen** (`abfragen-krieg.js`, nie Zufall): `begehbarAnsicht(z) → Uint8Array(reiche × regionen)` (Zeile = Reich),
 `belagerungenAnsicht(z) → Int16Array` je Region (Belagerer | −1), `diplomatie(z, k, reich, gegner) → { stand:
 'krieg'|'waffenruhe'|'frieden', seitTag, bisTag, friedenAbTag, grundKrieg, grundFrieden }`, `kriegsLage(z, reich) →
 [{ gegner, seitTag, friedenAbTag }]`, `belagerungInfo(z, k, r) → null | { reich, startTag, fertigTag, tage, belagerer:
-[ids], staerke, garnison }`, `eingliederungInfo(z, k, r) → null | { prozent, vollTag, abzug }`, `meldungenSeit(z, nr)`
+[ids], staerke, garnison, verlustBelagerer, verlustGarnison }`, `eingliederungInfo(z, k, r) → null | { prozent, vollTag, abzug }`, `meldungenSeit(z, nr)`
 (nr > letzte gesehene, −1 = alle; die Objekte des Spielstands — nie verändern), `meldungText(z, k, m)`. In
 `abfragen.js`: `eingliederungProzent(z, r)`, `eingliederungAbzug(z, k, r)`. Zusätzliche Felder: `heerInfo` + `belagert`
-(Region | −1), `zielBelagerung`, `schutzBis` (`lage` bleibt 'stationiert'|'lager'|'marsch'); `heereAnsicht` + `feind`
+(Region | −1), `zielBelagerung`, `schutzBis`, `rueckzug` (Boolean, Regel `aufRueckzug(heer, tag)` in `schlacht.js`,
+Runde 7) (`lage` bleibt 'stationiert'|'lager'|'marsch'); `heereAnsicht` + `feind`
 (Krieg mit dem Spieler), `belagert`; `marschVorschau` + `belagern` (Region | −1), `belagerungTage`, `angreifen` (Heer-ID | −1).
 
 **Meldungsarten:** KRIEG {reich, gegner} · FRIEDEN {reich, gegner} · SCHLACHT {zelle, sieger, verlierer, siegerHeer,
 verliererHeer, siegerVerlust, verliererVerlust, aufgeloest} · BELAGERUNG {region, reich, verteidiger, heer, fertigTag} ·
-BELAGERUNG_AUF {region, reich} · STURM {region, reich, verteidiger, erfolg, heer, angreiferVerlust, verteidigerVerlust,
+BELAGERUNG_AUF {region, reich, verteidiger} · STURM {region, reich, verteidiger, erfolg, heer, angreiferVerlust, verteidigerVerlust,
 aufgeloest} · EINNAHME {region, reich, von} · HAUPTSTADT {reich, region} · VERNICHTET {reich, von} · HEIMKEHR {heer,
-reich, region (−1 = aufgelöst)}.
+reich, region (−1 = aufgelöst)}. Wen eine Meldung betrifft, sagt `meldungBetrifft(z, m, reich)` (`sim/meldungen.js`,
+`REICHS_FELDER`): genau die Reiche, die sie nennt — kein Besitz von heute (Runde 7). `monatText(tag)` in `sim/kalender.js`.
 
 **Verdrahtung** (`main.js`, Projektleitung): täglich und nach Befehlen `ansicht.setzeHeere(heereAnsicht, tag,
 begehbarAnsicht)` + `ansicht.setzeBelagerungen(belagerungenAnsicht)`; Rechtsklick auf ein feindliches Heer (auch im
@@ -266,7 +273,7 @@ Bergland, Stadt) einmal je Karte in `src/sim/lage.js`. Spielwerte: `data/gebaeud
 { setzeModus('politisch'|'gelaende'|'einnahmen'|'ausgaben'), modus(), aktualisiere(besitz),
   setzeWerte('einnahmen'|'ausgaben', werte[regionId] | null, spielerReich)   // 5 Stufen, fremde gedämpft
   markiere(regionId|−1),
-  waehle(regionId|−1),
+  waehle(regionId|−1),               // Gebietsrand weiß + weißer Ring um ihre Burg (Runde 7; schreibt nur bei neuer ID)
   hoeheBei(x, z) → y (km)            // sichtbare Oberfläche, exakt wie das Mesh — die EINE Höhenregel für
                                      // alles auf der Karte (Holdings, Schilder, Grenzen, Kamera, später Heere)
   punktUnter(strahl, ziel) → ziel | null   // Strahl gegen Relief/Meer, ohne neues Objekt je Aufruf
@@ -278,7 +285,8 @@ Bergland, Stadt) einmal je Karte in `src/sim/lage.js`. Spielwerte: `data/gebaeud
                                      // Reich, 0 gesperrt/1 eigen/2 Feind) — die EINE Regel, über welches Land Linien
                                      // laufen; ohne Maske ist kein Land erlaubt (keine Ersatzregel in der Grafik)
   setzeBelagerungen(liste)           // belagerungenAnsicht: Int16Array je Region (Reich des Belagerers | −1) → Ring
-                                     // in Warnfarbe um die Burg; täglich + nach Befehlen
+                                     // in Warnfarbe um die Burg + Zeichen (gekreuzte Schwerter, CSS2D,
+                                     // belagerungszeichen.js, Vorrat 32, 0 Draw-Calls); täglich + nach Befehlen
   waehleHeer(id|−1), waehleHeere(ids), heerUnter(strahl) → Heer-ID | −1
   heereImRechteck(camera, { x0, y0, x1, y1 }) → IDs   // CSS-Bildpunkte, Rahmenauswahl; eigene filtert der Aufrufer
   holdingUnter(strahl) → Region | −1 // Burg unter der Maus (Radius max(0,55 Burgbreiten, 6 px)) → stationieren
@@ -293,7 +301,7 @@ Bergland, Stadt) einmal je Karte in `src/sim/lage.js`. Spielwerte: `data/gebaeud
 Aufbau (Grafiker): `hoehe.js` (die Höhenregel, three-frei), `relief.js` + `reliefshader.js` (Gitter 1:1 auf den
 Zellmitten, Grenzen und Küste im Shader aus Abstandsfeldern), `faerbung.js` (Zell-Textur fest, Farbtabelle je
 Region/Modus, Hover/Auswahl als Uniform), `grenzketten.js` + `abstandsfelder.js` (three-frei), `meer.js`,
-`holdings.js` (Burg + Banner, 2 Instanzen, `unter` = Burg-Treffer), `schilder.js` + `schilder.css` (CSS2D, ≤ 40),
+`holdings.js` (Burg + Banner, 2 Instanzen, `unter` = Burg-Treffer), `schilder.js` + `schilder.css` (CSS2D, ≤ 40), `belagerungszeichen.js` + `.css` (CSS2D),
 `kamera.js`, `stil.js`; Heere: `heere.js` (Figuren, Gleiten, Stellplätze inkl. Belagerer), `heerringe.js` (Auswahl-,
 Feind- und Burgringe in EINEM InstancedMesh, Instanzfarbe), `heerfigur.js` (Meshes, Ring mit dunklem Rand), `heerweg.js`
 (three-freie Rechnungen inkl. `verdeckt`, `tagesAnteilGlatt`, Stellplätze/`BELAGERER_PLAETZE`, `fuesseImRechteck`),
