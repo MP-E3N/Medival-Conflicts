@@ -69,10 +69,10 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
   let begehbar = null;
   /** Maske je Region für ein Reich (0 gesperrt, 1 eigen, 2 Feind). */
   function maskeVon(reich) {
-    if (!(reich >= 0)) return new Uint8Array(regionen); // nur Meer: kein Land erlaubt
-    if (begehbar && begehbar.length >= (reich + 1) * regionen) return begehbar.subarray(reich * regionen, (reich + 1) * regionen);
-    // ÜBERGANG bis zum Sim-Merge (Runde 6): ohne Maske wie bis Runde 5 nur eigenes Land. Danach löschen.
-    return Uint8Array.from(besitz, (b) => (b === reich ? 1 : 0));
+    // WARUM ohne eigene Ersatzregel: Welches Land begehbar ist, sagt nur die Sim (Lead-Muss Runde 6). main.js setzt
+    // die Maske mit dem ersten setzeHeere, also vor jeder Route oder Vorschau.
+    if (!(reich >= 0) || !begehbar) return new Uint8Array(regionen); // kein Land erlaubt
+    return begehbar.subarray(reich * regionen, (reich + 1) * regionen);
   }
   const kurven = erstelleHeerkurven(karte, maskeVon);
   /** Heer, dessen Route gezeigt wird (−1 = keine) */
@@ -165,16 +165,14 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
      * Vorschau am Mauszeiger (blass, gleichzeitig mit der Route) oder null — nur bei Wechsel aufrufen (gedrosselt).
      * Die Grafik glättet und färbt selbst (Runde 5, Entscheidung 2).
      * @param {ArrayLike<number> | null} zellen Zellpfad der neuen Etappe (marschVorschau().pfad)
-     * @param {number} [reich] Reich des Heers (seine Zeile der Begehbar-Maske)
+     * @param {number} reich Reich des Heers (seine Zeile der Begehbar-Maske) — Pflicht, sobald zellen gesetzt sind
      */
     zeigeVorschau(zellen, reich) {
       let punkte = null;
       let rot = null;
       if (zellen && zellen.length >= 2) {
-        // ÜBERGANG bis zur Verdrahtung (Runde 6): ohne Reich der Besitzer der ersten Landzelle wie bis Runde 5.
-        let r = reich ?? -1;
-        for (let i = 0; r < 0 && i < zellen.length; i++) if (karte.land[zellen[i]]) r = besitz[karte.region[zellen[i]]];
-        const k = glaetteZellpfad(karte, maskeVon(r), zellen);
+        if (!Number.isInteger(reich)) throw new Error('zeigeVorschau: braucht das Reich des Heers (Runde 6)');
+        const k = glaetteZellpfad(karte, maskeVon(reich), zellen);
         ({ punkte, rot } = kurveAb(karte, k, 0, []));
       }
       vorschau.zeige(punkte, rot);

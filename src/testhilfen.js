@@ -14,6 +14,13 @@ export function installiereTesthilfen(teile) {
   const regionVon = (r) => (typeof r === 'number' ? karte.regionen[r] : karte.regionen.find((x) => x.name === r || x.ort === r));
   /** Zielzelle: Zahl = Zelle, Text = Hauptort-Zelle der Region (Burg → stationieren). */
   const zelleVon = (ziel) => (typeof ziel === 'number' ? ziel : regionVon(ziel)?.zelle ?? -1);
+  /** Reich per Name, Schlüssel oder ID → ID oder −1. */
+  const reichVon = (r) => (typeof r === 'number' ? r : karte.reiche.findIndex((x) => x.name === r || x.schluessel === r));
+  /** KRIEG_ERKLAEREN / FRIEDEN des Spielers gegen ein Reich (Befehl wie der Knopf). */
+  const diplomatieBefehl = (art, r) => {
+    const gegner = reichVon(r);
+    return gegner < 0 ? 'unbekanntes Reich' : spiel.befehl({ art, reich: zustand.spieler, gegner });
+  };
   const spiel = {
     ...teile,
     /** Befehl wie ein Knopf ausführen (PROJEKT.md §9 „Befehle“) und zeichnen; gibt { ok, grund } zurück. */
@@ -51,6 +58,12 @@ export function installiereTesthilfen(teile) {
       }
       return beste;
     },
+    /**
+     * Krieg/Frieden mit einem Reich (Name oder Schlüssel, z. B. 'England' / 'england'), wie der Knopf im Regionsfenster.
+     * spiel.krieg('England') → { ok, grund } · spiel.frieden('England') (frühestens 60 Tage nach Kriegsbeginn).
+     */
+    krieg(reich) { return diplomatieBefehl('KRIEG_ERKLAEREN', reich); },
+    frieden(reich) { return diplomatieBefehl('FRIEDEN', reich); },
     /** Kurzform: spiel.bauen('Paris', 'gutshof') baut für den Spieler. */
     bauen(region, gebaeude) {
       const r = regionVon(region);
