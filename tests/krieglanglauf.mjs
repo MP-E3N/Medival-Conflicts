@@ -27,8 +27,8 @@ import { belagertVon, belagerungsZelle } from '../src/sim/krieg.js';
 import { SCHLACHT, KRIEG } from '../data/krieg.js';
 import { SCHAR_MANN } from '../data/heere.js';
 import { TAGE_PRO_MONAT } from '../data/zeit.js';
-import { pruefe, bekannt, bericht, feld } from './hilfen.mjs';
-import { klon, summeBuch } from './wirtschaftslauf.mjs';
+import { pruefe, bericht, feld } from './hilfen.mjs';
+import { klon, summeBuch, messGold } from './wirtschaftslauf.mjs';
 import { pruefeOrte, kriegsFehler } from './invarianten.mjs';
 
 const LAUF_TAGE = 1100;
@@ -43,6 +43,15 @@ const MAX_BEISPIELE = 5;
 /** Anteil der Marschbefehle im Krieg, die die eigene Burg verteidigen (Entsatz oder heim) statt anzugreifen. */
 const VERTEIDIGEN = 0.4;
 const START_MANN = 2400;
+/**
+ * MESSAUFBAU Schulden (Runde 7, Entscheidung 3): Ab diesem Tag wird höchstens SCHULDEN_FAELLE-mal am Vortag eines
+ * Monatsendes der Belagerer der ersten Belagerung auf eine Schar gesetzt und sein Reich auf −SCHULDEN_GOLD Gold.
+ * Am Monatsende desertiert er (→ aufgelöst), danach wird die Schuld getilgt. WARUM: Natürlich verschuldet sich im
+ * Lauf kein Belagerer — die Invariante „keine Belagerung ohne Belagerer“ sah den Fehler aus Runde 6 deshalb nie.
+ */
+const SCHULDEN_AB_TAG = 120;
+const SCHULDEN_FAELLE = 3;
+const SCHULDEN_GOLD = 2000;
 
 const karte = erstelleKarte();
 const id = (s) => karte.reiche.find((r) => r.schluessel === s).id;
@@ -53,7 +62,52 @@ const summe = (z) => pruefsumme(JSON.stringify(z));
 
 function neueMessung() {
   return { befehle: 0, ok: 0, kriege: 0, frieden: 0, orte: [], krieg: [], kasse: [], schlacht: [], schutz: [], garnison: [],
-    posten: [], befundDesertion: [], eingliederungTage: 0, schutzGeprueft: 0, schutzTage: 0, belagererBleiben: 0, arten: {} };
+    posten: [], eingliederungTage: 0, schutzGeprueft: 0, schutzTage: 0, belagererBleiben: 0, arten: {},
+    schuldenFaelle: 0, desertiert: 0, verlust: [], verlustTage: 0, verlustB: 0, verlustG: 0, garnisonTage: 0, kontoGMax: 0 };
+}
+
+/** Heer-IDs eines Reichs als Text (gleich ⇔ kein Heer entstanden, zusammengelegt oder entfernt). */
+const idsVon = (z, reich) => z.heere.filter((h) => h.reich === reich).map((h) => h.id).join(',');
+
+/** Stand jeder Belagerung vor dem Tick: Summen, Belagerer, Garnison (Stärke), Ausbildung, Heer-IDs beider Reiche. */
+function belagerungsStand(z) {
+  const liste = [];
+  z.holdings.forEach((h, r) => {
+    const b = h.belagerung;
+    if (!b) return;
+    const bel = z.heere.find((x) => x.reich === b.reich && x.lager === belagerungsZelle(karte, r));
+    const g = z.heere.find((x) => x.reich === z.besitz[r] && x.region === r);
+    liste.push({ r, startTag: b.startTag, vB: b.verlustBelagerer, vG: b.verlustGarnison, ausb: JSON.stringify(h.ausbildung ?? null),
+      bel: bel && { id: bel.id, staerke: bel.staerke }, g: g && { id: g.id, staerke: g.staerke },
+      ids: `${idsVon(z, b.reich)}|${idsVon(z, z.besitz[r])}` });
+  });
+  return liste;
+}
+
+/**
+ * Verlust-Invariante je Belagerung: Die Summen steigen nie, und an einem „ruhigen“ Tag (kein Monatsende, keine Meldung
+ * zu Region oder Heeren, kein Heer neu/zusammengelegt/weg, keine Ausbildung) = selbst gemessene Abnahme der Stärke.
+ * WARUM ohne Sturm/Schlacht/Zuzug: Dort ändern sich die Stärken auch aus anderem Grund; die Summe zählt nur das Zehren.
+ */
+function pruefeVerluste(z, vor, m, notiere) {
+  const neu = z.meldungen.filter((x) => x.nr > vor.nr);
+  for (const e of vor.belag) {
+    const b = z.holdings[e.r].belagerung;
+    if (!b || b.startTag !== e.startTag) continue;
+    const dB = b.verlustBelagerer - e.vB; const dG = b.verlustGarnison - e.vG;
+    if (dB < 0 || dG < 0) { notiere(m.verlust, `Tag ${z.tag} Region ${e.r}: Summe sinkt (${dB}/${dG})`); continue; }
+    const heere = [e.bel?.id, e.g?.id];
+    const unruhig = z.tag % TAGE_PRO_MONAT === 0 || !e.bel
+      || neu.some((x) => x.region === e.r || [x.heer, x.siegerHeer, x.verliererHeer].some((h) => h !== undefined && heere.includes(h)))
+      || `${idsVon(z, b.reich)}|${idsVon(z, z.besitz[e.r])}` !== e.ids || JSON.stringify(z.holdings[e.r].ausbildung ?? null) !== e.ausb;
+    if (unruhig) continue;
+    const bel = z.heere.find((h) => h.id === e.bel.id);
+    const g = e.g && z.heere.find((h) => h.id === e.g.id);
+    const istB = e.bel.staerke - bel.staerke; const istG = e.g ? e.g.staerke - g.staerke : 0;
+    if (istB !== dB || istG !== dG) notiere(m.verlust, `Tag ${z.tag} Region ${e.r}: Summe +${dB}/+${dG}, gemessen −${istB}/−${istG}`);
+    m.verlustTage++; m.verlustB += dB; m.verlustG += dG;
+    if (e.g) { m.garnisonTage++; m.kontoGMax = Math.max(m.kontoGMax, b.kontoGarnison); }
+  }
 }
 
 /** Ziele eines Reichs im Krieg: Feindburgen und ein Feld nahe der Feind-Hauptstadt. */
@@ -115,11 +169,8 @@ export function kriegLanglauf({ tage, rundlaufTag = -1, messen = true }) {
 
   function pruefeTag(vor) {
     pruefeOrte(z, karte, (t) => notiere(m.orte, t));
-    for (const f of kriegsFehler(z, karte)) {
-      // BEFUND (bekannt): Desertion nach der Monatsbuchung entfernt einen Belagerer, die Belagerung bleibt bis zum nächsten Tick
-      if (z.tag % TAGE_PRO_MONAT === 0 && f.endsWith('ohne Belagerer')) notiere(m.befundDesertion, `Tag ${z.tag}: ${f}`);
-      else notiere(m.krieg, `Tag ${z.tag}: ${f}`);
-    }
+    for (const f of kriegsFehler(z, karte)) notiere(m.krieg, `Tag ${z.tag}: ${f}`);
+    pruefeVerluste(z, vor, m, notiere);
     for (const x of z.meldungen) {
       if (x.nr <= vor.nr) continue;
       m.arten[x.art] = (m.arten[x.art] ?? 0) + 1;
@@ -146,10 +197,34 @@ export function kriegLanglauf({ tage, rundlaufTag = -1, messen = true }) {
     }
   }
 
+  /** laufender Schuldenfall (MESSAUFBAU, siehe SCHULDEN_AB_TAG) */
+  let schuld = null;
+  function verschulde() {
+    if (z.tag < SCHULDEN_AB_TAG || m.schuldenFaelle >= SCHULDEN_FAELLE || z.tag % TAGE_PRO_MONAT !== TAGE_PRO_MONAT - 1) return;
+    const r = z.holdings.findIndex((h) => h.belagerung && gegnerVon.has(h.belagerung.reich));
+    const reich = r >= 0 ? z.holdings[r].belagerung.reich : -1;
+    const heer = z.heere.find((h) => h.reich === reich && h.lager === belagerungsZelle(karte, r));
+    if (!heer) return;
+    heer.staerke = SCHAR_MANN; // MESSAUFBAU: kleiner Belagerer (eine Schar desertiert → aufgelöst)
+    const betrag = z.reiche[reich].gold + SCHULDEN_GOLD;
+    messGold(z, reich, -betrag); // MESSAUFBAU: Schulden bis zur Monatsbuchung
+    schuld = { reich, betrag, heer: heer.id, region: r };
+    m.schuldenFaelle++;
+  }
+  /** Nach dem Monatsende: desertiert und Belagerung am selben Tag aufgehoben? Danach Schuld tilgen (MESSAUFBAU). */
+  function tilge() {
+    if (!schuld || z.tag % TAGE_PRO_MONAT !== 0) return;
+    if (!z.heere.some((h) => h.id === schuld.heer) && !z.holdings[schuld.region].belagerung) m.desertiert++;
+    messGold(z, schuld.reich, schuld.betrag);
+    schuld = null;
+  }
+
   for (let t = 0; t < tage; t++) {
     befehleDesTags();
     if (z.tag === rundlaufTag) z = klon(z);
+    verschulde();
     const vor = messen ? {
+      belag: belagerungsStand(z),
       nr: z.naechsteMeldungNr - 1,
       schutz: new Map(z.heere.filter((h) => h.schutzBis >= 0).map((h) => [h.id, h.schutzBis])),
       garnison: new Set(z.heere.filter((h) => h.region >= 0).map((h) => h.id)),
@@ -157,6 +232,7 @@ export function kriegLanglauf({ tage, rundlaufTag = -1, messen = true }) {
     if (vor && z.heere.some((h) => h.schutzBis > z.tag && h.region < 0)) m.schutzTage++;
     tick(z, karte);
     if (vor) pruefeTag(vor);
+    tilge();
   }
   return { z, m, ms: performance.now() - t0 };
 }
@@ -197,6 +273,15 @@ pruefe('deterministisch: zweiter Lauf mit JSON-Rundlauf mitten im Krieg → glei
     && meldet((p) => { const h = p.heere.find((x) => x.id === g.id); h.region = -1; h.lager = feld(karte, karte.regionen[fremd], 2); }, 'nicht begehbarem Land')
     && meldet((p) => { const h = p.heere.find((x) => x.id === g.id); h.region = -1; h.lager = karte.regionen[fremd].zelle; }, 'Hauptort'));
 }
-bekannt('BEFUND tick.js:44 (desertiere nach belagerungen): Belagerung endet, wenn der Belagerer desertiert — nicht erst am Folgetag',
-  m.befundDesertion.length === 0, m.befundDesertion.join(' | '));
+// Runde 7, Entscheidung 3 (vorher bekannt() als BEFUND tick.js:44): hebeAuf nach desertiere. Die Invariante
+// „keine Belagerung ohne Belagerer am Tagesende“ steckt in kriegsFehler (oben); hier der Partner, dass der Fall vorkommt.
+pruefe(`Belagerer desertiert (MESSAUFBAU Schulden) → Belagerung am selben Tag aufgehoben (≥ 1 von ${SCHULDEN_FAELLE} Fällen)`,
+  m.schuldenFaelle === SCHULDEN_FAELLE && m.desertiert >= 1 && m.krieg.length === 0, `${m.desertiert} von ${m.schuldenFaelle}`);
+pruefe('Belagerungsverluste: Summen steigen nie; an ruhigen Tagen = gemessene Abnahme von Belagerer und Garnison',
+  m.verlustTage >= 100 && m.verlustB > 0 && m.garnisonTage >= 100 && m.kontoGMax > 0 && m.verlust.length === 0,
+  `${m.verlustTage} Tage (${m.garnisonTage} mit Garnison), −${m.verlustB} / −${m.verlustG} Mann, Garnisonskonto bis ${m.kontoGMax}` +
+  `${m.verlust.length ? ` · ${m.verlust.join(' | ')}` : ''}`);
+// WARUM Garnison nur über das Konto: Bei 3 ‰ je Schar und Tag verliert eine Garnison mit 11 Scharen eine Schar in ~30
+// Tagen — im Lauf erreicht kein Garnisonskonto an einem ruhigen Tag 1000 (gemessen: höchstens 669). Die Schar-Abnahme
+// der Garnison prüft belagerung-verluste.mjs im Szenario.
 bericht('krieglanglauf');

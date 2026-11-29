@@ -23,7 +23,7 @@ import { erstelleZufall, zufallZahl } from '../src/kern/zufall.js';
 import { pruefsumme } from '../src/kern/pruefsumme.js';
 import { SCHLACHT } from '../data/krieg.js';
 import { SCHAR_MANN } from '../data/heere.js';
-import { pruefe, bekannt, bericht, feld } from './hilfen.mjs';
+import { pruefe, bericht, feld } from './hilfen.mjs';
 
 const t0 = performance.now();
 const karte = erstelleKarte();
@@ -67,13 +67,19 @@ const marsch = (pfad) => ({ pfad, schritt: 0, punkte: 0, wegpunkte: [] });
   pruefe('kaempfe: wer trotz schlechtestem Zufall stärker ist, siegt immer', staerkerFaelle > 100 && staerkerSiegt === staerkerFaelle,
     `${staerkerSiegt}/${staerkerFaelle}`);
   pruefe('kaempfe: Sieger verliert weniger, sobald der Verlierer ≥ 2 Scharen verliert', gleichGross === 0, `${gleichGross}`);
-  // BEFUND (Kann): schlacht.js:68 rundet die halbe Schar des Siegers auf (Math.round(0,5) = 1) → bei Gleichstand kleiner
-  // Heere (200 gegen 200) verlieren beide genau 1 Schar. „Der Sieger verliert weniger“ gilt dann nicht.
+  // Beschlossene Regel (Runde 7, Entscheidung 10 — vorher bekannt() als BEFUND): schlacht.js rundet die halbe Schar des
+  // Siegers auf (Math.round(0,5) = 1). Bei Gleichstand kleiner Heere (200 gegen 200) verlieren deshalb manchmal beide
+  // genau 1 Schar; mehr als der Verlierer verliert der Sieger nie. Abrunden verschöbe große Schlachten (gemessen).
+  // Partner: Der Fall kommt vor — wer die Rundung ändert, sieht das hier und muss die Entscheidung erneuern.
   const klein = erstelleZufall(7);
-  let kleinGleich = 0;
-  for (let i = 0; i < 20000; i++) { const e = kaempfe(klein, 200, 0, 200, 0); if (e.verlustSieger >= e.verlustVerlierer) kleinGleich++; }
-  bekannt('BEFUND schlacht.js:68: Sieger verliert weniger auch bei 200 gegen 200 (Rundung der halben Schar)', kleinGleich === 0,
-    `${kleinGleich}/20000 gleich; im Raster ${gleich}/${n}`);
+  let kleinGleich = 0; let kleinFalsch = 0;
+  for (let i = 0; i < 20000; i++) {
+    const e = kaempfe(klein, 200, 0, 200, 0);
+    if (e.verlustSieger === e.verlustVerlierer) kleinGleich++;
+    if (e.verlustSieger > e.verlustVerlierer || (e.verlustSieger === e.verlustVerlierer && e.verlustVerlierer !== SCHAR_MANN)) kleinFalsch++;
+  }
+  pruefe('200 gegen 200: Gleichstand nur mit genau 1 Schar je Seite (Rundung der halben Schar bleibt, Entscheidung 10)',
+    kleinGleich > 0 && kleinFalsch === 0, `${kleinGleich}/20000 gleich, ${kleinFalsch} falsch; im Raster ${gleich}/${n}`);
 }
 
 // ── 2. kaempfe deterministisch ─────

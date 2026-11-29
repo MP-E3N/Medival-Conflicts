@@ -98,3 +98,19 @@
 - **Messung:** 4 neue Dateien, Langlauf 1.100 Tage 0 Verstöße, 22/25 Mutationen rot, `npm test` 7,7 s.
 - **Lehre:** Invarianten nicht mit der Regel der Sim prüfen; wo die Sim doppelt absichert, Selbsttest mit verbotenem
   Zustand statt Mutation. Gemeldete Befunde als `bekannt()` mitlaufen lassen statt still auszukommentieren.
+
+### 2026-11-29 · Runde 7 · Testzeit, Desertion unter Belagerung, Verlustkonten
+- **Beobachtung:** Die Invariante „Belagerung ohne Belagerer“ gab es seit Runde 6, sie sah den Desertionsfehler nie —
+  im Langlauf verschuldete sich kein Belagerer. `npm test` 8,65 s; parallel wurde `grafik-glaettung` rot (2,8 / 3 ms).
+  Die Mutation „vorBild schreibt jedes Bild“ blieb grün, weil das Modul die Breite selbst vergleicht.
+- **Ursache:** Der seltene Fall kam im Programm nicht vor (wie Runde 4). Knappe ms-Grenzen kippen unter Fremdlast.
+  Der Test zählte nur das Feld, das das Modul ohnehin schützt.
+- **Änderung:** `alle.mjs` Pool 4 + ZEITKRITISCH allein (mit zweitem Versuch), Wanduhr-Grenze, alphabetische Liste mit
+  Partner-Prüfung. `krieglanglauf.mjs`: MESSAUFBAU Schulden (3 Fälle), Verlust-Invariante an ruhigen Tagen,
+  `kriegsFehler` + Konten 0…999, Summen in Scharen, ein Lager je Reich und Zelle. `grafik-belagerungszeichen.mjs` neu
+  (DOM-Attrappe, CSS über `registerHooks`), zählt Breite UND Lage. `krieg.mjs`: `bekannt()` → beschlossene Regel.
+- **Messung:** `npm test` 3,8 s (seriell 9,5 s). 8 Mutationsproben, alle rot (ohne hebeAuf 2, Summe 0 1, Konto
+  nicht abgebucht 3, Summe doppelt 1, Abrunden 1, setze immer true 3, vorBild jedes Bild 2, ohne Kappung 1).
+  Garnisonen verlieren im Langlauf an ruhigen Tagen nie eine Schar (Konto höchstens 669) → Partner über das Konto.
+- **Lehre:** Eine Invariante, die nie auslöst, braucht einen MESSAUFBAU, der ihren Fall erzwingt. Beim Zählen von
+  Schreibzugriffen alle Kanäle zählen, nicht nur den, den das Modul selbst schon vergleicht.
