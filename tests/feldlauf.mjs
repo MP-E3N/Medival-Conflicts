@@ -51,6 +51,8 @@ function neueMessung() {
     burgAnkuenfte: 0, zusammenLager: 0, zusammenBurg: 0, volleHalte: 0, invariante: [], vorschau: [], vorschauGleich: 0,
     ankunftGenau: 0, ankunftDaneben: [], nahtTage: 0, nahtSprung: [], positionDaneben: [], anhaengSprung: [],
     maxPfad: 0, imMarschMitHalten: 0, reiche: 0,
+    // Runde 5: Fortschritts-Naht s0/s1/s2, pfad als Verweis, Heer-ID aus befehl()
+    sNaht: 0, sSprung: [], pfadVerweis: 0, ansichtFalsch: [], heerIdTeil: 0, heerIdGanz: 0, heerIdFalsch: [],
   };
 }
 
@@ -84,7 +86,29 @@ function pruefeInvariante(z, karte, m) {
   }
 }
 
-/** Ende(weg vor dem Tick) = Anfang(weg nach dem Tick) bitgenau; heerPosition(…, 0 / 1) = Anfang / Ende von weg. */
+/**
+ * Ansicht nach dem Tick gegen den Spielstand: `pfad` ist DERSELBE Verweis wie marsch.pfad (===, keine Kopie), `halte`
+ * eine Kopie von wegpunkte, 0 ≤ s0 ≤ s1 ≤ s2 ≤ pfad.length − 1; stehend: pfad null, s0 = s1 = s2 = 0, halte [].
+ */
+function pruefeAnsicht(z, nachher, m) {
+  for (const e of nachher) {
+    const h = z.heere.find((x) => x.id === e.id);
+    const f = (t) => notiere(m.ansichtFalsch, `Tag ${z.tag} Heer ${e.id}: ${t}`);
+    if (!h.marsch) {
+      if (e.pfad !== null || e.s0 !== 0 || e.s1 !== 0 || e.s2 !== 0 || e.halte.length) f('stehend mit Fortschritt');
+      continue;
+    }
+    if (e.pfad === h.marsch.pfad) m.pfadVerweis++; else f('pfad ist kein Verweis auf marsch.pfad');
+    if (e.halte === h.marsch.wegpunkte || e.halte.join() !== h.marsch.wegpunkte.join()) f(`halte ${e.halte}`);
+    if (!(e.s0 <= e.s1 && e.s1 <= e.s2 && e.s2 <= e.pfad.length - 1)) f(`s ${e.s0} ${e.s1} ${e.s2}`);
+  }
+}
+
+/**
+ * Ende(weg vor dem Tick) = Anfang(weg nach dem Tick) bitgenau; heerPosition(…, 0 / 1) = Anfang / Ende von weg.
+ * Runde 5: s1(vorher) = s0(nachher) und s2(vorher) = s1(nachher) bitgenau (Object.is), solange derselbe Marsch
+ * (gleicher pfad-Verweis) weiterläuft — zwischen beiden Ansichten liegt nur der Tick, kein Befehl.
+ */
 function vergleicheWege(z, karte, vorher, nachher, m) {
   if (vorher.some((e) => e.zielZelle >= 0)) m.nahtTage++;
   const nach = new Map(nachher.map((e) => [e.id, e]));
@@ -92,6 +116,9 @@ function vergleicheWege(z, karte, vorher, nachher, m) {
     const b = nach.get(a.id);
     const n = a.weg.length;
     if (b && (a.weg[n - 2] !== b.weg[0] || a.weg[n - 1] !== b.weg[1])) notiere(m.nahtSprung, `Tag ${z.tag} Heer ${a.id}`);
+    if (!b || !a.pfad || a.pfad !== b.pfad) continue;
+    m.sNaht++;
+    if (!Object.is(a.s1, b.s0) || !Object.is(a.s2, b.s1)) notiere(m.sSprung, `Tag ${z.tag} Heer ${a.id}: s1 ${a.s1}/${b.s0}, s2 ${a.s2}/${b.s1}`);
   }
   const p = { x: 0, z: 0, richtung: 0 };
   for (const b of nachher) {
@@ -157,6 +184,9 @@ export function feldLauf(karte, { tage, rundlaufTag = -1, messen = true }) {
     }
     m.ok++;
     const id = teilt ? neueId : heer.id;
+    // Runde 5: befehl() liefert die ID des marschierenden Heers (Teilen: der neue Teil, sonst das Heer selbst)
+    if (r.heer === id) { if (teilt) m.heerIdTeil++; else m.heerIdGanz++; }
+    else notiere(m.heerIdFalsch, `Tag ${z.tag} Heer ${heer.id}${teilt ? ' geteilt' : ''}: befehl().heer ${r.heer}, erwartet ${id}`);
     const info = heerInfo(z, karte, id);
     if (v.grund || info.ankunftTag !== v.ankunftTag) notiere(m.vorschau, `Tag ${z.tag} Heer ${id}: Vorschau ${v.ankunftTag}, heerInfo ${info.ankunftTag}`);
     else m.vorschauGleich++;
@@ -222,7 +252,12 @@ export function feldLauf(karte, { tage, rundlaufTag = -1, messen = true }) {
     const vorher = messen ? heereAnsicht(z, karte) : null;
     const imMarsch = new Map(z.heere.filter((h) => h.marsch).map((h) => [h.id, h.marsch.pfad[h.marsch.pfad.length - 1]]));
     tick(z, karte);
-    if (messen) { vergleicheWege(z, karte, vorher, heereAnsicht(z, karte), m); pruefeInvariante(z, karte, m); }
+    if (messen) {
+      const nachher = heereAnsicht(z, karte);
+      vergleicheWege(z, karte, vorher, nachher, m);
+      pruefeAnsicht(z, nachher, m);
+      pruefeInvariante(z, karte, m);
+    }
     zaehleAnkuenfte(imMarsch);
   }
   return { z, m, ms: performance.now() - t0 };

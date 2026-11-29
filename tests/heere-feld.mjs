@@ -25,6 +25,8 @@ const MAX_TICKS = 400;
 const LAUF_TAGE = 360;
 const RUNDLAUF_TAG = 180;
 const MIN_NAHT_TAGE = 100;
+/** Mindestzahl Vergleiche für Fortschritts-Naht und pfad-Verweis (Runde 5; gemessen 360 Tage, siehe Lernbuch Prüfer). */
+const MIN_S_NAEHTE = 1000;
 const VORLAUF_TAGE = 3;
 
 const tStart = performance.now();
@@ -249,6 +251,13 @@ function lauf() {
   pruefe('Vorschau = Tick: jede Ankunft am ankunftTag des letzten Befehls', m.ankunftGenau > 0 && m.ankunftDaneben.length === 0, m.ankunftDaneben.join(' | '));
   pruefe(`Naht bitgenau (≥ ${MIN_NAHT_TAGE} Tage mit Marsch) und heerPosition(0/1) = weg`, m.nahtTage >= MIN_NAHT_TAGE &&
     m.nahtSprung.length === 0 && m.positionDaneben.length === 0, [...m.nahtSprung, ...m.positionDaneben].join(', '));
+  console.log(`  Runde 5: ${m.sNaht} Fortschritts-Nähte, ${m.pfadVerweis} pfad-Verweise, befehl().heer ${m.heerIdTeil} Teile / ${m.heerIdGanz} ganze`);
+  pruefe(`Fortschritts-Naht bitgenau: s1(t) = s0(t + 1) und s2(t) = s1(t + 1) (≥ ${MIN_S_NAEHTE} Vergleiche)`,
+    m.sNaht >= MIN_S_NAEHTE && m.sSprung.length === 0, `${m.sNaht} · ${m.sSprung.join(' | ')}`);
+  pruefe('heereAnsicht: pfad === marsch.pfad, halte = Kopie der wegpunkte, 0 ≤ s0 ≤ s1 ≤ s2 ≤ Ende; stehend null/0',
+    m.pfadVerweis >= MIN_S_NAEHTE && m.ansichtFalsch.length === 0, m.ansichtFalsch.join(' | '));
+  pruefe('befehl().heer: beim Teilen die neue ID, beim ganzen Heer die eigene (je mindestens einmal)',
+    m.heerIdTeil > 0 && m.heerIdGanz > 0 && m.heerIdFalsch.length === 0, m.heerIdFalsch.join(' | '));
   pruefe('kein Sprung beim Anhängen im Lauf', m.anhaengSprung.length === 0, m.anhaengSprung.join(', '));
   pruefe(`JSON-Rundlauf v${SPIELSTAND_VERSION} mitten im Marsch mit offenen Halten: gleiche Prüfsumme`, B.m.imMarschMitHalten > 0 &&
     summe(A.z) === summe(B.z) && B.z.version === 4, `${B.m.imMarschMitHalten} Heere mit offenen Halten an Tag ${RUNDLAUF_TAG}`);
