@@ -5,11 +5,12 @@
  * ZWECK:   Nutzerwunsch „ein simples HUD, nicht so zugestopft“ (PROJEKT.md §11). Dauerhaft sichtbar sind nur
  *          12 Teile: Reich, Gold, Datum (+ „Pausiert“), ⏸ 1× 2× 4×, „?“ in der Leiste und
  *          Reiche | Gelände | Einnahmen | Ausgaben im Filter. Heere (M2), Auswahlrahmen und Abteilen (Runde 5) bringen KEIN
- *          dauerhaftes Teil dazu.
+ *          dauerhaftes Teil dazu. Krieg (M3): „⚔ 2“ hinter dem Gold NUR im Krieg (13. Teil, kriegszeichen.js) und die
+ *          Meldungszeile unter der Leiste nur für 5 s (meldungen.js); ohne Land „Dein Reich ist untergegangen“.
  * LIEST:   karte.reiche, zustand.tag/spieler/reiche, data/zeit.js, src/ui/tasten.js (Tastennamen in Titeln)
  * LIEFERT: erstelleHud(wurzel, karte, aktionen) → { aktualisiere(zustand, anzeige), taste(code) → boolean }
  *          anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht, heer, heere, teilung, rahmen,
- *          heerUeber, marsch, befehle } (PROJEKT.md §9; heere/teilung/rahmen seit Runde 5)
+ *          heerUeber, marsch, befehle, jetzt } (PROJEKT.md §9; heere/teilung/rahmen seit Runde 5, jetzt = ms seit Runde 6)
  * REGEL:   Liest den Spielstand nur. Knöpfe rufen `aktionen.*` auf — sie ändern nie selbst den Zustand.
  *          Aufbauen + Aktualisieren: DOM einmal bauen, danach nur geänderte Texte/Klassen setzen (dom.js).
  *          Abfragen (abfragen*.js) nur, wenn sich der `stand` ändert — nie je Bild (sie legen Listen an).
@@ -30,6 +31,8 @@ import { erstelleHeerfenster } from './heerfenster.js';
 import { erstelleZeiger } from './zeiger.js';
 import { erstelleHilfe } from './hilfe.js';
 import { erstelleRahmen } from './rahmen.js';
+import { erstelleKriegszeichen } from './kriegszeichen.js';
+import { erstelleMeldungen } from './meldungen.js';
 import { TASTEN, TEMPO_TASTEN, trifft } from './tasten.js';
 
 /** Filterknöpfe: Modus der Kartenansicht → Beschriftung und Taste (ausgewertet in main.js) */
@@ -46,7 +49,7 @@ const FILTER = [
  * @param {{ pause: () => void, tempo: (t: number) => void, modus: (m: string) => void, schliessen: () => void,
  *   bauen: (region: number, gebaeude: string) => any, reichWaehlen: (reich: number) => any,
  *   ausbilden: (region: number, anzahl: number) => any, waehleHeer: (id: number) => void,
- *   teilung: (anzahl: number) => void }} aktionen
+ *   teilung: (anzahl: number) => void, kriegErklaeren: (gegner: number) => any, frieden: (gegner: number) => any }} aktionen
  */
 export function erstelleHud(wurzel, karte, aktionen) {
   // ── Aufbau (einmal) ─────
@@ -80,6 +83,8 @@ export function erstelleHud(wurzel, karte, aktionen) {
   for (const k of filterKnoepfe) k.el.onclick = () => aktionen.modus(k.modus);
 
   const gold = erstelleGold($('#hud-reich'), karte);
+  const kriegszeichen = erstelleKriegszeichen($('#hud-gold'), karte);
+  const meldungen = erstelleMeldungen($('#leiste'), karte);
   const regionsfenster = erstelleRegionsfenster(wurzel, karte, aktionen);
   const heerfenster = erstelleHeerfenster(wurzel, karte, aktionen);
   const zeiger = erstelleZeiger(wurzel, karte);
@@ -123,7 +128,7 @@ export function erstelleHud(wurzel, karte, aktionen) {
      * @param {{ auswahl: number, ueber: number, zelle: number, tempo: number, pause: boolean, modus: string,
      *   mausPx: {x:number,y:number}|null, zieht: boolean, heer: number, heere?: readonly number[], teilung?: number,
      *   rahmen?: { x0: number, y0: number, x1: number, y1: number } | null, heerUeber: number,
-     *   marsch: null | import('./zeiger.js').Marsch, befehle: number }} anzeige
+     *   marsch: null | import('./zeiger.js').Marsch, befehle: number, jetzt?: number }} anzeige
      */
     aktualisiere(z, anzeige) {
       const kasseJetzt = z.reiche[z.spieler].gold;
@@ -136,6 +141,8 @@ export function erstelleHud(wurzel, karte, aktionen) {
       }
       if (z.tag !== tag) { tag = z.tag; setzeText(datum, datumText(tag)); }
       gold.aktualisiere(z, neu);
+      kriegszeichen.aktualisiere(z, neu);
+      meldungen.aktualisiere(z, anzeige.jetzt ?? performance.now());
       setzeKlasse(pausiert, 'aus', !anzeige.pause);
       setzeKlasse(pauseKnopf, 'an', anzeige.pause);
       for (const k of tempoKnoepfe) setzeKlasse(k.el, 'an', !anzeige.pause && k.tempo === anzeige.tempo);

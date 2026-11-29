@@ -31,6 +31,8 @@ export function erstelleHilfe(wurzel, knopf) {
       <p class="hinweis">Heere: ${TASTEN.WAEHLEN.anzeige} auf die Figur oder auf „Heer“ im Regionsfenster wählt
         es, der Mauszeiger zeigt dann die Marschdauer. ${TASTEN.MARSCHIEREN.anzeige} auf eigenes Land: Burg =
         stationieren, Feld = lagern, mit ${STRG} = Wegpunkte anhängen.</p>
+      <p class="hinweis">Krieg: „Krieg erklären“ (zweimal klicken) und „Frieden“ stehen im Fenster einer fremden
+        Region. Im Krieg darf das Heer ins Land des Gegners; Meldungen erscheinen kurz unter der Leiste.</p>
     </section>`);
   wurzel.append(el);
 

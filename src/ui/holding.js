@@ -111,12 +111,15 @@ export function erstelleHolding(eltern, karte, aktionen) {
       setzeVerborgen(zl.knopf, g.stand !== 'frei' || unmoeglich);
       setzeKlasse(zl.knopf, 'gesperrt', code !== '');
       // Bauzeit aus der Abfrage (bauMonate), nicht selbst gerechnet — eine Rechnung, eine Stelle (CODESTIL §5).
-      const titel = `Kosten ${goldText(g.kosten)} Gold · Unterhalt ${saldoText(-g.unterhalt)} Gold/Monat · Bauzeit ${zahlText(g.bauMonate)} Monate`;
+      // WARUM „Anderer Bau läuft“ (BAUPLATZ) nur im Tooltip: Die Zeile stand bei laufendem Bau unter JEDEM freien
+      // Gebäude (3 × 18 px) und sagte nur, was der Balken darunter schon zeigt (Runde 6: Platz für Krieg-Zeilen).
+      const nurTitel = code === 'BAUPLATZ';
+      const titel = `Kosten ${goldText(g.kosten)} Gold · Unterhalt ${saldoText(-g.unterhalt)} Gold/Monat · Bauzeit ${zahlText(g.bauMonate)} Monate${nurTitel ? ` — ${g.grund.text}` : ''}`;
       if (zl.knopf.title !== titel) zl.knopf.title = titel;
       setzeVerborgen(zl.balken, g.stand !== 'imBau');
       setzeVerborgen(zl.haken, g.stand !== 'fertig');
       if (g.stand === 'imBau') setzeStil(zl.fuellung, 'width', `${Math.round(g.fortschritt * PROZENT)}%`);
-      const text = g.stand === 'imBau' && bau ? `fertig am ${datumText(bau.fertigTag)}` : g.stand === 'frei' && g.grund ? g.grund.text : '';
+      const text = g.stand === 'imBau' && bau ? `fertig am ${datumText(bau.fertigTag)}` : g.stand === 'frei' && g.grund && !nurTitel ? g.grund.text : '';
       setzeText(zl.grund, text);
       setzeVerborgen(zl.grund, text === '');
     });

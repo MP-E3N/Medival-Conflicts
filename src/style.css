@@ -188,6 +188,41 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
   grid-column: 1 / -1; margin: -2px 0 2px; font-size: 14px; font-style: italic; color: var(--tinte-leise); text-align: right;
 }
 
+/* ── Abschnitt Krieg (krieg.js): unter der Herrscher-Zeile, jede Zeile nur bei Bedarf ───── */
+/* WARUM 14 px und 8 px Lücke: „Im Krieg seit September 1200“ (184 px) + „Frieden“ (72 px) passen sonst nicht in
+   266 px und brachen um (+14 px, Messung Runde 6). */
+#regionsfenster .krieg .stand {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; min-height: 30px; font-size: 14px;
+}
+#regionsfenster .krieg [title]:not([title=""]) { cursor: help; }
+#regionsfenster .krieg .grund {
+  margin: -2px 0 2px; font-size: 14px; font-style: italic; color: var(--tinte-leise); text-align: right;
+}
+#regionsfenster .krieg .belagerung, #regionsfenster .krieg .eingliederung { font-size: 14px; margin-top: 2px; }
+/* WARUM −8 px rechts: „Eingegliedert 99 % · voll im September 1201“ ist 272 px breit (Platz 266, Messung Runde 6) —
+   wie die Bedienzeile im Heer-Fenster ragt sie in den Innenrand (16 px) und bleibt einzeilig, 2 px Reserve. */
+#regionsfenster .krieg .eingliederung { margin-right: -8px; }
+#hud #regionsfenster .krieg button.tat {
+  color: var(--tinte); background: rgba(255, 255, 255, 0.45); border-color: var(--rand-dunkel); white-space: nowrap;
+}
+#hud #regionsfenster .krieg button.tat:hover { border-color: var(--tinte); }
+#hud #regionsfenster .krieg button.tat.gesperrt { opacity: 0.5; cursor: not-allowed; }
+/* Scharf (erster Klick): Tinte statt Pergament — auffällig ohne Rot/Gold (§11). */
+#hud #regionsfenster .krieg button.tat.scharf { color: var(--papier); background: var(--tinte); border-color: var(--tinte); font-weight: bold; }
+
+/* ── Leiste: Kriegszeichen und Untergang (kriegszeichen.js), Meldungszeile (meldungen.js) ───── */
+#hud-krieg { white-space: nowrap; cursor: help; }
+#hud-untergang { font-style: italic; white-space: nowrap; }
+/* WARUM top: 100 % als Kind der Leiste: Unter 680 px bricht die Leiste um und wird höher — ein fester Abstand läge
+   dann auf ihr. Klickt nie, damit Klicks auf die Karte darunter ankommen. */
+#meldung {
+  position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  max-width: min(720px, calc(100% - 28px)); width: max-content; padding: 5px 14px; text-align: center;
+  background: var(--kaestchen); border: 1px solid var(--rand-hell); border-radius: 4px; box-shadow: var(--schatten);
+  font-size: 15px; pointer-events: none; transition: opacity 0.6s;
+}
+#meldung.blass { opacity: 0; }
+
 /* ── Tooltips beim Darüberfahren (Gold in der Leiste, Ertrag im Fenster): dunkel wie das Zeiger-Kästchen ───── */
 .tipp {
   display: none; position: absolute; z-index: 2; min-width: 190px; padding: 8px 12px;
