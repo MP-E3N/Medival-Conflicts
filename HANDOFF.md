@@ -3,9 +3,9 @@
 ## ▶ Einstieg nach einem Neustart
 1. Lies `CLAUDE.md`, dann diese Datei, dann `PROJEKT.md` (§4 Meilensteine, §6 Steuerung, §9 Schnittstellen).
 2. Jede Runde nach `Projekte/.claude/skills/bannerland-team/SKILL.md` („folge der Bannerland-Routine“).
-3. Vorschau „bannerland“ (Port 5181), Tests `npm test` (~7,7 s, Grenze 10 s), Regeln `npm run regeln` (18 ok, 0 Fehler).
-4. Letzte Runde: `.claude/team/protokolle/2026-11-29-runde6.md`. Remote: github.com/MP-E3N/Medival-Conflicts
-   (Runde 6 gepusht 2026-11-29 nach Nutzer-Abnahme; Push nur auf Wunsch).
+3. Vorschau „bannerland“ (Port 5181), Tests `npm test` (~3,5 s parallel, Grenze 10 s Wanduhr; `npm test -- --seriell` misst je Datei), Regeln `npm run regeln` (18 ok, 0 Fehler).
+4. Letzte Runde: `.claude/team/protokolle/2026-11-29-runde7.md`. Remote: github.com/MP-E3N/Medival-Conflicts
+   (Runde 6 gepusht 2026-11-29; **Runde 7 nur lokal committet**, Push nur auf Wunsch).
 5. **Experten frisch starten** (Brief + Lernbuch + Protokolle) — bewährt in Runde 3 bis 6.
 
 ## Stand 2026-11-29 — M0 bis M3 gebaut
@@ -30,7 +30,21 @@
   - Testhilfen `spiel.krieg('England')`, `spiel.frieden('England')`.
   - **KI-Reiche handeln noch nicht** (M4): ihre Heere stehen, nur ihre Garnisonen verteidigen.
 
+## Runde 7 (2026-11-29) — Nutzerwünsche nach M3 + Pflege nach M3, Nutzertest offen
+- **Verluste beim Belagern:** täglich ein Verlustkonto (Belagerer 5 ‰, Garnison 3 ‰ je Schar und Tag, je volle 1.000 eine
+  Schar). Etwa 5 % bzw. 3 % je 10 Tage: 1.500 Mann vor Paris (700) haben am Sturmtag noch 1.200, die Garnison 600
+  (Sturm 49 % statt 63 %). 300 Mann vor einer leeren Burg verlieren nichts. Ein Belagerer unter 300 Mann löst sich am
+  ersten Verlusttag auf. Das Regions- und Heerfenster zeigt „Verluste: Belagerer 100 · Garnison …“. Spielstand v6.
+- **Zeichen über belagerten Burgen:** gekreuzte Schwerter auf dunkler Plakette über der Burg (CSS2D, immer gleich groß);
+  der Warnring bleibt.
+- **Burg-Auswahl:** Die gewählte Region trägt einen weißen Ring um ihre Burg (bei Belagerung weiß innen, Warnring außen).
+- **Pflege nach M3 erledigt:** wege/heere aufgeteilt (`wegkosten`, `marsch`, `heimkehr`), `hebeAuf` nach der Desertion
+  (kein Tag „Belagert von … 0 Mann“), EINE Rückzugsregel `aufRueckzug` (auch in der Begegnung), `meldungBetrifft` +
+  `monatText` in der Sim, Tests parallel (8,7 → 3,5 s), CODESTIL-Regel für `bekannt()`, Zeitgrenzen als p95.
+- Spieltest der Projektleitung: Rouen-Belagerung mit Verlust, Zeichen, Ring und Fall ok, Konsole leer.
+
 ## ▶ Nächste Schritte
+0. **Nutzertest Runde 7:** Verluste spürbar genug? Zeichen gut sichtbar? Ring um die gewählte Burg so gewollt?
 1. **M3 abgenommen.** Diese Fragen hat der Nutzer noch nicht beantwortet (bis dahin gilt die gebaute Lösung):
    - Burgen ohne Garnison fallen nach 30 Tagen kampflos (fast alle außer den Hauptstädten). Passt das, oder soll jede
      Burg eine kleine Wache bekommen (berührt die Sold-Balance)?
@@ -39,17 +53,15 @@
    - „Anderer Bau läuft“ steht im Regionsfenster jetzt nur noch im Tooltip (spart Platz). Ok, oder zurück in die Zeile?
    - Frieden: Der Gegner nimmt bis M4 immer an. Soll er später ablehnen können, wenn er gewinnt?
    - Heimkehr bei Frieden versetzt die Heere sofort in die nächste eigene Burg (kein Rückmarsch). Ok?
-2. **Pflege nach M3** (vor M4, gesammelt aus den Abnahmen):
-   - Soll (Spielmechanik): `src/sim/wege.js` (299) und `heere.js` (296) aufteilen, bevor M4 etwas dazubaut.
-   - Soll (Spielmechanik + Oberfläche): `meldungBetrifft(z, m, reich)` in die Sim; heute baut `ui/meldungen.js` eine
-     zweite Feldliste und liest den Besitz von heute.
-   - Soll (Spielmechanik + Oberfläche): `heerInfo.rueckzug` als Feld der Sim (heute `aufRueckzug` in der UI).
-   - Soll (Spielmechanik): `desertiere` läuft nach `belagerungen` → einen Tag „Belagert von … 0 Mann“ (Test `bekannt`).
-   - Soll (Lead): Testzeit wieder unter ~6 s (Karte einmal je Lauf); bis dahin kein weiterer Langlauf in `npm test`.
-   - Kann: `monatText` nach `src/sim/kalender.js` (heute in `ui/krieg.js`).
-   - Kann: `schlacht.js:68` rundet bei 200 gegen 200 (beide −1 Schar).
-   - Kann: Regel für `bekannt()` in CODESTIL (nur mit Protokoll-Befund, eng gefasst, höchstens eine Runde).
-   - Kann: `tests/alle.mjs` eine Datei je Zeile (Merge-Konflikte).
+2. **Pflege nach M3 — in Runde 7 erledigt** bis auf diese Reste (Kann):
+   - Heer-Fenster zeigt beim Belagern „Abteilen − — +“ mit „—“ (prüfen, ob das dorthin gehört).
+   - Belagerungszeichen verdeckt bei 5000 km teils den Reichsnamen (z. B. ENGLAND).
+   - `meldungBetrifft` über `abfragen-krieg.js` lesen statt aus `sim/meldungen.js` (Lead, Kann).
+   - `src/grafik/heere.js` hat 299 Zeilen → vor dem nächsten Zubau `info()`/Auswahl auslagern.
+   - `package.json`: `"engines": { "node": ">=22.15" }` (der Test des Belagerungszeichens nutzt `registerHooks`).
+   - Vorrat 32 Belagerungszeichen in M4 messen; `grafik-glaettung` evtl. aus ZEITKRITISCH (erst 3 Läufe messen).
+   - Ein Rückzug, der am selben Tag im Feldlager ankommt, kann schon kämpfen (gewollt) → Satz ins WARUM von schlacht.js.
+   - `bekannt()` gibt es keins mehr (Regel CODESTIL §9 Punkt 10: jedes `bekannt()` steht hier).
    - Kann (M4): `HOECHSTENS_MASKEN = 8` in `erreichbar.js` messen, sobald KI-Heere marschieren.
    - Kann: Rechtsklick im Browser-Test erst im nächsten Bild verarbeitet (nur Testablauf).
    - Aus Runde 5 weiter offen: Gruppenbefehl, der teilweise scheitert, still → Hinweis; Teilung nach Desertion nicht

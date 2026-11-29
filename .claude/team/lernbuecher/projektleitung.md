@@ -48,3 +48,13 @@
   Schicht dieselbe Regel nach?“.
 - Lehre: Im Browser-Test werden Rechtsklicks erst im nächsten Bild verarbeitet — nach einem echten Klick kurz warten,
   bevor `spiel.takt(n)` vorspult.
+
+### 2026-11-29 · Runde 7 (Belagerungsverluste, Zeichen, Burg-Auswahl, Pflege nach M3)
+- Beobachtung: Mein Wertevorschlag „3 %/2 % je 10 Tage, mind. 1 Schar“ hätte Belagern leichter gemacht (Paris-Garnison
+  700 → 200). → Ursache: Rundung auf Scharen frisst kleine Prozente bzw. macht sie pauschal. → Änderung: Verlustkonto
+  (Promille je Tag). → Lehre: Werte mit Scharen-Rundung nie ohne Monte Carlo über kleine und große Heere in den Kickoff.
+- Lehre: Frühwarnung → Bauauftrag → Nacharbeit per SendMessage an denselben Experten hat sich bewährt (6 Agenten, keiner
+  neu gestartet außer Oberfläche, die erst nach dem Sim-Merge kam).
+- Lehre: Den Lead bei jeder Abnahme einen Probe-Merge gegen das aktuelle main machen lassen → sieben Branches ohne Konflikt.
+- Lehre: Wird die Testliste (alle.mjs) umgebaut, tragen Branches, die vorher abzweigten, ihre neuen Testdateien nicht
+  ein → beim Merge selbst einsortieren (die Liste prüft sich jetzt selbst und wird sonst rot).
