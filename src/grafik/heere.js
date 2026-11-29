@@ -1,14 +1,14 @@
 /**
  * heere.js — Heer-Figuren auf der Karte: Spielstein mit Banner in Reichsfarbe, Gleiten auf der geglätteten Kurve,
  *            Stellplätze neben der Burg (auch für Belagerer), Lager auf freiem Feld, Übergang beim Umlenken, Ringe
- *            (Auswahl, Feind, belagerte Burg — heerringe.js), „Heer unter dem Strahl“, „Heere im Rahmen“.
+ *            (Auswahl, Feind, belagerte und gewählte Burg — heerringe.js), „Heer unter dem Strahl“, „Heere im Rahmen“.
  *
  * ZWECK:   Bis zu KAPAZITAET Heere in 3 Draw-Calls (Figur, Banner, Ringe — je ein InstancedMesh).
  * LIEST:   karte.reiche[].farbe, Höhenfeld, Burg-Standorte (holdings.orte), Heer-Liste aus heereAnsicht (nur lesen,
  *          mit feind/belagert ab Runde 6), Kurven je Heer (heerkurven.js), Bildgröße (kartenansicht.js: bild)
  * LIEFERT: erstelleHeere(karte, feld, orte, bild) → { gruppe, setze(liste, tag?, kurven?), setzeBelagerungen(liste),
- *          waehle(ids), unter(strahl), imRechteck(camera, rechteck), vorBild(abstand, tagesAnteil), lage(id, ziel),
- *          info(), entsorge() }
+ *          waehle(ids), waehleBurg(id), unter(strahl), imRechteck(camera, rechteck), vorBild(abstand, tagesAnteil),
+ *          lage(id, ziel), info(), entsorge() }
  * REGEL:   PROJEKT.md §9 „Grafik“, Runde 3 Entscheidungen 4 + 5, Runde 4 Entscheidung 7, Runde 5 Entscheidung 2,
  *          Runde 6 Entscheidung 1: Ein Belagerer (`belagert` = r) steht auf einem Belagerer-Stellplatz der Burg r,
  *          nicht auf seiner Rasterzelle (Belagerungszelle); beim Eintreffen gleitet er über heeruebergang.js dorthin.
@@ -223,9 +223,9 @@ export function erstelleHeere(karte, feld, orte, bild) {
       versatzNeu = true;
     },
     /** @param {ArrayLike<number> | null} liste Reich des Belagerers je Region (−1 = keine) → Ring um die Burg */
-    setzeBelagerungen(liste) {
-      if (ringe.setzeBelagerungen(liste)) neu = true;
-    },
+    setzeBelagerungen(liste) { if (ringe.setzeBelagerungen(liste)) neu = true; },
+    /** @param {number} id gewählte Region (−1 = keine) → weißer Burgring; gleiche ID schreibt nichts neu (Runde 7) */
+    waehleBurg(id) { if (ringe.waehleBurg(id)) neu = true; },
     /** @param {ArrayLike<number>} liste gewählte Heer-IDs (leer = keins) → je Heer ein Ring */
     waehle(liste) {
       auswahl = new Set(Array.from(liste));
@@ -290,7 +290,7 @@ export function erstelleHeere(karte, feld, orte, bild) {
       return null;
     },
     info: () => ({
-      heere: anzahl, ueberlauf, gewaehlt: [...auswahl], ringe: ringe.anzahl(), belagert: ringe.belagert(),
+      heere: anzahl, ueberlauf, gewaehlt: [...auswahl], ringe: ringe.anzahl(), belagert: ringe.belagert(), burgRing: ringe.burg(),
       feinde: feind.subarray(0, anzahl).reduce((a, b) => a + b, 0), massstab: +massstab.toFixed(2),
       uebergaenge: uebergaenge.aktiv(anzahl),
     }),

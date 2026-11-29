@@ -1,0 +1,27 @@
+/* belagerungszeichen.css — gekreuzte Schwerter über belagerten Burgen (belagerungszeichen.js). Gehört dem Grafiker.
+   Regel: nimmt nie die Maus an; liegt in der Schilder-Ebene über den Namen (z-index), unter dem HUD.
+   Lesbarkeit: Schwerter in Warnfarbe #ff1fa8 (wie der Warnring) auf einer dunklen Plakette mit hellem Rand —
+   auf hellen UND dunklen Reichsfarben (auch Lila/Magenta) gleich gut zu sehen. */
+.belagerungszeichen {
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+}
+.belagerungszeichen svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.belagerungszeichen .grund {
+  fill: rgba(30, 20, 24, 0.88);
+  stroke: #f6efde;
+  stroke-width: 1.6; /* Einheiten des 32er-Felds: bei 28 px ≈ 1,4 px */
+}
+.belagerungszeichen .schwerter {
+  fill: #ff1fa8;
+  stroke: #1e1418;
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+}
