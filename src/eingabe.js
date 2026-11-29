@@ -61,7 +61,7 @@ export function erstelleEingabe(canvas) {
     if (e.ctrlKey && STRG_ABFANGEN.has(e.code)) e.preventDefault();
   });
   window.addEventListener('keyup', (e) => { strg = e.ctrlKey; gedrueckt.delete(e.code); });
-  window.addEventListener('blur', () => { strg = false; gedrueckt.clear(); });
+  window.addEventListener('blur', () => { strg = false; gedrueckt.clear(); loslassen(); });
   window.addEventListener('beforeunload', (e) => {
     // Im fertigen Spiel (npm run build) immer nachfragen — es gibt noch kein Speichern (M5); in der Entwicklung nur
     // mit Strg, sonst fragte jedes Neuladen durch Vite nach.
@@ -88,8 +88,10 @@ export function erstelleEingabe(canvas) {
       try { canvas.setPointerCapture(e.pointerId); } catch { /* ohne Capture geht Ziehen nur innerhalb der Leinwand */ }
     }
   });
-  const loslassen = () => { haelt = false; zieht = false; druckStart.taste = -1; };
-  canvas.addEventListener('pointercancel', () => { loslassen(); links.haelt = false; links.zieht = false; });
+  // WARUM beide Sätze: Geht die Zeigerbindung mitten im Ziehen verloren (Alt+Tab), bliebe sonst ein Geister-Rahmen
+  // stehen (Abnahme Runde 5). Jeder Ausstieg setzt rechte/mittlere UND linke Taste zurück.
+  const loslassen = () => { haelt = false; zieht = false; druckStart.taste = -1; links.haelt = false; links.zieht = false; };
+  canvas.addEventListener('pointercancel', loslassen);
   canvas.addEventListener('lostpointercapture', loslassen);
   /** Übernimmt die Zeigerposition eines Ereignisses in `maus`. */
   function mausSetzen(e) {
