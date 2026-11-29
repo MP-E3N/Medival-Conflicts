@@ -49,8 +49,27 @@ export const SCHLACHT = Object.freeze({
  * Wochen (Entscheidung 4). Paris (700 Mann) hält 30 + 28 = 58 Tage.
  * WARUM Mauer +100 %: 1.400 gegen 700 hinter Mauern ist ein Münzwurf (49 %), 2.000 gegen 700 gewinnt 95 % — eine
  * Hauptstadt nimmt nur, wer vorher ausbildet.
+ * Verluste während der Belagerung (Seuche, Ausfälle, Hunger; Runde 7, Entscheidung 1): Verlustkonto je Seite, jeden
+ * Tag + Scharen × Promille; je volle 1.000 fällt eine Schar (ohne Zufall). belagererPromilleJeTag 5 ≈ 5 % je 10 Tage,
+ * garnisonPromilleJeTag 3 ≈ 3 % je 10 Tage.
+ * WARUM ein Konto statt „alle 10 Tage 3 %, mindestens eine Schar“ (Frühwarnung Runde 7, gemessen): Die Mindest-Schar
+ * hätte jedes Heer unter 1.700 Mann pauschal 100 Mann je 10 Tage gekostet — 300 Mann wären vor einer leeren Burg am
+ * Sturmtag verschwunden, und die Garnison von Paris (700) wäre auf 200 geschrumpft (Sturm mit 1.500 Mann 100 % statt
+ * 63 %): Belagern wäre leichter geworden, nicht teurer.
+ * WARUM 5 / 3 (Belagerer / Garnison am Sturmtag, Sturmchance; vorher ohne Verluste):
+ *   1.000 gegen leere Burg (30 Tage) → 900 · 1.500 gegen Paris 700 (58 Tage) → 1.200 / 600, 49 % (vorher 63 %)
+ *   2.000 gegen 700 → 1.500 / 600, 84 % (95 %) · 300 gegen 0 oder 100 → keine Verluste · 5.000 gegen 1.500 (90 Tage)
+ *   → 3.200 / 1.200, 90 % (100 %). Belagern kostet 10–35 % des Heers, eine Hauptstadt bleibt mit Übermacht nehmbar.
+ *   Bei 4 / 2 verlöre die 700er-Garnison nichts (1.500 Mann nur noch 25 %), bei 6 / 4 fiele die Chance zu stark.
  */
-export const BELAGERUNG = Object.freeze({ grundTage: 30, tageJeSchar: 4, hoechstTage: 120, mauerProzent: 100 });
+export const BELAGERUNG = Object.freeze({
+  grundTage: 30,
+  tageJeSchar: 4,
+  hoechstTage: 120,
+  mauerProzent: 100,
+  belagererPromilleJeTag: 5,
+  garnisonPromilleJeTag: 3,
+});
 
 /**
  * Eingliederung einer eroberten Region (W7): Ertrag beginnt bei startProzent und steigt in `tage` gleichmäßig auf 100 %.

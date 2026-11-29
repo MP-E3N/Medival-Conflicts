@@ -3,6 +3,7 @@
  *
  * ZWECK:  Ein Jahr hat 12 Monate zu 30 Tagen (vereinfacht, wie data/zeit.js).
  * LIEST:  data/zeit.js
+ * LIEFERT: datum(tag) → { jahr, monat, tagImMonat } · datumText(tag) → „1. März 1200“ · monatText(tag) → „Mai 1200“
  */
 import { START_JAHR, TAGE_PRO_MONAT, MONATE } from '../../data/zeit.js';
 
@@ -21,4 +22,10 @@ export function datum(tag) {
 export function datumText(tag) {
   const d = datum(tag);
   return `${d.tagImMonat}. ${MONATE[d.monat]} ${d.jahr}`;
+}
+
+/** @param {number} tag @returns {string} z. B. „Mai 1200“ (Monat und Jahr, ohne Tag; Runde 7, Entscheidung 10) */
+export function monatText(tag) {
+  const d = datum(tag);
+  return `${MONATE[d.monat]} ${d.jahr}`;
 }

@@ -3,7 +3,7 @@
  *
  * ZWECK:    befehle.js verteilt nach `art` hierher. Prüfen ändert nichts; Ausführen nur nach erfolgreicher Prüfung.
  * LIEST:    zustand (kriege, waffenruhe, besitz, tag), src/sim/krieg.js, data/krieg.js
- * SCHREIBT: Kriegsstand nur über krieg.js (beginneKrieg, beendeKrieg), Heere nur über heimkehr (heere.js), Meldungen
+ * SCHREIBT: Kriegsstand nur über krieg.js (beginneKrieg, beendeKrieg), Heere nur über heimkehr (heimkehr.js), Meldungen
  * LIEFERT:  pruefeKriegErklaeren(zustand, b) → Grund|null · kriegErklaeren(zustand, b)
  *           pruefeFrieden(zustand, b) → Grund|null · frieden(zustand, karte, b)
  * REGEL:    Protokoll Runde 6, Entscheidungen 6 und 7. Befehle:
@@ -19,7 +19,7 @@
 import { KRIEG } from '../../data/krieg.js';
 import { grund, istId } from './grund.js';
 import { kriegEintrag, waffenruheEintrag, hatLand, beginneKrieg, beendeKrieg } from './krieg.js';
-import { heimkehr } from './heere.js';
+import { heimkehr } from './heimkehr.js';
 import { melde } from './meldungen.js';
 import { tageText } from '../kern/format.js';
 

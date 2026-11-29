@@ -15,7 +15,7 @@ import { neuerZustand, SPIELSTAND_VERSION } from '../src/sim/zustand.js';
 import { tick } from '../src/sim/tick.js';
 import { befehl, befehlPruefen } from '../src/sim/befehle.js';
 import { setzeOrt, neuesHeer, heerZelle, lagerHeer, holdingAnZelle } from '../src/sim/heere.js';
-import { schrittKosten } from '../src/sim/wege.js';
+import { schrittKosten } from '../src/sim/wegkosten.js';
 import { marschVorschau, heerInfo, heereAnsicht, holdingAnZelle as holdingAnZelleAbfrage } from '../src/sim/abfragen-heere.js';
 import { MARSCH, SCHAR_MANN } from '../data/heere.js';
 import { pruefe, bericht, feldImRing } from './hilfen.mjs';
@@ -26,7 +26,7 @@ const MAX_TICKS = 100;
 // belagert · marschVorschau + belagern, belagerungTage, angreifen
 const HEER_SCHLUESSEL = 'id,reich,staerke,region,lager,marsch,schutzBis';
 const MARSCH_SCHLUESSEL = 'pfad,schritt,punkte,wegpunkte';
-const INFO_SCHLUESSEL = 'id,reich,staerke,sold,lage,region,lager,zielZelle,zielHolding,wegpunkte,ankunftTag,tage,pfad,belagert,zielBelagerung,schutzBis';
+const INFO_SCHLUESSEL = 'id,reich,staerke,sold,lage,region,lager,zielZelle,zielHolding,wegpunkte,ankunftTag,tage,pfad,belagert,zielBelagerung,schutzBis,rueckzug';
 const ANSICHT_SCHLUESSEL = 'id,reich,staerke,region,lager,zielZelle,weg,pfad,s0,s1,s2,halte,feind,belagert';
 const VORSCHAU_SCHLUESSEL = 'grund,tage,ankunftTag,pfad,belagern,belagerungTage,angreifen';
 
@@ -156,8 +156,8 @@ function formen() {
   pruefe(`marschVorschau hat genau { ${VORSCHAU_SCHLUESSEL} }`, schluessel(v) === sortiert(VORSCHAU_SCHLUESSEL), schluessel(v));
   const imMarsch = JSON.parse(json);
   const marsch = imMarsch.heere.find((x) => x.marsch).marsch;
-  pruefe(`Spielstand v${SPIELSTAND_VERSION}: Heer { ${HEER_SCHLUESSEL} }, Marsch { ${MARSCH_SCHLUESSEL} }`, SPIELSTAND_VERSION === 5 &&
-    imMarsch.version === 5 && imMarsch.heere.every((x) => schluessel(x) === sortiert(HEER_SCHLUESSEL)) && schluessel(marsch) === sortiert(MARSCH_SCHLUESSEL));
+  pruefe(`Spielstand v${SPIELSTAND_VERSION}: Heer { ${HEER_SCHLUESSEL} }, Marsch { ${MARSCH_SCHLUESSEL} }`, SPIELSTAND_VERSION === 6 &&
+    imMarsch.version === 6 && imMarsch.heere.every((x) => schluessel(x) === sortiert(HEER_SCHLUESSEL)) && schluessel(marsch) === sortiert(MARSCH_SCHLUESSEL));
   pruefe('kein Schlüssel "ziel" irgendwo im Spielstand (mitten im Marsch mit Halt)', !json.includes('"ziel"') && marsch.wegpunkte.length === 1);
 }
 

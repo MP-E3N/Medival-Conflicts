@@ -24,9 +24,9 @@ import { erstelleZufall } from '../kern/zufall.js';
  * Format des Spielstands (bei jeder Formatänderung +1). v2 = Runde 2: Kasse, Hauptstadt, Holdings. v3 = Runde 3:
  * Heere. v4 = Runde 4: Heer { region, lager, marsch } (genau eins gesetzt), Marsch ohne `ziel`, mit `wegpunkte`.
  * v5 = Runde 6: kriege, waffenruhe, zufall, meldungen, naechsteMeldungNr, Holding { belagerung, eingliederung },
- * Heer { schutzBis }.
+ * Heer { schutzBis }. v6 = Runde 7: Belagerung { kontoBelagerer, kontoGarnison, verlustBelagerer, verlustGarnison }.
  */
-export const SPIELSTAND_VERSION = 5;
+export const SPIELSTAND_VERSION = 6;
 
 /**
  * @typedef {Object} Bau
@@ -43,11 +43,19 @@ export const SPIELSTAND_VERSION = 5;
  */
 
 /**
+ * @typedef {Object} Belagerung  eine je Burg (belagerung.js, Runde 6 Entscheidung 1; Runde 7 Entscheidung 1)
+ * @property {number} reich      wer belagert
+ * @property {number} startTag @property {number} fertigTag  Beginn und Sturmtag (Dauer bei Beginn fest)
+ * @property {number} kontoBelagerer @property {number} kontoGarnison  Verlustkonto in Promille einer Schar (0–999)
+ * @property {number} verlustBelagerer @property {number} verlustGarnison  seit Beginn verloren (Mann, ohne Sturm)
+ */
+
+/**
  * @typedef {Object} Holding
  * @property {string[]} gebaeude fertige Gebäude (Schlüssel, in der Reihenfolge der Fertigstellung)
  * @property {Bau|null} bau      laufender Bau oder null (höchstens einer je Holding)
  * @property {Ausbildung|null} ausbildung laufende Ausbildung oder null (höchstens eine je Holding)
- * @property {{ reich: number, startTag: number, fertigTag: number }|null} belagerung  laufende Belagerung (belagerung.js)
+ * @property {Belagerung|null} belagerung  laufende Belagerung (belagerung.js)
  * @property {{ abTag: number, vollTag: number }|null} eingliederung  nach einer Eroberung bis vollTag (besitz.js)
  */
 

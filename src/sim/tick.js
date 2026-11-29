@@ -5,7 +5,7 @@
  *           Tag + 1 → fertige Bauten → fertige Ausbildungen → Heere marschieren (Ankunft = Garnison oder Lager) →
  *           Schlachten der Feldheere → Belagerungen (beginnen, aufheben, Sturm) → Einnahme gefallener Burgen →
  *           fertige Eingliederungen → am Monatsende die Monatsbuchung (Holdings, Unterhalt, Sold, Eingliederung) →
- *           Desertion bei Schulden.
+ *           Desertion bei Schulden → Belagerungen ohne Belagerer aufheben.
  * SCHREIBT: den Spielstand (zustand.tag selbst, alles andere über die Systeme)
  * REGEL:    PROJEKT.md „Zeit“, Protokoll Runde 2, Entscheidung 8; Runde 3, Entscheidung 3; Runde 6, Entscheidungen 2–5
  *           und 8. Feste Reihenfolge; Zufall ziehen nur Schlachten und Sturm, in dieser Reihenfolge.
@@ -18,13 +18,16 @@
  * WARUM Einnahme vor der Buchung: Eine Burg, die am Buchungstag fällt, bringt dem Eroberer schon ihren (gekürzten)
  *           Ertrag — dieselbe Regel wie beim Bau.
  * WARUM Desertion nach der Buchung: Erst die Buchung zeigt, ob das Gold durch den Sold negativ wurde.
+ * WARUM danach noch einmal aufheben: Löst die Desertion einen Belagerer auf, endet seine Belagerung am selben Tag
+ *           (Runde 7, Entscheidung 3) — sonst stünde einen Tag „Belagert von … 0 Mann“ im Regionsfenster.
  * DEBUG:    `spiel.takt(30)` → eine Monatsbuchung, danach `spiel.zustand.reiche[0].buch.vormonat`
  */
 import { TAGE_PRO_MONAT } from '../../data/zeit.js';
 import { beendeBauten, bucheMonat } from './wirtschaft.js';
-import { beendeAusbildungen, bewegeHeere, desertiere } from './heere.js';
+import { desertiere } from './heere.js';
+import { beendeAusbildungen, bewegeHeere } from './marsch.js';
 import { tagesStart, schlachten } from './schlacht.js';
-import { belagerungen } from './belagerung.js';
+import { belagerungen, hebeAuf } from './belagerung.js';
 import { nimmEin, beendeEingliederungen } from './besitz.js';
 
 /**
@@ -43,5 +46,6 @@ export function tick(zustand, karte) {
   if (zustand.tag % TAGE_PRO_MONAT === 0) {
     bucheMonat(zustand, karte);
     desertiere(zustand);
+    hebeAuf(zustand, karte);
   }
 }

@@ -3,7 +3,7 @@
  *
  * ZWECK:    Ein Ziel, zu dem es keinen Weg gibt, kostet die Suche 18–59 ms (sie flutet das ganze Meer). Liegen Start
  *           und Ziel in verschiedenen Komponenten, gibt es sicher keinen Weg → KEIN_WEG ohne Suche (< 0,01 ms).
- * LIEST:    karte (land, region, breite, hoehe), wege.js (gehtFuer, schrittErlaubt, engenVon)
+ * LIEST:    karte (land, region, breite, hoehe), wegkosten.js (gehtFuer, schrittErlaubt, engenVon)
  * SCHREIBT: nichts im Spielstand (Zwischenspeicher je Karte in einer WeakMap)
  * LIEFERT:  komponenten(karte, maske) → Int32Array Vorgänger je Zelle (−1 = nicht begehbar), nur lesen
  *           erreichbar(karte, maske, start, ziel) → boolean (false = sicher kein Weg)
@@ -18,7 +18,7 @@
  *           Maske ab → die Meeresteile werden einmal je Karte verbunden; je Maske nur noch deren Landzellen.
  * DEBUG:    `erreichbar(spiel.karte, begehbareRegionen(spiel.zustand, 0), start, ziel)`
  */
-import { gehtFuer, schrittErlaubt, engenVon } from './wege.js';
+import { gehtFuer, schrittErlaubt, engenVon } from './wegkosten.js';
 
 /** So viele Masken bleiben gemerkt (je Eintrag 4 Byte × Zellen ≈ 0,7 MB). */
 const HOECHSTENS_MASKEN = 8;

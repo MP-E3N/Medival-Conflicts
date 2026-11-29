@@ -9,7 +9,8 @@
  *           belagerungenAnsicht(z) → Int16Array je Region (Reich des Belagerers | −1)
  *           diplomatie(z, k, reich, gegner) → { stand, seitTag, bisTag, friedenAbTag, grundKrieg, grundFrieden }
  *           kriegsLage(z, reich) → [{ gegner, seitTag, friedenAbTag }]
- *           belagerungInfo(z, k, region) → null | { reich, startTag, fertigTag, tage, belagerer, staerke, garnison }
+ *           belagerungInfo(z, k, region) → null | { reich, startTag, fertigTag, tage, belagerer, staerke, garnison,
+ *             verlustBelagerer, verlustGarnison }   (Verluste seit Beginn in Mann, ohne Sturm; Runde 7)
  *           eingliederungInfo(z, k, region) → null | { prozent, vollTag, abzug }
  *           meldungenSeit(z, nr) → Meldungen mit Nummer > nr · meldungText(z, k, m) → Text
  * REGEL:    Protokoll Runde 6, Entscheidungen 9 und 10. Nur bei Tag-/Auswahl-/Befehlswechsel holen, nicht je Bild.
@@ -70,8 +71,10 @@ export function kriegsLage(zustand, reich) {
 
 /**
  * Laufende Belagerung einer Burg. @returns {null | { reich: number, startTag: number, fertigTag: number, tage: number,
- *   belagerer: number[], staerke: number, garnison: number }} tage = noch bis zum Sturm · belagerer = Heer-IDs auf
- *   der Belagerungszelle (dieses Reichs) · staerke = ihre Mann · garnison = Mann der Garnison des Besitzers
+ *   belagerer: number[], staerke: number, garnison: number, verlustBelagerer: number, verlustGarnison: number }}
+ *   tage = noch bis zum Sturm · belagerer = Heer-IDs auf der Belagerungszelle (dieses Reichs) · staerke = ihre Mann ·
+ *   garnison = Mann der Garnison des Besitzers · verlustBelagerer/verlustGarnison = seit Beginn durch die Belagerung
+ *   verloren (Mann, ohne Sturm; Runde 7, Entscheidung 1)
  */
 export function belagerungInfo(zustand, karte, region) {
   const b = zustand.holdings[region].belagerung;
@@ -82,7 +85,7 @@ export function belagerungInfo(zustand, karte, region) {
   return {
     reich: b.reich, startTag: b.startTag, fertigTag: b.fertigTag, tage: Math.max(0, b.fertigTag - zustand.tag),
     belagerer: belagerer.map((h) => h.id), staerke: belagerer.reduce((s, h) => s + h.staerke, 0),
-    garnison: garnison ? garnison.staerke : 0,
+    garnison: garnison ? garnison.staerke : 0, verlustBelagerer: b.verlustBelagerer, verlustGarnison: b.verlustGarnison,
   };
 }
 
