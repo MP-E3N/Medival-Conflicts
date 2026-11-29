@@ -5,14 +5,14 @@
 2. Jede Runde nach `Projekte/.claude/skills/bannerland-team/SKILL.md` („folge der Bannerland-Routine“).
 3. Vorschau „bannerland“ (Port 5181), Tests `npm test` (~7,7 s, Grenze 10 s), Regeln `npm run regeln` (18 ok, 0 Fehler).
 4. Letzte Runde: `.claude/team/protokolle/2026-11-29-runde6.md`. Remote: github.com/MP-E3N/Medival-Conflicts
-   (Runde 6 nur lokal committet, **nicht gepusht**; Push nur auf Wunsch).
+   (Runde 6 gepusht 2026-11-29 nach Nutzer-Abnahme; Push nur auf Wunsch).
 5. **Experten frisch starten** (Brief + Lernbuch + Protokolle) — bewährt in Runde 3 bis 6.
 
 ## Stand 2026-11-29 — M0 bis M3 gebaut
 - **M0/M1:** Europa um 1200, Gold je Holding, 5 Gebäude, Reichswahl, Filter. Nutzer: „sieht gut aus“.
 - **M2/M2b:** Heere ausbilden, Sold, Desertion, freie Bewegung mit Wegpunkten (Strg), glatte Routen, Rahmenauswahl,
   Abteilen. M2 abgenommen; M2b + Runde 5 ohne neue Befunde des Nutzers.
-- **M3 Krieg (Runde 6), Abnahme durch den Nutzer offen:**
+- **M3 Krieg (Runde 6), vom Nutzer abgenommen** (2026-11-29, eigener Test: „sieht gut aus“):
   - **Krieg erklären:** Regionsfenster einer fremden Region → „Krieg erklären“ zweimal klicken. Die Leiste zeigt „⚔ 1“,
     eine Meldungszeile unter der Leiste („Frankreich erklärt England den Krieg“) verblasst nach 5 s.
   - **Feindesland:** Heere dürfen ins Land von Kriegsgegnern (Land Dritter bleibt gesperrt). Feindliche Heere tragen
@@ -31,7 +31,7 @@
   - **KI-Reiche handeln noch nicht** (M4): ihre Heere stehen, nur ihre Garnisonen verteidigen.
 
 ## ▶ Nächste Schritte
-1. **Nutzer testet M3.** Offene Fragen an ihn:
+1. **M3 abgenommen.** Diese Fragen hat der Nutzer noch nicht beantwortet (bis dahin gilt die gebaute Lösung):
    - Burgen ohne Garnison fallen nach 30 Tagen kampflos (fast alle außer den Hauptstädten). Passt das, oder soll jede
      Burg eine kleine Wache bekommen (berührt die Sold-Balance)?
    - Krieg ist auch gegen Reiche erlaubt, die man nicht erreichen kann (302 von 1.056 Paaren, Land Dritter dazwischen).
