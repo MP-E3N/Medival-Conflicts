@@ -23,6 +23,7 @@ import { pruefe, bericht, abschnitt } from './hilfen.mjs';
 import { lauf, klon, summeBuch, messGold, MAX_AMORT_MONATE } from './wirtschaftslauf.mjs';
 import { pruefeBefehle, pruefeAbdeckung } from './wirtschaft-befehle.mjs';
 import { pruefeHeerBefehle } from './heere-befehle.mjs';
+import { pruefeKriegBefehle } from './krieg-befehle.mjs';
 import { pruefeAbleitung } from './abdeckung.mjs';
 
 const JAHRE = 10;
@@ -107,6 +108,8 @@ abschnitt('Befehle der Wirtschaft (wirtschaft-befehle.mjs)');
 const gesehen = pruefeBefehle(karte, lage);
 abschnitt('Befehle der Heere (heere-befehle.mjs, läuft hier wegen der gemeinsamen Abdeckung)');
 pruefeHeerBefehle(karte, gesehen);
+abschnitt('Befehle des Kriegs (krieg-befehle.mjs, Runde 6, gemeinsame Abdeckung)');
+pruefeKriegBefehle(karte, gesehen);
 abschnitt('Abdeckung je Code und je Befehlsart (abdeckung.mjs)');
 pruefeAbleitung();
 pruefeAbdeckung(quellen, gesehen);

@@ -6,21 +6,24 @@
  *           vorhersagt (gehe).
  * LIEST:    zustand.heere, zustand.holdings[].ausbildung, zustand.besitz, zustand.reiche[].gold, data/heere.js
  * SCHREIBT: zustand.heere, zustand.naechsteHeerId, zustand.holdings[].ausbildung (Gold nie — Sold bucht wirtschaft.js)
- * LIEFERT:  heerNachId · garnison · lagerHeer · holdingAnZelle · heerZelle · setzeOrt · neuesHeer · soldHeer
- *           · soldReich · startheerStaerke · gehe · beendeAusbildungen(zustand) · bewegeHeere(zustand, karte)
- *           · desertiere(zustand)
+ * LIEFERT:  heerNachId · garnison · lagerHeer · holdingAnZelle · heerZelle · setzeOrt · neuesHeer · entferne
+ *           · stationiere · soldHeer · soldReich · startheerStaerke · gehe · beendeAusbildungen(zustand)
+ *           · bewegeHeere(zustand, karte) · desertiere(zustand) · heimkehr(zustand, karte)
  * REGEL:    Protokoll Runde 4, Entscheidungen 2–4. Heer = { id, reich, staerke, region, lager, marsch }: genau eins
  *           ist gesetzt — region ≥ 0 (Garnison dieser Holding), lager ≥ 0 (Zelle auf freiem Feld) oder marsch.
  *           Nur setzeOrt() schreibt diese drei Felder. Die Zelle eines Heers steht nicht doppelt im Heer: heerZelle()
  *           ist die EINE Ortsregel. Eine Holding als Ort = ihre Hauptort-Zelle (holdingAnZelle, die EINE Regel dafür).
  *           Ankunft (nur am Ende des Pfads; Zwischenhalte sind kein Halt): Hauptort-Zelle → Garnison, sonst Lager;
  *           steht dort schon ein eigenes Heer → zusammengelegt (das stehende behält seine ID). Ausbildung landet nur
- *           in der Garnison. Ein Lager liegt deshalb nie auf einer Hauptort-Zelle; Meer und fremdes Land verbietet der
- *           Befehl. IDs fest und fortlaufend (naechsteHeerId), nie wiederverwendet.
+ *           in der Garnison. Ein Lager liegt deshalb nie auf einer Hauptort-Zelle; Meer und nicht begehbares Land
+ *           verbietet der Befehl. IDs fest und fortlaufend (naechsteHeerId), nie wiederverwendet.
+ *           Runde 6, Entscheidung 6: heimkehr() ist die EINE Regel nach jedem Kriegs- oder Besitzwechsel.
  * DEBUG:    `spiel.zustand.heere` · `spiel.zustand.holdings.filter((h) => h.ausbildung)`
  */
 import { SCHAR_MANN, SOLD_JE_SCHAR, STARTHEER, DESERTION_PROZENT, MARSCH } from '../../data/heere.js';
-import { schrittKosten } from './wege.js';
+import { schrittKosten, gehtFuer } from './wege.js';
+import { begehbareRegionen } from './krieg.js';
+import { melde } from './meldungen.js';
 
 /** Prozentangaben in data/heere.js beziehen sich auf 100. */
 const PROZENT = 100;
@@ -40,6 +43,7 @@ const PROZENT = 100;
  * @property {number} region   Regions-ID der Garnison oder −1
  * @property {number} lager    Zelle des Feldlagers oder −1
  * @property {Marsch|null} marsch
+ * @property {number} schutzBis  bis zu diesem Tag (eingeschlossen) kämpft das Heer nicht (nach einem Rückzug), sonst −1
  */
 
 // ── Grundbausteine ─────
@@ -90,7 +94,7 @@ export function setzeOrt(heer, region, lager, marsch) {
  * @returns {Heer}
  */
 export function neuesHeer(zustand, reich, staerke, region, lager, marsch) {
-  const heer = { id: zustand.naechsteHeerId, reich, staerke, region: -1, lager: -1, marsch: null };
+  const heer = { id: zustand.naechsteHeerId, reich, staerke, region: -1, lager: -1, marsch: null, schutzBis: -1 };
   setzeOrt(heer, region, lager, marsch);
   zustand.naechsteHeerId += 1;
   zustand.heere.push(heer);
@@ -158,8 +162,28 @@ export function beendeAusbildungen(zustand) {
 }
 
 /** Entfernt ein Heer aus der Liste (Reihenfolge der übrigen bleibt). */
-function entferne(zustand, heer) {
+export function entferne(zustand, heer) {
   zustand.heere.splice(zustand.heere.indexOf(heer), 1);
+}
+
+/**
+ * Stationiert ein Heer in einer eigenen Holding: zur Garnison dazu (die Garnison behält ihre ID) oder als Garnison.
+ * WARUM werfen bei fremder Holding: Eine Garnison steht nur in eigenen Burgen (Belagerer lagern davor, Runde 6,
+ * Entscheidung 1) — sonst wäre ein Heer still in eine Feindburg gezogen.
+ * @param {Heer} heer @param {number} region
+ * @returns {Heer} das Heer, das danach dort steht
+ */
+export function stationiere(zustand, heer, region) {
+  if (zustand.besitz[region] !== heer.reich) throw new Error(`stationiere: Region ${region} gehört nicht Reich ${heer.reich}`);
+  const da = garnison(zustand, heer.reich, region);
+  if (da && da !== heer) {
+    da.staerke += heer.staerke;
+    entferne(zustand, heer);
+    return da;
+  }
+  setzeOrt(heer, region, -1, null);
+  heer.schutzBis = -1;
+  return heer;
 }
 
 /** Das Heer eines Reichs, das auf dieser Zelle im Feldlager steht. @returns {Heer|undefined} */
@@ -175,12 +199,15 @@ export function lagerHeer(zustand, reich, zelle) {
 function komme(zustand, karte, heer) {
   const ende = heer.marsch.pfad[heer.marsch.pfad.length - 1];
   const region = holdingAnZelle(karte, ende);
-  const da = region >= 0 ? garnison(zustand, heer.reich, region) : lagerHeer(zustand, heer.reich, ende);
+  if (region >= 0) {
+    stationiere(zustand, heer, region);
+    return;
+  }
+  const da = lagerHeer(zustand, heer.reich, ende);
   if (da) {
     da.staerke += heer.staerke;
     entferne(zustand, heer);
-  } else if (region >= 0) setzeOrt(heer, region, -1, null);
-  else setzeOrt(heer, -1, ende, null);
+  } else setzeOrt(heer, -1, ende, null);
 }
 
 /**
@@ -212,5 +239,58 @@ export function desertiere(zustand) {
     const scharen = Math.floor((heer.staerke * DESERTION_PROZENT) / PROZENT / SCHAR_MANN);
     heer.staerke -= Math.max(1, scharen) * SCHAR_MANN;
     if (heer.staerke <= 0) entferne(zustand, heer);
+  }
+}
+
+// ── Heimkehr ─────
+
+/** @returns {boolean} steht das Heer auf begehbarem Boden und ist jede Zelle seines Restwegs begehbar? */
+function stehtErlaubt(zustand, karte, heer, geht) {
+  if (heer.region >= 0) return zustand.besitz[heer.region] === heer.reich;
+  if (heer.lager >= 0) return geht(heer.lager);
+  const m = /** @type {Marsch} */ (heer.marsch);
+  for (let i = m.schritt; i < m.pfad.length; i++) if (!geht(m.pfad[i])) return false;
+  return true;
+}
+
+/**
+ * Nächste eigene Holding nach Luftlinie (Gleichstand: kleinere Region). @returns {number} Region oder −1
+ * WARUM Luftlinie: Heimkehr versetzt (kein Rückmarsch, Entscheidung 6) — eine Suche brächte nichts.
+ */
+export function naechsteHolding(zustand, karte, reich, zelle, erlaubt = () => true) {
+  const p = karte.zelleZuWelt(zelle);
+  let beste = -1;
+  let besterAbstand = Infinity;
+  for (let r = 0; r < zustand.besitz.length; r++) {
+    if (zustand.besitz[r] !== reich || !erlaubt(r)) continue;
+    const q = karte.zelleZuWelt(karte.regionen[r].zelle);
+    const abstand = (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
+    if (abstand < besterAbstand) {
+      besterAbstand = abstand;
+      beste = r;
+    }
+  }
+  return beste;
+}
+
+/**
+ * Die EINE Regel nach jedem Kriegs- oder Besitzwechsel (Entscheidung 6): Jedes Heer, dessen Ort oder Restweg nicht
+ * mehr begehbar ist, wird in die nächste eigene Holding versetzt (zusammengelegt, Meldung HEIMKEHR). Hat sein Reich
+ * kein Land mehr, löst es sich auf.
+ * WARUM eine Regel für Frieden und Eroberung: Ein Lager im Land eines früheren Gegners und ein Marsch durch Land, das
+ * gerade ein Dritter genommen hat, sind derselbe Fall — „steht, wo es nicht stehen darf“.
+ * @param {import('./zustand.js').Zustand} zustand wird verändert
+ * @param {import('./karte/erzeugen.js').Karte} karte
+ */
+export function heimkehr(zustand, karte) {
+  const geht = new Map();
+  for (const heer of [...zustand.heere]) {
+    if (!geht.has(heer.reich)) geht.set(heer.reich, gehtFuer(karte, begehbareRegionen(zustand, heer.reich)));
+    if (stehtErlaubt(zustand, karte, heer, geht.get(heer.reich))) continue;
+    const region = naechsteHolding(zustand, karte, heer.reich, heerZelle(karte, heer));
+    const id = heer.id;
+    if (region < 0) entferne(zustand, heer);
+    else stationiere(zustand, heer, region);
+    melde(zustand, 'HEIMKEHR', { heer: id, reich: heer.reich, region });
   }
 }

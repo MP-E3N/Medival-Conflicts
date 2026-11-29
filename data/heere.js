@@ -33,7 +33,7 @@ export const DESERTION_PROZENT = 10;
 /**
  * Marsch. tempoMeter = Marschpunkte je Tag (Ebene: 25 km). Ein Schritt kostet Strecke in Metern × Prozent der
  * Zielzelle / 100. Meer: `seeProzent`; der Schritt Land → Meer kostet zusätzlich `einschiffenTage` × Tempo.
- * Meerengen (karte.meerengen) verbinden ihre Ufer direkt, ohne Einschiffen. Landen nur an eigener Küste.
+ * Meerengen (karte.meerengen) verbinden ihre Ufer direkt, ohne Einschiffen. Landen an eigener oder feindlicher Küste (M3).
  * WARUM Seefahrt: Ohne sie wären 11 von 67 Regionen unerreichbar (England ↛ Normandie, Byzanz ↛ Griechenland …).
  * hoechstWegpunkte: so viele offene Halte darf ein Marsch haben, das Ziel eingeschlossen (= Rechtsklicks des Spielers,
  * Runde 4, Entscheidung 3). WARUM 8: Ein Marsch mit 8 Halten quer durchs Reich ist schon 350–1.600 Zellen lang

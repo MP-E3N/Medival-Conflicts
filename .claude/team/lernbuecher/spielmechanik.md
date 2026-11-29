@@ -86,3 +86,22 @@
   s2→s1 bitgenau (Object.is), 0 falsche IDs, Verweis/Kopie/Monotonie 0 Fehler.
 - **Lehre:** Naht nur vergleichen, solange der Pfad-Verweis gleich bleibt — jeder Befehl baut einen neuen Pfad, damit
   ist „kein Befehl dazwischen“ ohne Buchführung erkennbar.
+
+### 2026-11-29 · Runde 6 · M3 Krieg (Sim)
+- **Beobachtung:** Frühwarnung: KEIN_WEG ins Feindesland kostete 18–59 ms; eine volle Flutung je Maske 4,5–15 ms. Im
+  Bau: Der Diagonalschritt ist richtungsabhängig (Medium der ZIELzelle). Der Abdeckungstest wurde mit sechs neuen
+  Codes rot. Im ersten Kriegslauf stimmte die erwartete Belagerungsdauer nicht (700 statt 500 Mann Garnison).
+- **Ursache:** Die Suche ohne Weg flutet das ganze Meer. Gerichtete Kanten machen „verschiedene Komponente ⇒ kein Weg“
+  nur mit schwachen Komponenten sicher. Der Abdeckungstest leitet die Codes aus dem Quelltext ab — jeder neue Code
+  braucht einen Fall. Die Erwartung im Test war vor dem Befehl gerechnet, der die Garnison teilte.
+- **Änderung:** `erreichbar.js`: Meeresteile einmal je Karte (Union-Find), je Maske nur die Landzellen der Maske,
+  Schlüssel = Maske (wird nie ungültig). EINE Schrittregel `schrittErlaubt` für Suche und Komponenten. Belagerer =
+  Lager auf einer festen Belagerungszelle (setzeOrt unverändert). Eingliederung als EIN Minus-Posten. Heimkehr als
+  EINE Regel nach jedem Kriegs-/Besitzwechsel. Begegnung ganzzahlig in Hektometern (kürzeste Annäherung).
+- **Messung:** KEIN_WEG über 302 Paare: erste Anfrage mit Vormerkung Median 1,95 ms (max 8,9), danach Median
+  0,010 ms (max 1,4). Wege zu Feindhauptstädten Median 7 ms, max 39 ms (lange Seewege). Alte Wege bitgleich (310/310),
+  Suche +5–7 %. Langlauf 1.800 Tage, alle Reiche im Krieg mit Nachbarn: 0 Verstöße (Ort, Garnison nur eigen, Lager
+  begehbar, Kasse), Tick Ø 0,17 ms / max 13 ms, 9 Reiche vernichtet, zwei Läufe gleich.
+- **Lehre:** Eine Vorprüfung, die „sicher nein“ sagen soll, muss über ALLE Kanten in beide Richtungen gehen; dieselbe
+  Schrittregel als Funktion für Suche und Vorprüfung, sonst laufen sie auseinander. Testerwartungen nach dem Befehl
+  lesen, der sie ändert (Wiederholung aus Runde 4).

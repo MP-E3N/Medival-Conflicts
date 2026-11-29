@@ -15,6 +15,7 @@ const DATEIEN = [
   'tests/grafik-hoehe.mjs', 'tests/wirtschaft.mjs', 'tests/grafik-werteskala.mjs', 'tests/heere.mjs',
   'tests/grafik-heerweg.mjs', 'tests/heere-feld.mjs', 'tests/heere-bausteine.mjs', 'tests/grafik-uebergang.mjs',
   'tests/heerauswahl.mjs', 'tests/grafik-glaettung.mjs', 'tests/grafik-heerkurven.mjs', 'tests/grafik-krieg.mjs',
+  'tests/kriegslauf.mjs',
 ];
 
 let rot = 0;

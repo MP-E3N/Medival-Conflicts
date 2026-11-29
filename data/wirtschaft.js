@@ -61,6 +61,7 @@ export const HAUPTSTAEDTE = Object.freeze({
 /** Namen der Ertragsposten einer Holding (Tooltip im Regionsfenster). Gebäude bringen ihren Namen selbst mit. */
 export const ERTRAGSPOSTEN = Object.freeze({
   abgaben: 'Abgaben', land: 'Land', stadt: 'Stadt', kueste: 'Küste', hof: 'Hof',
+  eingliederung: 'Eingliederung', // M3: Minus-Posten einer eroberten Region (Buchungsart „eingliederung“)
 });
 
 /**
@@ -76,4 +77,6 @@ export const BUCHUNGSARTEN = [
   { schluessel: 'bau', name: 'Bauten', richtung: -1, regelmaessig: false },
   { schluessel: 'sold', name: 'Sold', richtung: -1, regelmaessig: true },          // M2: Heere je Monat
   { schluessel: 'ausbildung', name: 'Ausbildung', richtung: -1, regelmaessig: false }, // M2: Befehl AUSBILDEN
+  // M3: Abzug eroberter Regionen, solange sie eingegliedert werden (Ertrag erst 30 %, Runde 6 Entscheidung 5)
+  { schluessel: 'eingliederung', name: 'Eingliederung', richtung: -1, regelmaessig: true },
 ];

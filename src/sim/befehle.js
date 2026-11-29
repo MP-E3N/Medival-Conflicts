@@ -13,8 +13,10 @@
  *             { art: 'BAUEN', reich, region, gebaeude }  — reich muss die Region besitzen
  *             { art: 'REICH_WAEHLEN', reich }            — nur an Tag 0, ändert nur `spieler`
  *             { art: 'AUSBILDEN', … } und { art: 'MARSCHIEREN', … } — siehe befehle-heere.js
+ *             { art: 'KRIEG_ERKLAEREN', … } und { art: 'FRIEDEN', … } — siehe befehle-krieg.js (Runde 6)
  *           Grund-Codes hier: BEFEHL, REICH, REGION, GEBAEUDE, FREMD, FERTIG, IM_BAU, BAUPLATZ, KUESTE, BERGLAND,
- *           GOLD, NUR_TAG_0, EIGEN, OHNE_LAND; die Heer-Codes stehen in befehle-heere.js. Der Text ist deutsch und
+ *           GOLD, NUR_TAG_0, EIGEN, OHNE_LAND; die Heer- und Kriegs-Codes stehen in befehle-heere.js und
+ *           befehle-krieg.js. Der Text ist deutsch und
  *           höchstens 25 Zeichen lang (HUD-Zeile).
  * WARUM Code + Text: KI und Tests prüfen den Code, das HUD zeigt den Text — Umformulieren bricht nichts.
  * DEBUG:    `befehlPruefen(spiel.zustand, spiel.karte, { art: 'BAUEN', reich: 0, region: 0, gebaeude: 'markt' })`
@@ -24,6 +26,7 @@ import { lageDerKarte } from './lage.js';
 import { buche } from './kasse.js';
 import { grund, istId } from './grund.js';
 import { pruefeAusbilden, ausbilden, planeMarsch, marschiere } from './befehle-heere.js';
+import { pruefeKriegErklaeren, kriegErklaeren, pruefeFrieden, frieden } from './befehle-krieg.js';
 import { goldText } from '../kern/format.js';
 
 /** Gebäude nach Schlüssel. WARUM Map: `'constructor' in {}` ist wahr — ein Objekt hielte das für ein Gebäude. */
@@ -59,6 +62,8 @@ export function befehlPruefen(zustand, karte, b) {
   if (b.art === 'REICH_WAEHLEN') return pruefeReichWaehlen(zustand, b);
   if (b.art === 'AUSBILDEN') return pruefeAusbilden(zustand, karte, b);
   if (b.art === 'MARSCHIEREN') return planeMarsch(zustand, karte, b).grund;
+  if (b.art === 'KRIEG_ERKLAEREN') return pruefeKriegErklaeren(zustand, b);
+  if (b.art === 'FRIEDEN') return pruefeFrieden(zustand, b);
   return grund('BEFEHL', 'Unbekannter Befehl');
 }
 
@@ -124,6 +129,10 @@ export function befehl(zustand, karte, b) {
     zustand.holdings[b.region].bau = { gebaeude: def.schluessel, startTag: zustand.tag, fertigTag: zustand.tag + def.bauTage };
   } else if (b.art === 'AUSBILDEN') {
     ausbilden(zustand, b);
+  } else if (b.art === 'KRIEG_ERKLAEREN') {
+    kriegErklaeren(zustand, b);
+  } else if (b.art === 'FRIEDEN') {
+    frieden(zustand, karte, b);
   } else if (b.art === 'REICH_WAEHLEN') {
     zustand.spieler = b.reich;
   }

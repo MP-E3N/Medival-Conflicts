@@ -7,7 +7,8 @@
  * SCHREIBT: nichts
  * LIEFERT:  grundertrag · gebaeudeErtrag · einnahmenRegion · ausgabenRegion (ganze Zahlen, Gold je Monat;
  *             ausgabenRegion = Gebäudeunterhalt, der Sold steht nur in bilanzReich — Runde 3, Entscheidung 3)
- *           ertragPosten(z, k, id) → [{ art, name, betrag, buchung }]
+ *           ertragPosten(z, k, id) → [{ art, name, betrag, buchung }] (Eingliederung als Minus-Posten)
+ *           eingliederungProzent(z, id) → 30…100 · eingliederungAbzug(z, k, id) → Gold ≥ 0
  *           bilanzReich(z, k, reich) → { einnahmen, ausgaben, saldo, posten: [{ schluessel, name, betrag }] }
  *           Heer-Abfragen: src/sim/abfragen-heere.js
  *           gebaeudeDerRegion(z, k, id, reich = Spieler) → je Gebäude in Datenreihenfolge { schluessel, name,
@@ -17,13 +18,18 @@
  *           Aus wessen Sicht: nur gebaeudeDerRegion (grund) und kartenWerte (Ausgaben); alles andere sind Zahlen
  *           der Holding selbst und gilt für jeden Betrachter gleich.
  * REGEL:    Protokoll Runde 2, Entscheidungen 2 und 5. Nie über alle Zellen (die Lage kommt fertig aus lage.js).
- *           Jeder Posten ist eine ganze Zahl und wird hier genau einmal gerundet.
+ *           Jeder Posten ist eine ganze Zahl und wird hier genau einmal gerundet. Runde 6, Entscheidung 5: Eine
+ *           eroberte Region bringt eingliederungProzent ihres vollen Ertrags; der Rest ist EIN Minus-Posten
+ *           (Buchungsart „eingliederung“), einnahmenRegion = Σ ertragPosten.
+ * WARUM Minus-Posten statt gekürzter Posten: Der Markt rechnet mit dem Grundertrag — wer den kürzt, kürzt den Markt
+ *           doppelt; und fünf einzeln gerundete Posten ergäben eine andere Summe als ein Abzug.
  * WARUM Markt ohne Gebäude-Ertrag: Er verdoppelt den Grundertrag, nicht Gutshof oder Hafen → keine Zinseszinsen.
  * DEBUG:    `ertragPosten(spiel.zustand, spiel.karte, 0)` · `bilanzReich(spiel.zustand, spiel.karte, 0)`
  */
 import { GEBAEUDE } from '../../data/gebaeude.js';
 import { GRUNDERTRAG, ERTRAGSPOSTEN, BUCHUNGSARTEN } from '../../data/wirtschaft.js';
 import { TAGE_PRO_MONAT } from '../../data/zeit.js';
+import { EINGLIEDERUNG } from '../../data/krieg.js';
 import { lageDerKarte } from './lage.js';
 import { befehlPruefen, GEBAEUDE_NACH_SCHLUESSEL } from './befehle.js';
 import { soldReich } from './heere.js';
@@ -34,7 +40,7 @@ import { saldoText } from '../kern/format.js';
 const PROZENT = 100;
 
 /**
- * @typedef {{ art: string, name: string, betrag: number, buchung: 'ertrag'|'gebaeude' }} Posten
+ * @typedef {{ art: string, name: string, betrag: number, buchung: 'ertrag'|'gebaeude'|'eingliederung' }} Posten
  */
 
 // ── Rechnung je Region (ohne Listen, wenn nur die Summe gefragt ist) ─────
@@ -108,10 +114,34 @@ export function gebaeudeErtrag(zustand, karte, id) {
   return rechneGebaeude(zustand, karte, id, rechneGrund(zustand, karte, id, null), null);
 }
 
-/** @returns {number} alle Einnahmen der Holding in Gold je Monat (= Summe von ertragPosten) */
+/**
+ * Ertrags-Anteil einer Region in Prozent: ohne Eingliederung 100, sonst von EINGLIEDERUNG.startProzent gleichmäßig
+ * (abgerundet) bis 100 am vollTag.
+ * @returns {number} ganze Zahl startProzent … 100
+ */
+export function eingliederungProzent(zustand, id) {
+  const e = zustand.holdings[id].eingliederung;
+  if (!e || zustand.tag >= e.vollTag) return PROZENT;
+  const start = EINGLIEDERUNG.startProzent;
+  return start + Math.floor(((PROZENT - start) * (zustand.tag - e.abTag)) / (e.vollTag - e.abTag));
+}
+
+/** Abzug vom vollen Ertrag `voll` — die EINE Rundung. @returns {number} Gold ≥ 0 */
+function rechneAbzug(zustand, id, voll) {
+  return voll - Math.floor((voll * eingliederungProzent(zustand, id)) / PROZENT);
+}
+
+/** @returns {number} Abzug der Eingliederung in Gold je Monat (0 = voll eingegliedert) */
+export function eingliederungAbzug(zustand, karte, id) {
+  const grund = rechneGrund(zustand, karte, id, null);
+  return rechneAbzug(zustand, id, grund + rechneGebaeude(zustand, karte, id, grund, null));
+}
+
+/** @returns {number} alle Einnahmen der Holding in Gold je Monat nach der Eingliederung (= Summe von ertragPosten) */
 export function einnahmenRegion(zustand, karte, id) {
   const grund = rechneGrund(zustand, karte, id, null);
-  return grund + rechneGebaeude(zustand, karte, id, grund, null);
+  const voll = grund + rechneGebaeude(zustand, karte, id, grund, null);
+  return voll - rechneAbzug(zustand, id, voll);
 }
 
 /** @returns {number} Unterhalt der fertigen Gebäude in Gold je Monat (≥ 0; im Bau kostet nichts) */
@@ -130,7 +160,8 @@ export function ertragPosten(zustand, karte, id) {
   /** @type {Posten[]} */
   const posten = [];
   const grund = rechneGrund(zustand, karte, id, posten);
-  rechneGebaeude(zustand, karte, id, grund, posten);
+  const abzug = rechneAbzug(zustand, id, grund + rechneGebaeude(zustand, karte, id, grund, posten));
+  if (abzug > 0) posten.push({ art: 'eingliederung', name: ERTRAGSPOSTEN.eingliederung, betrag: -abzug, buchung: 'eingliederung' });
   return posten;
 }
 
@@ -139,20 +170,24 @@ export function ertragPosten(zustand, karte, id) {
 /**
  * Regelmäßige Monatsbilanz eines Reichs (ohne Startgold, Bauten und Ausbildung — die sind einmalig).
  * @returns {{ einnahmen: number, ausgaben: number, saldo: number, posten: { schluessel: string, name: string, betrag: number }[] }}
- *          ausgaben ist positiv (Unterhalt + Sold); in `posten` stehen Unterhalt und Sold mit Minus (wie gebucht)
+ *          ausgaben ist positiv (Unterhalt + Sold); einnahmen nach Abzug der Eingliederung; in `posten` stehen
+ *          Unterhalt, Sold und Eingliederung mit Minus (wie gebucht)
  */
 export function bilanzReich(zustand, karte, reich) {
-  const summe = { ertrag: 0, gebaeude: 0, unterhalt: 0, sold: -soldReich(zustand, reich) };
+  const summe = { ertrag: 0, gebaeude: 0, unterhalt: 0, sold: -soldReich(zustand, reich), eingliederung: 0 };
   for (let id = 0; id < zustand.besitz.length; id++) {
     if (zustand.besitz[id] !== reich) continue;
     const grund = rechneGrund(zustand, karte, id, null);
+    const gebaeude = rechneGebaeude(zustand, karte, id, grund, null);
     summe.ertrag += grund;
-    summe.gebaeude += rechneGebaeude(zustand, karte, id, grund, null);
+    summe.gebaeude += gebaeude;
+    summe.eingliederung -= rechneAbzug(zustand, id, grund + gebaeude);
     summe.unterhalt -= ausgabenRegion(zustand, karte, id);
   }
   const posten = BUCHUNGSARTEN.filter((a) => a.regelmaessig)
     .map((a) => ({ schluessel: a.schluessel, name: a.name, betrag: summe[a.schluessel] ?? 0 }));
-  const einnahmen = summe.ertrag + summe.gebaeude;
+  // WARUM die Eingliederung bei den Einnahmen: Sie ist kein Kostenpunkt, sondern Ertrag, der noch fehlt
+  const einnahmen = summe.ertrag + summe.gebaeude + summe.eingliederung;
   const ausgaben = -summe.unterhalt - summe.sold;
   return { einnahmen, ausgaben, saldo: einnahmen - ausgaben, posten };
 }
