@@ -9,6 +9,7 @@
  *           Meldungen über melde()
  * LIEFERT:  belagererVon(zustand, karte, region) → Heer | undefined
  *           belagerungen(zustand, karte) → [{ region, reich, heer }] gefallene Burgen (Region aufsteigend)
+ *           hebeAuf(zustand, karte) — Belagerungen ohne Belagerer aufheben (auch nach der Desertion)
  * REGEL:    Protokoll Runde 6, Entscheidungen 1 und 4. holdings[r].belagerung = { reich, startTag, fertigTag }, eine je
  *           Burg; Dauer bei Beginn fest (belagerungsDauer in krieg.js). Ziehen die Belagerer ab, endet der Krieg oder
  *           verlieren sie eine Schlacht, endet die Belagerung (BELAGERUNG_AUF). Am fertigTag stürmen sie gegen die
@@ -65,7 +66,35 @@ function stuerme(zustand, karte, region, heer) {
 }
 
 /**
+ * Der Belagerer dieser Burg; läuft eine Belagerung ohne ihn (abgezogen, aufgelöst, desertiert), endet sie hier
+ * (BELAGERUNG_AUF). @returns {import('./heere.js').Heer|undefined}
+ */
+function belagererOderAufheben(zustand, karte, region) {
+  const holding = zustand.holdings[region];
+  const heer = belagererVon(zustand, karte, region);
+  if (holding.belagerung && !heer) {
+    melde(zustand, 'BELAGERUNG_AUF', { region, reich: holding.belagerung.reich });
+    holding.belagerung = null;
+  }
+  return heer;
+}
+
+/**
+ * Hebt jede Belagerung auf, deren Belagerer fehlt (Regionen in ID-Reihenfolge). Zieht keinen Zufall.
+ * WARUM eigene Funktion: tick.js ruft sie auch nach desertiere — löst die Desertion den Belagerer auf, stünde sonst bis
+ * zum nächsten Tag „Belagert von … 0 Mann“ (Runde 7, Entscheidung 3).
+ * @param {import('./zustand.js').Zustand} zustand wird verändert
+ * @param {import('./karte/erzeugen.js').Karte} karte
+ */
+export function hebeAuf(zustand, karte) {
+  for (let region = 0; region < zustand.holdings.length; region++) {
+    if (zustand.holdings[region].belagerung) belagererOderAufheben(zustand, karte, region);
+  }
+}
+
+/**
  * Tagessystem aller Belagerungen (Regionen in ID-Reihenfolge → feste Zufallsfolge beim Sturm).
+ * Reihenfolge je Region: aufheben → Sturm → beginnen.
  * @param {import('./zustand.js').Zustand} zustand wird verändert
  * @param {import('./karte/erzeugen.js').Karte} karte
  * @returns {{ region: number, reich: number, heer: number }[]} gefallene Burgen; besitz.js nimmt sie ein
@@ -74,13 +103,11 @@ export function belagerungen(zustand, karte) {
   const gefallen = [];
   for (let region = 0; region < zustand.holdings.length; region++) {
     const holding = zustand.holdings[region];
-    const heer = belagererVon(zustand, karte, region);
-    if (holding.belagerung && !heer) {
-      melde(zustand, 'BELAGERUNG_AUF', { region, reich: holding.belagerung.reich });
-      holding.belagerung = null;
-    } else if (holding.belagerung && heer && zustand.tag >= holding.belagerung.fertigTag) {
+    const heer = belagererOderAufheben(zustand, karte, region);
+    if (!heer) continue;
+    if (holding.belagerung && zustand.tag >= holding.belagerung.fertigTag) {
       if (stuerme(zustand, karte, region, heer)) gefallen.push({ region, reich: heer.reich, heer: heer.id });
-    } else if (!holding.belagerung && heer) {
+    } else if (!holding.belagerung) {
       const fertigTag = zustand.tag + belagerungsDauer(zustand, region);
       holding.belagerung = { reich: heer.reich, startTag: zustand.tag, fertigTag };
       melde(zustand, 'BELAGERUNG', { region, reich: heer.reich, verteidiger: zustand.besitz[region], heer: heer.id, fertigTag });
