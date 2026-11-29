@@ -19,6 +19,7 @@ import { availableParallelism } from 'node:os';
 import { LAUFZEIT_GRENZEN, laufzeitBefunde, sekundenText } from '../tools/laufzeit.mjs';
 
 const DATEIEN = [
+  'tests/belagerung-verluste.mjs',
   'tests/grafik-glaettung.mjs',
   'tests/grafik-heerkurven.mjs',
   'tests/grafik-heerweg.mjs',
@@ -36,6 +37,7 @@ const DATEIEN = [
   'tests/kern.mjs',
   'tests/krieg-belagerung.mjs',
   'tests/krieg-erreichbar.mjs',
+  'tests/krieg-meldungen.mjs',
   'tests/krieg.mjs',
   'tests/krieglanglauf.mjs',
   'tests/kriegslauf.mjs',
