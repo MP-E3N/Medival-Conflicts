@@ -94,7 +94,7 @@ export function erstelleKrieg(eltern, karte, aktionen) {
     setzeKlasse(knopf, 'gesperrt', g !== null);
     const ruhe = `danach ${tageText(KRIEG.waffenruheTage)} Waffenruhe`;
     setzeTitel(knopf, art === 'krieg'
-      ? `Zweimal klicken. Frieden geht frühestens nach ${tageText(KRIEG.friedenAbTage)}, ${ruhe}`
+      ? `Zweimal klicken. Frieden geht erst ${tageText(KRIEG.friedenAbTage)} nach Kriegsbeginn, ${ruhe}`
       : art === 'frieden' ? `Der Gegner nimmt an. Jeder behält, was er hat; ${ruhe}` : '');
     schreibeKnopf();
     // Waffenruhe: der Grund („Waffenruhe: noch 300 Tage“) sagte nur dasselbe wie die Zeile → nur im Tooltip.
