@@ -4,13 +4,14 @@
  * ZWECK:  punktAufWeg/wegLaenge (Ränder, Weglänge 0, Klemmung, Versatz im Puffer), stellplatz ab Rang 4,
  *         staerkeStufe genau an den Schwellen, strahlZuSaeule (Treffer, daneben, Klemmung, hinter der Kamera,
  *         senkrechter Strahl stetig), Übergang beim Umlenken (uebergangsArt je Fall, uebergangsFaktor),
- *         verdeckt (Grenze bei VERDECKT_RADIEN, Grat davor, frei von oben, Strahl ohne Boden).
+ *         verdeckt (Grenze bei VERDECKT_RADIEN, Grat davor, frei von oben, Strahl ohne Boden),
+ *         tagesAnteilGlatt (Ränder, gleiches Tempo = linear, Anlaufen/Bremsen, monoton, Tempo an der Grenze).
  * REGEL:  Erwartete Werte von Hand gerechnet (3-4-5-Dreiecke), nicht mit derselben Formel nachgerechnet.
  * DEBUG:  `node tests/grafik-heerweg.mjs`
  */
 import {
   STAERKE_SCHWELLEN, STELLPLAETZE, staerkeStufe, stellplatz, wegLaenge, punktAufWeg, strahlZuSaeule,
-  UEBERGANG, uebergangsArt, uebergangsFaktor, VERDECKT_RADIEN, verdeckt,
+  UEBERGANG, uebergangsArt, uebergangsFaktor, VERDECKT_RADIEN, verdeckt, tagesAnteilGlatt,
 } from '../src/grafik/heerweg.js';
 import { erstelleHoehenfeld, SOCKEL } from '../src/grafik/hoehe.js';
 import { pruefe, bericht } from './hilfen.mjs';
@@ -131,5 +132,23 @@ pruefe('verdeckt: Grat (35 km) zwischen Kamera und Figur → verdeckt', verdeckt
 pruefe('verdeckt: dieselbe Figur von oben gesehen → frei',
   !verdeckt(feld, { x: 50, y: 60, z: 30 }, norm(0, SOCKEL + 1 - 60, -30), Math.sqrt((SOCKEL + 1 - 60) ** 2 + 30 ** 2), R, boden));
 pruefe('verdeckt: Strahl nach oben trifft keinen Boden → nicht verdeckt', !verdeckt(feld, oben, { x: 0, y: 1, z: 0 }, 5, R, boden));
+
+// ── tagesAnteilGlatt ─────
+const tg = tagesAnteilGlatt;
+pruefe('glatt: Ränder 0 und 1', tg(0, 5, 20, 40) === 0 && Math.abs(tg(1, 5, 20, 40) - 1) < 1e-12);
+pruefe('glatt: gleiche Tage = linear', Math.abs(tg(0.3, 25, 25, 25) - 0.3) < 1e-12);
+pruefe('glatt: Abmarsch läuft an (Tempo am Anfang 0)', tg(0.01, 0, 25, 25) < 0.001);
+pruefe('glatt: Ankunft bremst (Tempo am Ende 0)', 1 - tg(0.99, 25, 25, 0) < 0.001);
+let mono = true;
+for (const [g, h, m] of [[0, 25, 0], [25, 1, 25], [1, 25, 1], [8.3, 25, 25], [-1, 10, -1]]) {
+  for (let k = 1; k <= 100; k++) if (tg(k / 100, g, h, m) < tg((k - 1) / 100, g, h, m) - 1e-12) mono = false;
+}
+pruefe('glatt: monoton auch bei Faktor 25 zwischen den Tagen', mono);
+// Tempo (km je Tag) am Tagesende heute = am Tagesanfang morgen: harmonisches Mittel 2·25·10/35 = 14,29
+const e = 1e-6;
+const ende = (1 - tg(1 - e, 25, 25, 10)) * 25 / e;
+const anfang = tg(e, 25, 10, 4) * 10 / e;
+pruefe('glatt: Tempo an der Tagesgrenze stetig (14,29 km/Tag)', Math.abs(ende - 14.2857) < 0.01 && Math.abs(anfang - 14.2857) < 0.01, `${ende.toFixed(3)} / ${anfang.toFixed(3)}`);
+pruefe('glatt: Länge 0 → Anteil unverändert', tg(0.4, 5, 0, 5) === 0.4);
 
 bericht('grafik-heerweg');

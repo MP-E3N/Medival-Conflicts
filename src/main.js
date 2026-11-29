@@ -41,12 +41,14 @@ const lauf = { pause: true, tempo: 1, auswahl: -1, rest: 0 };
 /**
  * Was das HUD je Bild anzeigen soll (PROJEKT.md §9 „Oberfläche“). Ein Objekt, wird wiederverwendet.
  * heer = gewähltes Heer, heerUeber = Heer unter der Maus, marsch = Marsch-Hinweis zur Zielzelle unter der Maus
- * ({ zelle, region, zielHolding, tage, grund, anhaengen }, heerauswahl.js),
+ * ({ zelle, region, zielHolding, tage, grund, anhaengen, anzahl }, heerauswahl.js),
+ * heere = alle gewählten Heere (heer = das erste), teilung = Mann für den nächsten Rechtsklick (0 = ganzes Heer),
+ * rahmen = laufender Auswahlrahmen in Bildpunkten oder null,
  * befehle = Zähler erfolgreicher Spielerbefehle (auch per Rechtsklick) → das HUD holt dann seine Zahlen neu.
  */
 const anzeige = {
   auswahl: -1, ueber: -1, zelle: -1, tempo: 1, pause: true, modus: 'politisch', mausPx: null, zieht: false,
-  heer: -1, heerUeber: -1, marsch: null, befehle: 0,
+  heer: -1, heere: /** @type {readonly number[]} */ ([]), teilung: 0, rahmen: null, heerUeber: -1, marsch: null, befehle: 0,
 };
 
 /** Spieltag, für den Kartenwerte und Heere zuletzt an die Ansicht gingen (−1 = neu setzen). */
@@ -85,6 +87,7 @@ const hud = erstelleHud(/** @type {HTMLElement} */ (document.getElementById('hud
   bauen: (region, gebaeude) => spielerBefehl({ art: 'BAUEN', reich: zustand.spieler, region, gebaeude }),
   ausbilden: (region, anzahl) => spielerBefehl({ art: 'AUSBILDEN', reich: zustand.spieler, region, anzahl }),
   waehleHeer: (id) => waehleHeer(id),
+  teilung: (anzahl) => heerauswahl.setzeTeilung(anzahl),
   reichWaehlen: (reich) => {
     const ergebnis = spielerBefehl({ art: 'REICH_WAEHLEN', reich });
     if (ergebnis.ok) zurHauptstadt();
@@ -141,10 +144,23 @@ function linksklick(x, y) {
   else waehleRegion(regionUnter(x, y));
 }
 
-/** Rechtsklick ohne Ziehen: Marschbefehl für das gewählte Heer; mit Strg wird der Punkt als Wegpunkt angehängt. */
+/**
+ * Rechtsklick ohne Ziehen: ein Marschbefehl je gewähltem Heer (jeder für sich; ein Heer, das schon dort steht, bleibt
+ * einfach stehen); mit Strg wird der Punkt als Wegpunkt angehängt.
+ */
 function rechtsklick(x, y, strg) {
-  const b = heerauswahl.befehlFuer(zielZelleUnter(x, y, heerUnter(x, y)), strg);
-  if (b) spielerBefehl(b);
+  for (const b of heerauswahl.befehleFuer(zielZelleUnter(x, y, heerUnter(x, y)), strg)) {
+    heerauswahl.nachBefehl(b, spielerBefehl(b));
+  }
+}
+
+/** Losgelassener Auswahlrahmen: alle eigenen Heere darin wählen (Umschalt = hinzufügen). */
+function rahmenWaehlen(r) {
+  const ids = ansicht.heereImRechteck(grafik.camera, r)
+    .filter((id) => heerNachId(zustand, id)?.reich === zustand.spieler);
+  if (!ids.length && r.umschalt) return;
+  heerauswahl.waehleListe(ids, r.umschalt);
+  if (ids.length) lauf.auswahl = -1;
 }
 
 // ── Tasten mit Einmal-Wirkung (Tabelle: src/ui/tasten.js) ─────
@@ -173,9 +189,10 @@ function uhr(dt) {
 
 /**
  * Bringt Ansicht und HUD auf den Stand und zeichnet ein Bild. Auch von den Testhilfen benutzt.
- * @param {{ maus: {x:number,y:number}|null, mausPx: {x:number,y:number}|null, zieht: boolean, strg?: boolean }} [e]
+ * @param {{ maus: {x:number,y:number}|null, mausPx: {x:number,y:number}|null, zieht: boolean, strg?: boolean,
+ *   rahmen?: { x0: number, y0: number, x1: number, y1: number } | null }} [e]
  */
-function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false, strg: false }) {
+function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false, strg: false, rahmen: null }) {
   const zelle = e.maus && !e.zieht ? zelleUnter(e.maus.x, e.maus.y) : -1;
   const ueber = zelle < 0 ? -1 : karte.region[zelle];
   const heerUeber = e.maus && !e.zieht ? heerUnter(e.maus.x, e.maus.y) : -1;
@@ -199,7 +216,8 @@ function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false, strg
   Object.assign(anzeige, {
     auswahl: lauf.auswahl, ueber, zelle, tempo: lauf.tempo, pause: lauf.pause,
     modus: ansicht.modus(), mausPx: e.mausPx, zieht: e.zieht,
-    heer: heerauswahl.gewaehlt, heerUeber, marsch,
+    heer: heerauswahl.gewaehlt, heere: heerauswahl.heere, teilung: heerauswahl.teilung, rahmen: e.rahmen ?? null,
+    heerUeber, marsch,
   });
   hud.aktualisiere(zustand, anzeige);
   // tagesAnteil = lauf.rest (0..1): wie weit der laufende Spieltag fortgeschritten ist → Heere gleiten.
@@ -216,16 +234,19 @@ let letzteZeit = performance.now();
 function bild(jetzt) {
   // WARUM zwei Kappen: Bei niedriger Bildrate (z. B. verdecktes Fenster, ~2 Bilder/s) soll die Spielzeit trotzdem
   // im richtigen Tempo laufen; die Kamera dagegen soll nach einem Ruckler nicht springen (Runde 1, Spieltest).
+  // WARUM zuerst das nächste Bild anmelden: Eine Ausnahme weiter unten (z. B. im HUD) hielt sonst die ganze Schleife
+  // an — das Spiel fror ein (Runde 4). So steht der Fehler in der Konsole, das Spiel läuft weiter.
+  requestAnimationFrame(bild);
   const dtRoh = (jetzt - letzteZeit) / 1000;
   letzteZeit = jetzt;
   const e = eingabe.lese();
   for (const code of e.tasten) tasteAusfuehren(code);
   for (const k of e.klicks) linksklick(k.x, k.y);
+  for (const r of e.rahmenAuswahl) rahmenWaehlen(r);
   for (const k of e.rechtsklicks) rechtsklick(k.x, k.y, k.strg);
   kamera.update(Math.min(KAMERA_DT_MAX, dtRoh), e);
   uhr(Math.min(UHR_DT_MAX, dtRoh));
   anzeigeAktualisieren(e);
-  requestAnimationFrame(bild);
 }
 // WARUM sofort ein Bild: Bei gedrosseltem requestAnimationFrame (verdecktes Fenster) wären Leiste und Gold sonst
 // bis zum ersten Bild leer (Runde 2, Oberfläche).

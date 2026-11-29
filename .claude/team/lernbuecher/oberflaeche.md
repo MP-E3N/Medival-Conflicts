@@ -71,3 +71,14 @@
   - Bei jeder Höhenmessung die Zeilen je Element zählen (Höhe ÷ Zeilenhöhe), dann fällt ein Umbruch um 4 px auf.
   - Texte über ALLE Namen messen (unsichtbares `nowrap`-Stück) statt mit Beispielen.
   - Bei verborgener Vorschau: `resize_window` auf eine feste Größe und `spiel.anzeigeAktualisieren({ maus, mausPx, zieht, strg })` direkt aufrufen. Ein echtes `PointerEvent` mit `ctrlKey` auf `#leinwand` plus Screenshot zeichnet ein Bild über die echte Eingabe.
+
+### 2026-11-29 · Runde 5 · Rahmen, mehrere Heere, Abteilen
+- **Beobachtung:** Die Bedienzeile „Rechtsklick: alle marschieren · Strg: Wegpunkt“ brach um (47 px statt 27). Die Abteilen-Zeile lief bei „12.300 Mann“ 7 px über (273/266). Mit der Anzahl davor waren 5 von 400 Zeiger-Hinweisen breiter als 320 px. In der Heer-Liste werden 53 von 400 Ort-Texten mit „…“ gekürzt (längster „nach Niederlothringen · 113 Tage“, 204 px bei 160 px Platz). Die Verdrahtung entstand parallel, `aktionen.teilung` fehlte im Test.
+- **Ursache:** Jede Zusatzsilbe in einer Zeile mit fester Breite kostet eine ganze Zeile. Feste Spalten in der Liste halten die Zeilen bündig, lassen langen Namen aber wenig Platz.
+- **Änderung:**
+  - `abteilen.js` (Zeile, reine `naechsteTeilung` mit Node-Test), `heerliste.js` (Zeilen-Vorrat, wächst nur), `rahmen.js` (ein Kasten, nur left/top/width/height).
+  - `heerfenster.js` vergleicht die Heer-Liste mit einer eigenen Kopie. `hud.js` fällt ohne `anzeige.heere` auf `[anzeige.heer]` zurück.
+  - Bedienzeile „Rechtsklick: alle los · Strg: Wegpunkt“, Abstände der Abteilen-Zeile −7 px, Zeiger 340 px breit (`RAND_RECHTS` 360), Anzahl davor nur ohne Grund.
+  - Neue Hilfezeile „Linksklick ziehen · Heere im Rahmen wählen (Umschalt: hinzufügen)“.
+- **Messung:** 12 dauerhafte Teile. Heer-Fenster mit 5 Heeren 231 px, 1 Heer mit Abteilen 192 px. Abteilen-Zeile 30 px, einzeilig bis „12.300 Mann“. 0 DOM-Änderungen in 120 Bildern Stillstand, 0 in 60 Bildern mit stehendem Rahmen, 1 Änderung beim Verschieben. Zeiger: 400 Fälle mit Anzahl, keiner über 340 px. Bei 520 × 700 deckt das Fenster den Filter nicht zu. Klick auf eine Zeile wählt genau dieses Heer. Konsole leer.
+- **Lehre:** Wenn die Verdrahtung parallel entsteht, die Anzeige über eine Hülle um `spiel.hud.aktualisiere` testen (`Object.assign({}, a, test)`). Main ruft die Methode am selben Objekt auf, also wirkt die Hülle auch im laufenden Bild. Vite lädt nach jeder Änderung an einer JS-Datei die Seite neu, deshalb die Hülle in jedem Prüfschritt neu anlegen.

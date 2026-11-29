@@ -3,7 +3,7 @@
  *
  * ZWECK:   Geometrien aus Grundkörpern und die Meshes dazu, einmal gebaut. heere.js setzt die Instanzen.
  * LIEFERT: figurGeometrie(), bannerGeometrie(), ringGeometrie(), heerTeile(kapazitaet) → { gruppe, figuren, banner,
- *          ring, entsorge() } (2 InstancedMesh + Ring = 3 Draw-Calls), MASSE (Maße in Figur-Einheiten)
+ *          ringe, entsorge() } (3 InstancedMesh = 3 Draw-Calls), MASSE (Maße in Figur-Einheiten)
  * REGEL:   1 Figur-Einheit = 1 Burgbreite (holdings.js) × FIGUR_ANTEIL. Fuß bei y = 0, Sockel reicht etwas tiefer
  *          (am Hang schwebt nichts). Das Banner hängt mit der Oberkante bei y = 0 und ist 1 Einheit hoch: heere.js
  *          setzt es auf die Stange und streckt es je Stärke-Stufe nur in y.
@@ -73,9 +73,10 @@ export function ringGeometrie() {
 }
 
 /**
- * Meshes der Heere: Figuren und Banner (je `kapazitaet` Instanzen) und der Auswahl-Ring, in einer Gruppe.
+ * Meshes der Heere: Figuren, Banner und Auswahl-Ringe (je `kapazitaet` Instanzen), in einer Gruppe.
+ * WARUM Ringe als InstancedMesh: Mit der Rahmenauswahl (Runde 5) sind mehrere Heere gewählt — weiter 1 Draw-Call.
  * @param {number} kapazitaet @returns {{ gruppe: THREE.Group, figuren: THREE.InstancedMesh,
- *   banner: THREE.InstancedMesh, ring: THREE.Mesh, entsorge: () => void }}
+ *   banner: THREE.InstancedMesh, ringe: THREE.InstancedMesh, entsorge: () => void }}
  */
 export function heerTeile(kapazitaet) {
   const figurGeo = figurGeometrie();
@@ -88,24 +89,23 @@ export function heerTeile(kapazitaet) {
   const ringMaterial = new THREE.MeshBasicMaterial({ color: RING_FARBE, depthTest: false, depthWrite: false });
   const figuren = new THREE.InstancedMesh(figurGeo, figurMaterial, kapazitaet);
   const banner = new THREE.InstancedMesh(bannerGeo, bannerMaterial, kapazitaet);
-  const ring = new THREE.Mesh(ringGeo, ringMaterial);
-  for (const m of [figuren, banner]) {
+  const ringe = new THREE.InstancedMesh(ringGeo, ringMaterial, kapazitaet);
+  for (const m of [figuren, banner, ringe]) {
     m.frustumCulled = false; // WARUM: Hüllkugel der Instanzen ändert sich mit Lage und Maßstab
     m.renderOrder = REIHENFOLGE_MODELLE;
     m.count = 0;
     m.visible = false;
   }
-  ring.renderOrder = RING_REIHENFOLGE;
-  ring.visible = false;
+  ringe.renderOrder = RING_REIHENFOLGE;
   const gruppe = new THREE.Group();
   gruppe.name = 'heere';
-  gruppe.add(figuren, banner, ring);
+  gruppe.add(figuren, banner, ringe);
   return {
-    gruppe, figuren, banner, ring,
+    gruppe, figuren, banner, ringe,
     entsorge() {
       figurGeo.dispose(); bannerGeo.dispose(); ringGeo.dispose();
       figurMaterial.dispose(); bannerMaterial.dispose(); ringMaterial.dispose();
-      figuren.dispose(); banner.dispose();
+      figuren.dispose(); banner.dispose(); ringe.dispose();
     },
   };
 }

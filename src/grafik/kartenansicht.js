@@ -5,16 +5,19 @@
  * ZWECK:   Einziger Einstieg der Grafik für main.js. Die Teile stehen in eigenen Dateien; hier werden sie
  *          gebaut, in die Szene gehängt und hinter der Schnittstelle aus PROJEKT.md §9 „Grafik“ verbunden.
  * LIEFERT: erstelleKartenansicht(scene, karte, leinwand?) → { setzeModus, modus, setzeWerte, aktualisiere, markiere,
- *          waehle, setzeHeere, waehleHeer, heerUnter, holdingUnter, zeigeRoute, zeigeVorschau, hoeheBei, punktUnter,
- *          zelleUnter, vorBild } (+ Debug: teile, info(), heerLage(id), entsorge())
+ *          waehle, setzeHeere, waehleHeere, waehleHeer, heerUnter, heereImRechteck, holdingUnter, zeigeRoute,
+ *          zeigeVorschau, hoeheBei, punktUnter, zelleUnter, vorBild } (+ Debug: teile, info(), heerLage(id), entsorge())
  * LIEST:   karte (unveränderlich), besitz[] und Heer-Liste aus dem Spielstand bzw. den Abfragen (nur lesen)
  * REGEL:   Schreibt nie in Karte oder Spielstand. Hover/Auswahl ändern nur Uniforms, ein Besitzwechsel nur
  *          die Farbtabelle (256 Texel), Bannerfarben und Reichsschilder — nie das Relief.
  *          Draw-Calls: Meer, Relief, Burgen, Banner = 4 (Grenzen zeichnet der Relief-Shader mit); mit Heeren
- *          + Figuren, Heer-Banner, Auswahl-Ring, Route, Vorschau, Wegmarken = höchstens 10.
- * WARUM Bildmaße hier: km je Bildpunkt (Picking-Mindestradien) und die Linienauflösung brauchen dieselbe Bildgröße —
- *          EINE Messung je Bild statt dreimal `window.*` (Pflege Runde 4).
- * DEBUG:   spiel.ansicht.info() → sichtbare Schilder, Höhe, Heere, Übergänge, Marker; spiel.ansicht.entsorge().
+ *          + Figuren, Heer-Banner, Auswahl-Ringe, Route, Vorschau, Wegmarken = höchstens 10 (Rot je Stück über
+ *          Vertexfarben, kein eigener Draw-Call).
+ *          Runde 5, Entscheidung 2: Route und Figur benutzen dieselbe geglättete Kurve je Heer (heerkurven.js);
+ *          die Vorschau bekommt Zellen und wird hier geglättet (glaettung.js).
+ * WARUM Bildmaße hier: km je Bildpunkt (Picking-Mindestradien), Linienauflösung und Rahmenauswahl brauchen dieselbe
+ *          Bildgröße — EINE Messung je Bild statt dreimal `window.*` (Pflege Runde 4).
+ * DEBUG:   spiel.ansicht.info() → sichtbare Schilder, Höhe, Heere, Übergänge, Kurven, Marker; spiel.ansicht.entsorge().
  */
 import { erstelleHoehenfeld, hoeheBei, strahlTreffer, zelleAmPunkt } from './hoehe.js';
 import { erstelleFaerbung } from './faerbung.js';
@@ -25,6 +28,9 @@ import { erstelleSchilder } from './schilder.js';
 import { erstelleHeere } from './heere.js';
 import { erstelleRoute } from './route.js';
 import { erstelleWegmarken } from './wegmarken.js';
+import { erstelleHeerkurven, kurveAb } from './heerkurven.js';
+import { glaetteZellpfad } from './glaettung.js';
+import { reichDesPfads } from './kurve.js';
 
 /**
  * @param {import('three').Scene} scene
@@ -56,6 +62,17 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
     schilder.setzeBesitz(besitz);
   }
   besitzSetzen(karte.regionen.map((r) => r.reich));
+  const kurven = erstelleHeerkurven(karte, () => besitz);
+  /** Heer, dessen Route gezeigt wird (−1 = keine) */
+  let routeHeer = -1;
+
+  /** Route von routeHeer neu schreiben — nach zeigeRoute und nach jedem setzeHeere (die Linie beginnt bei s0). */
+  function routeSchreiben() {
+    const r = routeHeer >= 0 ? kurven.routenPunkte(routeHeer) : null;
+    const da = !!r && r.punkte.length >= 4;
+    route.zeige(da ? r.punkte : null, da ? r.rot : null);
+    marken.setzeRoute(da ? r.punkte : null, da ? r.halte : null);
+  }
 
   /** Treffer-Vorlage für zelleUnter (kein neues Objekt je Aufruf) */
   const treffer = { x: 0, y: 0, z: 0 };
@@ -91,34 +108,55 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
     /** @param {number} id gewählte Region, −1 = keine */
     waehle: (id) => faerbung.waehle(id),
     /**
-     * Heere zeichnen — täglich und nach Befehlen, nie je Bild (Liste aus heereAnsicht der Sim).
-     * @param {{ id: number, reich: number, staerke: number, region: number, weg: number[] }[]} liste
+     * Heere zeichnen — täglich und nach Befehlen, nie je Bild (Liste aus heereAnsicht der Sim, mit pfad/s0/s1/s2/halte).
+     * Die gezeigte Route (zeigeRoute) wird dabei mit erneuert.
+     * @param {{ id: number, reich: number, staerke: number, region: number, weg: number[], pfad: number[]|null,
+     *   s0: number, s1: number, s2: number, halte: number[] }[]} liste
      * @param {number} [tag] zustand.tag — damit gleitet ein umgelenktes Heer bis Tagesende auf den neuen Weg
-     *        (ohne Tag springt es wie in Runde 3)
      */
-    setzeHeere: (liste, tag) => heere.setze(liste, tag),
-    /** @param {number} id gewähltes Heer (weißer Ring), −1 = keins */
-    waehleHeer: (id) => heere.waehle(id),
+    setzeHeere(liste, tag) {
+      kurven.setze(liste);
+      heere.setze(liste, tag, kurven);
+      if (routeHeer >= 0) routeSchreiben();
+    },
+    /** @param {ArrayLike<number>} ids gewählte Heere (je ein weißer Ring), leer = keins */
+    waehleHeere: (ids) => heere.waehle(ids),
+    /** Kurzform für ein Heer. @param {number} id gewähltes Heer, −1 = keins */
+    waehleHeer: (id) => heere.waehle(id >= 0 ? [id] : []),
     /** @param {import('three').Ray} strahl @returns {number} Heer-ID unter dem Strahl oder −1 */
     heerUnter: (strahl) => heere.unter(strahl),
+    /**
+     * Heere im Rahmen (CSS-Bildpunkte wie die Maus, Ursprung oben links) — eigene filtert der Aufrufer.
+     * @param {import('three').PerspectiveCamera} camera
+     * @param {{ x0: number, y0: number, x1: number, y1: number }} rechteck @returns {number[]} Heer-IDs
+     */
+    heereImRechteck: (camera, rechteck) => heere.imRechteck(camera, rechteck),
     /** @param {import('three').Ray} strahl @returns {number} Region, deren Burg unter dem Strahl liegt, oder −1 */
     holdingUnter: (strahl) => holdings.unter(strahl, bild.kmJePx),
     /**
-     * Marschroute zeigen (Weltpunkte x, z, … in km; das Ziel ist der letzte Punkt) oder mit null ausblenden —
-     * nur bei Routenwechsel aufrufen. `wegpunkte` = Weltpunkte der Zwischenhalte (ohne Ziel) → kleine Marker.
-     * Die Vorschau zeigt zeigeVorschau() daneben (der Alias `true` aus Runde 4 ist entfernt).
-     * @param {ArrayLike<number> | null} punkte
-     * @param {{ wegpunkte?: ArrayLike<number> | null }} [optionen]
+     * Marschroute eines Heers zeigen (die gemerkte Kurve ab seinem Stand bei Tagesbeginn, Marken an den offenen
+     * Halten und am Ziel) oder mit −1 ausblenden — nur bei Wechsel aufrufen; setzeHeere erneuert sie täglich.
+     * @param {number} heerId
      */
-    zeigeRoute(punkte, optionen) {
-      route.zeige(punkte);
-      marken.setzeRoute(punkte, optionen?.wegpunkte ?? null);
+    zeigeRoute(heerId) {
+      routeHeer = heerId >= 0 ? heerId : -1;
+      routeSchreiben();
     },
     /**
-     * Vorschau am Mauszeiger (blass, gleichzeitig mit der Route) oder null — nur bei Wechsel aufrufen.
-     * @param {ArrayLike<number> | null} punkte Weltpunkte x, z, … in km
+     * Vorschau am Mauszeiger (blass, gleichzeitig mit der Route) oder null — nur bei Wechsel aufrufen (gedrosselt).
+     * Die Grafik glättet und färbt selbst (Runde 5, Entscheidung 2).
+     * @param {ArrayLike<number> | null} zellen Zellpfad der neuen Etappe (marschVorschau().pfad)
      */
-    zeigeVorschau(punkte) { vorschau.zeige(punkte); marken.setzeVorschau(punkte); },
+    zeigeVorschau(zellen) {
+      let punkte = null;
+      let rot = null;
+      if (zellen && zellen.length >= 2) {
+        const k = glaetteZellpfad(karte, besitz, reichDesPfads(karte, besitz, zellen), zellen);
+        ({ punkte, rot } = kurveAb(karte, k, 0, []));
+      }
+      vorschau.zeige(punkte, rot);
+      marken.setzeVorschau(punkte);
+    },
     /** Sichtbare Oberfläche (Land: Relief, sonst Meeresspiegel) in km — exakt wie das Bild. */
     hoeheBei: (x, z) => hoeheBei(feld, x, z),
     /**
@@ -136,12 +174,14 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
       return zelleAmPunkt(feld, karte, treffer.x, treffer.z);
     },
     /**
-     * Einmal je Bild vor dem Zeichnen: Bildmaße, Linienbreite, Burg-, Figur- und Markergröße, Schilder, Gleiten.
+     * Einmal je Bild vor dem Zeichnen: Bildmaße, Linienbreite, Burg-, Figur- und Markergröße, Schilder, Gleiten;
+     * fehlende Kurven im Budget nachrechnen (nur am Anfang, heerkurven.nachholen).
      * @param {import('three').PerspectiveCamera} camera @param {number} abstand km
      * @param {number} [tagesAnteil] 0..1 seit dem letzten Spieltag (main.js: lauf.rest)
      */
     vorBild(camera, abstand, tagesAnteil = 0) {
       bildMessen(camera);
+      kurven.nachholen();
       faerbung.setzeZoom(abstand);
       holdings.vorBild(abstand);
       schilder.vorBild(camera, abstand, bild);
@@ -155,7 +195,8 @@ export function erstelleKartenansicht(scene, karte, leinwand = null) {
     /** Debug: Kennzahlen der Darstellung */
     info: () => ({
       schilder: schilder.sichtbar(), holdings: holdings.orte.length, reliefMax: +feld.max.toFixed(2),
-      ...heere.info(), routenStuecke: route.stuecke(), vorschauStuecke: vorschau.stuecke(), marker: marken.anzahl(),
+      ...heere.info(), kurven: kurven.info(), routenStuecke: route.stuecke(), routeRot: route.roteStuecke(),
+      vorschauStuecke: vorschau.stuecke(), vorschauRot: vorschau.roteStuecke(), marker: marken.anzahl(),
     }),
     /** Debug/Ersetzen: alles aus der Szene nehmen und GPU-Speicher freigeben. */
     entsorge() {

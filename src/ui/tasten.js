@@ -30,6 +30,8 @@ export const TASTEN = Object.freeze({
   ZIEHEN: taste([], 'Rechte / mittlere Maus ziehen', 'Karte verschieben', 'ziehen'),
   ZOOM: taste([], 'Mausrad', 'Zoomen', 'zoom'),
   WAEHLEN: taste([], 'Linksklick', 'Region oder Heer wählen', 'waehlen'),
+  // Links-Ziehen ab 5 px = Rahmen (eingabe.js), Umschalt beim Loslassen = zur Auswahl hinzu (Runde 5, Entscheidung 3).
+  RAHMEN: taste([], 'Linksklick ziehen', 'Heere im Rahmen wählen (Umschalt: hinzufügen)', 'rahmen'),
   // Rechtsklick ohne Ziehen (main.js, ab 5 px ist es Ziehen = Kamera). Steht auch im Heer-Fenster (heerfenster.js).
   MARSCHIEREN: taste([], RECHTSKLICK, 'Heer marschieren lassen', 'marschieren'),
   // Strg beim Loslassen gehalten → Punkt wird an den laufenden Marsch angehängt (Runde 4, Entscheidung 3).
@@ -49,7 +51,7 @@ export const TEMPO_TASTEN = Object.freeze(TEMPI.map((t, i) => taste([`Digit${i +
 
 /** Reihenfolge in der Hilfe (wie PROJEKT.md §6). */
 export const TASTEN_LISTE = Object.freeze([
-  TASTEN.VERSCHIEBEN, TASTEN.ZIEHEN, TASTEN.ZOOM, TASTEN.WAEHLEN, TASTEN.MARSCHIEREN, TASTEN.WEGPUNKT, TASTEN.ESC,
+  TASTEN.VERSCHIEBEN, TASTEN.ZIEHEN, TASTEN.ZOOM, TASTEN.WAEHLEN, TASTEN.RAHMEN, TASTEN.MARSCHIEREN, TASTEN.WEGPUNKT, TASTEN.ESC,
   TASTEN.PAUSE, ...TEMPO_TASTEN, TASTEN.FILTER_REICHE, TASTEN.FILTER_GELAENDE, TASTEN.FILTER_EINNAHMEN, TASTEN.FILTER_AUSGABEN,
   TASTEN.HILFE,
 ]);
