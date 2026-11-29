@@ -89,3 +89,12 @@
 - **Lehre:** Neue Invarianten zuerst in einen bestehenden billigen Lauf hängen, der die Messpunkte schon hat, statt
   eine teure Vorlage zu übernehmen. Ein Verweis-Test (`===`) braucht einen Zähler, sonst ist „keine Abweichung“ bei
   0 Märschen grün.
+
+### 2026-11-29 · Runde 6 (M3 Krieg)
+- **Beobachtung:** Die alte Testkopie der Belagerungszelle in grafik-krieg traf bei 97/100 Regionen eine andere Zelle
+  als die Sim; drei Mutationen blieben grün, weil die Sim an zwei Stellen absichert.
+- **Änderung:** Tests nutzen die Regel der Sim, wo sie Eingabe sind; Invarianten aber mit eigener Test-Regel (nicht
+  `gehtFuer`, sonst zirkulär) und ein Selbsttest mit gebautem verbotenem Zustand.
+- **Messung:** 4 neue Dateien, Langlauf 1.100 Tage 0 Verstöße, 22/25 Mutationen rot, `npm test` 7,7 s.
+- **Lehre:** Invarianten nicht mit der Regel der Sim prüfen; wo die Sim doppelt absichert, Selbsttest mit verbotenem
+  Zustand statt Mutation. Gemeldete Befunde als `bekannt()` mitlaufen lassen statt still auszukommentieren.

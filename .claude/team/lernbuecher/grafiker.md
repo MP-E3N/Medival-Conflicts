@@ -104,3 +104,13 @@
   InstancedMesh → 9 Draw-Calls mit Route, GPU-Median 0,8 ms wie ohne; heereImRechteck 1,5 µs für 33 Heere
   (View-Projection einmal, Fuß projizieren). Budget 600 Pfadzellen je Bild für fehlende Kurven (start: 14 Bilder bei
   Budget 50 im Test).
+
+### 2026-11-29 · Runde 6 (M3 Krieg)
+- **Beobachtung:** Draw-Calls standen schon bei 10; Feind- und Belagerungsring mussten ohne neues Mesh kommen. Im
+  Feindesland geglättet entstanden 2.551 gerade Stücke statt 22 (eigene Regel „eigenes Land“ in der Glättung).
+- **Änderung:** Alle Ringe in EINEM InstancedMesh mit Instanzfarbe (vor dem ersten Bild angelegt); Glättung bekommt die
+  Begehbar-Maske der Sim statt `reich`, `reichDesPfads` gelöscht; Belagerer auf festem Platz neben der Burg.
+- **Messung:** 10 Draw-Calls mit allem, GPU 0,8 ms; Kriegsrouten 1,1 % gerade Stücke; Belagerer ≥ 2,49 Burgbreiten von
+  der Achse bei 150/700/5000 km.
+- **Lehre:** Ringgröße am Bild festlegen (× 1,3 verdeckte den Burgring). Instanzfarben und Float32 brauchen Toleranz im
+  Test. Zeitgrenzen in Tests messen Ausreißer nach (unter Last 7 ms statt ≤ 3).

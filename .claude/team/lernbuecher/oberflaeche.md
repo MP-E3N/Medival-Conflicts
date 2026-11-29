@@ -82,3 +82,12 @@
   - Neue Hilfezeile „Linksklick ziehen · Heere im Rahmen wählen (Umschalt: hinzufügen)“.
 - **Messung:** 12 dauerhafte Teile. Heer-Fenster mit 5 Heeren 231 px, 1 Heer mit Abteilen 192 px. Abteilen-Zeile 30 px, einzeilig bis „12.300 Mann“. 0 DOM-Änderungen in 120 Bildern Stillstand, 0 in 60 Bildern mit stehendem Rahmen, 1 Änderung beim Verschieben. Zeiger: 400 Fälle mit Anzahl, keiner über 340 px. Bei 520 × 700 deckt das Fenster den Filter nicht zu. Klick auf eine Zeile wählt genau dieses Heer. Konsole leer.
 - **Lehre:** Wenn die Verdrahtung parallel entsteht, die Anzeige über eine Hülle um `spiel.hud.aktualisiere` testen (`Object.assign({}, a, test)`). Main ruft die Methode am selben Objekt auf, also wirkt die Hülle auch im laufenden Bild. Vite lädt nach jeder Änderung an einer JS-Datei die Seite neu, deshalb die Hülle in jedem Prüfschritt neu anlegen.
+
+### 2026-11-29 · Runde 6 (M3 Krieg)
+- **Beobachtung:** Die Meldungszeile zeigte vor einer einzelnen neuen Meldung „(+1)“, wenn lange kein Bild lief; die
+  Kriegszeile brach bei „September“ um; „Anderer Bau läuft“ kostete bei laufendem Bau dreimal 18 px.
+- **Änderung:** Erst Abgelaufenes aufräumen, dann Neues zählen; Monatstexte über alle Monate gemessen; doppelte
+  Auskunft gestrichen (BAUPLATZ nur im Tooltip — Rückfrage an den Nutzer offen).
+- **Messung:** 12 Teile dauerhaft, 13 im Krieg; 0 DOM-Änderungen im Stillstand; Meldungen im Test eingefroren.
+- **Lehre:** Eine Zeile, die in Echtzeit verblasst, bekommt ihre Uhr (`jetzt`) von außen, damit der Test sie stellen
+  kann. Grenzwerte der Sim (`schutzBis >= tag`) nie in der UI nachbauen — Feld der Sim lesen.

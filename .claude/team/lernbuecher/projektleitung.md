@@ -35,3 +35,16 @@
 - Lehre: Die eigene Verdrahtung (heerauswahl.js) vor dem Merge in Node mit einer Attrappe der Ansicht prüfen (17/17) — fand dabei, dass Rouen 1200 englisch ist (Testdaten falsch, nicht der Code).
 - Lehre: Strg als Spieltaste braucht Browser-Schutz: Kürzel der Spieltasten abfangen, Strg + W nur per beforeunload (nur mit gehaltener Strg, sonst fragt jedes Vite-Neuladen).
 - Lehre: Eigene Skripte nie per PowerShell Get-Content/-replace umschreiben (Umlaute kaputt) → Edit-Werkzeug.
+
+### 2026-11-29 · Runde 6 (M3 Krieg)
+- Beobachtung: Grafik konnte parallel zur Sim bauen, weil die Schnittstelle (Entscheidung 10) vor der Bauphase
+  festgelegt war; Lead-Regeln zuerst gemergt → Spielmechanik baute von Anfang an regelkonform. → Lehre: Bei großen
+  Meilensteinen die Sim→Grafik/UI-Schnittstelle im Protokoll festschreiben, dann Grafik gleichzeitig mit der Sim starten
+  (Vorgabewerte für fehlende Felder), UI und Prüfer nach dem Sim-Merge.
+- Beobachtung: Ein Zeittest (≤ 3 ms je Route) wurde unter Last rot, während ein Experte parallel maß. → Änderung:
+  Ausreißer nachmessen. → Lehre: Zeitgrenzen in Tests immer mit Nachmessung, nie eine Einzelmessung als Maximum.
+- Beobachtung: Eine eigene Regel versteckt sich gern als Kopie in einer anderen Schicht (Glättung „eigenes Land“,
+  UI „betrifft den Spieler“, UI „schutzBis > tag“). → Lehre: In der Frühwarnung gezielt fragen „wo rechnet eine andere
+  Schicht dieselbe Regel nach?“.
+- Lehre: Im Browser-Test werden Rechtsklicks erst im nächsten Bild verarbeitet — nach einem echten Klick kurz warten,
+  bevor `spiel.takt(n)` vorspult.
