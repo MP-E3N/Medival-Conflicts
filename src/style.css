@@ -111,6 +111,31 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
   font-size: 14px; font-style: italic; color: var(--tinte-leise); cursor: help;
 }
 
+/* ── Abteilen (abteilen.js): eine Zeile, ohne Umbruch ───── */
+#heerfenster .abteilen {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; min-height: 30px;
+  margin-top: 4px; white-space: nowrap;
+}
+#heerfenster .abteilen .name { cursor: help; }
+#heerfenster .abteilen .tat { display: flex; gap: 3px; align-items: center; }
+/* WARUM feste Breite: „—“ und „1.200 Mann“ sollen die Knöpfe nicht verschieben (Klick daneben). */
+#heerfenster .abteilen .wert { min-width: 76px; text-align: center; cursor: help; }
+#hud #heerfenster button.schritt { min-width: 26px; padding: 2px 0; font-weight: bold; }
+#hud #heerfenster button.haelfte { padding: 2px 5px; }   /* knapp: „12.300 Mann“ passt noch in 266 px */
+
+/* ── Mehrere Heere (heerliste.js): je Heer eine Zeile als Knopf, Klick = nur dieses ───── */
+/* WARUM max-height: ab 6 Heeren scrollt die Liste, statt das Fenster über die Karte wachsen zu lassen. */
+#heerfenster .liste { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; max-height: 172px; overflow-y: auto; }
+#hud #heerfenster button.zeile {
+  display: grid; grid-template-columns: 84px 1fr; column-gap: 8px; align-items: center; width: 100%;
+  text-align: left; min-height: 26px; padding: 1px 6px; white-space: nowrap;
+  color: var(--tinte); background: rgba(255, 255, 255, 0.3); border-color: transparent;
+}
+#heerfenster button.zeile .ort { overflow: hidden; text-overflow: ellipsis; color: var(--tinte-leise); font-size: 14px; }
+/* Hauptheer: nach ihm richtet sich der Hinweis am Zeiger — dezent markiert, nicht in Gold (§11). */
+#hud #heerfenster button.zeile.haupt { border-left: 3px solid var(--tinte-leise); }
+#hud #heerfenster button.zeile:hover { border-color: var(--rand-dunkel); }
+
 /* ── Abschnitt Holding (holding.js) ───── */
 #regionsfenster .holding { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rand-dunkel); }
 #regionsfenster .ertrag { margin-bottom: 4px; }
@@ -131,13 +156,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
 }
 /* Knöpfe im Pergament (Bauen, Reichswahl, Heer in der Garnison, Ausbilden): hell mit Tintenrand */
 #hud #regionsfenster button.bauen, #hud #regionsfenster button.waehlen,
-#hud #regionsfenster button.heer, #hud #regionsfenster button.anzahl {
+#hud #regionsfenster button.heer, #hud #regionsfenster button.anzahl,
+#hud #heerfenster .abteilen button {
   color: var(--tinte); background: rgba(255, 255, 255, 0.45); border-color: var(--rand-dunkel); white-space: nowrap;
 }
 #hud #regionsfenster button.bauen:hover, #hud #regionsfenster button.waehlen:hover,
-#hud #regionsfenster button.heer:hover, #hud #regionsfenster button.anzahl:hover { border-color: var(--tinte); }
+#hud #regionsfenster button.heer:hover, #hud #regionsfenster button.anzahl:hover,
+#hud #heerfenster .abteilen button:hover { border-color: var(--tinte); }
 /* Gesperrt, aber klickbar (kein `disabled`): der Grund steht in der Zeile bzw. im Tooltip. */
-#hud #regionsfenster button.bauen.gesperrt, #hud #regionsfenster button.anzahl.gesperrt { opacity: 0.5; cursor: not-allowed; }
+#hud #regionsfenster button.bauen.gesperrt, #hud #regionsfenster button.anzahl.gesperrt,
+#hud #heerfenster button.schritt.gesperrt { opacity: 0.5; cursor: not-allowed; }
 #hud #regionsfenster button.waehlen { width: 100%; margin-top: 8px; font-weight: bold; }
 #regionsfenster .balken {
   display: block; width: 72px; height: 7px; border-radius: 4px; overflow: hidden;
@@ -193,13 +221,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
 #hilfe .hinweis + .hinweis { margin-top: 6px; }
 
 /* ── Kästchen am Mauszeiger (klickt nie) ───── */
-/* WARUM 320 px: Der längste Marsch-Hinweis „Niederlothringen · Höchstens 8 Wegpunkte“ ist 313 px breit (Messung
-   Runde 4 über alle Regionen × Burg/Feld/Wegpunkt/Gründe); RAND_RECHTS in zeiger.js zieht mit. */
+/* WARUM 340 px: Beim Abteilen ist „12.300 Mann · Niederlothringen · 113 Tage, Lager“ 338 px breit (Runde 5); davor
+   „Niederlothringen · Höchstens 8 Wegpunkte“ 313 px (Runde 4). RAND_RECHTS in zeiger.js zieht mit. */
 #zeiger {
-  position: absolute; left: 0; top: 0; max-width: 320px; padding: 4px 9px; white-space: nowrap;
+  position: absolute; left: 0; top: 0; max-width: 340px; padding: 4px 9px; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
   background: var(--kaestchen); border: 1px solid var(--rand-hell); border-radius: 4px;
   font-size: 14px; pointer-events: none; will-change: transform;
 }
 #zeiger .trenner { margin: 0 6px; opacity: 0.6; }
 #zeiger .farbfeld { border-color: rgba(239, 230, 210, 0.7); }
+
+/* ── Auswahlrahmen (rahmen.js): hell, dünn, durchscheinend — kein Gold/Gelb (§11), klickt nie ───── */
+#rahmen {
+  position: absolute; pointer-events: none; border: 1px solid rgba(239, 230, 210, 0.85);
+  background: rgba(239, 230, 210, 0.12); box-shadow: 0 0 0 1px rgba(28, 24, 18, 0.35);
+}

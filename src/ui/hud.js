@@ -4,11 +4,12 @@
  *
  * ZWECK:   Nutzerwunsch „ein simples HUD, nicht so zugestopft“ (PROJEKT.md §11). Dauerhaft sichtbar sind nur
  *          12 Teile: Reich, Gold, Datum (+ „Pausiert“), ⏸ 1× 2× 4×, „?“ in der Leiste und
- *          Reiche | Gelände | Einnahmen | Ausgaben im Filter. Heere (M2) bringen KEIN dauerhaftes Teil dazu.
+ *          Reiche | Gelände | Einnahmen | Ausgaben im Filter. Heere (M2), Auswahlrahmen und Abteilen (Runde 5) bringen KEIN
+ *          dauerhaftes Teil dazu.
  * LIEST:   karte.reiche, zustand.tag/spieler/reiche, data/zeit.js, src/ui/tasten.js (Tastennamen in Titeln)
  * LIEFERT: erstelleHud(wurzel, karte, aktionen) → { aktualisiere(zustand, anzeige), taste(code) → boolean }
- *          anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht, heer, heerUeber, marsch, befehle }
- *          (PROJEKT.md §9)
+ *          anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht, heer, heere, teilung, rahmen,
+ *          heerUeber, marsch, befehle } (PROJEKT.md §9; heere/teilung/rahmen seit Runde 5)
  * REGEL:   Liest den Spielstand nur. Knöpfe rufen `aktionen.*` auf — sie ändern nie selbst den Zustand.
  *          Aufbauen + Aktualisieren: DOM einmal bauen, danach nur geänderte Texte/Klassen setzen (dom.js).
  *          Abfragen (abfragen*.js) nur, wenn sich der `stand` ändert — nie je Bild (sie legen Listen an).
@@ -28,6 +29,7 @@ import { erstelleRegionsfenster } from './regionsfenster.js';
 import { erstelleHeerfenster } from './heerfenster.js';
 import { erstelleZeiger } from './zeiger.js';
 import { erstelleHilfe } from './hilfe.js';
+import { erstelleRahmen } from './rahmen.js';
 import { TASTEN, TEMPO_TASTEN, trifft } from './tasten.js';
 
 /** Filterknöpfe: Modus der Kartenansicht → Beschriftung und Taste (ausgewertet in main.js) */
@@ -43,7 +45,8 @@ const FILTER = [
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
  * @param {{ pause: () => void, tempo: (t: number) => void, modus: (m: string) => void, schliessen: () => void,
  *   bauen: (region: number, gebaeude: string) => any, reichWaehlen: (reich: number) => any,
- *   ausbilden: (region: number, anzahl: number) => any, waehleHeer: (id: number) => void }} aktionen
+ *   ausbilden: (region: number, anzahl: number) => any, waehleHeer: (id: number) => void,
+ *   teilung: (anzahl: number) => void }} aktionen
  */
 export function erstelleHud(wurzel, karte, aktionen) {
   // ── Aufbau (einmal) ─────
@@ -81,6 +84,21 @@ export function erstelleHud(wurzel, karte, aktionen) {
   const heerfenster = erstelleHeerfenster(wurzel, karte, aktionen);
   const zeiger = erstelleZeiger(wurzel, karte);
   const hilfe = erstelleHilfe(wurzel, $('#hud-hilfe'));
+  const rahmen = erstelleRahmen(wurzel);
+  /** @type {number[]} ein Heer, solange main.js kein `anzeige.heere` liefert (wiederverwendet, kein Neubau je Bild) */
+  const einHeer = [];
+
+  /**
+   * Gewählte Heere: `anzeige.heere` (Runde 5), sonst — alte Verdrahtung — nur `anzeige.heer`.
+   * @param {{ heer: number, heere?: readonly number[] }} anzeige
+   * @returns {readonly number[]}
+   */
+  function gewaehlteHeere(anzeige) {
+    if (Array.isArray(anzeige.heere)) return anzeige.heere;
+    einHeer.length = 0;
+    if (anzeige.heer >= 0) einHeer.push(anzeige.heer);
+    return einHeer;
+  }
 
   let spieler = -1;  // Reich, das gerade in der Leiste steht
   let tag = -1;      // Spieltag, der gerade in der Leiste steht
@@ -103,7 +121,8 @@ export function erstelleHud(wurzel, karte, aktionen) {
     /**
      * @param {import('../sim/zustand.js').Zustand} z
      * @param {{ auswahl: number, ueber: number, zelle: number, tempo: number, pause: boolean, modus: string,
-     *   mausPx: {x:number,y:number}|null, zieht: boolean, heer: number, heerUeber: number,
+     *   mausPx: {x:number,y:number}|null, zieht: boolean, heer: number, heere?: readonly number[], teilung?: number,
+     *   rahmen?: { x0: number, y0: number, x1: number, y1: number } | null, heerUeber: number,
      *   marsch: null | import('./zeiger.js').Marsch, befehle: number }} anzeige
      */
     aktualisiere(z, anzeige) {
@@ -122,9 +141,11 @@ export function erstelleHud(wurzel, karte, aktionen) {
       for (const k of tempoKnoepfe) setzeKlasse(k.el, 'an', !anzeige.pause && k.tempo === anzeige.tempo);
       for (const k of filterKnoepfe) setzeKlasse(k.el, 'an', k.modus === anzeige.modus);
       // Erst verbergen, dann zeigen: so stehen beim Wechsel Region ↔ Heer nie beide Fenster in der Seite.
-      const heer = anzeige.heer >= 0 ? anzeige.heer : -1;
-      if (heer >= 0) { regionsfenster.aktualisiere(z, -1, stand); heerfenster.aktualisiere(z, heer, stand); }
-      else { heerfenster.aktualisiere(z, -1, stand); regionsfenster.aktualisiere(z, anzeige.auswahl, stand); }
+      const heere = gewaehlteHeere(anzeige);
+      const teilung = anzeige.teilung ?? 0;
+      if (heere.length > 0) { regionsfenster.aktualisiere(z, -1, stand); heerfenster.aktualisiere(z, heere, teilung, stand); }
+      else { heerfenster.aktualisiere(z, heere, 0, stand); regionsfenster.aktualisiere(z, anzeige.auswahl, stand); }
+      rahmen.aktualisiere(anzeige.rahmen);
       zeiger.aktualisiere(z, anzeige, stand);
     },
   };
