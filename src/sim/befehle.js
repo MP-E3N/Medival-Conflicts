@@ -6,7 +6,8 @@
  * LIEST:    zustand, src/sim/lage.js (Küste, Bergland), data/gebaeude.js; Heer-Befehle in befehle-heere.js
  * SCHREIBT: zustand.holdings[id].bau, zustand.spieler; Gold nur über buche() (kasse.js)
  * LIEFERT:  befehlPruefen(zustand, karte, befehl) → null | { code, text }
- *           befehl(zustand, karte, befehl) → { ok: true } | { ok: false, grund: { code, text } }
+ *           befehl(zustand, karte, befehl) → { ok: true } | { ok: false, grund: { code, text } }; bei MARSCHIEREN
+ *             { ok: true, heer } = ID des marschierenden Heers (bei `anzahl` < Stärke die des abgeteilten Teils)
  *           bedingungErfuellt(def, lage) · GEBAEUDE_NACH_SCHLUESSEL
  * REGEL:    Protokoll Runde 2, Entscheidungen 2 und 9; Runde 3, Entscheidung 3. Befehle:
  *             { art: 'BAUEN', reich, region, gebaeude }  — reich muss die Region besitzen
@@ -103,15 +104,17 @@ function pruefeReichWaehlen(zustand, b) {
  * @param {import('./zustand.js').Zustand} zustand wird verändert
  * @param {import('./karte/erzeugen.js').Karte} karte
  * @param {any} b Befehl
- * @returns {{ ok: true } | { ok: false, grund: Grund }}
+ * @returns {{ ok: true, heer?: number } | { ok: false, grund: Grund }} heer nur bei MARSCHIEREN
  * WARUM MARSCHIEREN vorab: Prüfen und Ausführen brauchen denselben geplanten Marsch — so wird er nur einmal gesucht.
+ * WARUM `heer` zurück: Nach dem Abteilen wählt die Auswahl den neuen Teil (Runde 5, Entscheidung 3) — dessen ID
+ *   kennt nur befehl().
  */
 export function befehl(zustand, karte, b) {
   if (b && typeof b === 'object' && b.art === 'MARSCHIEREN') {
     const plan = planeMarsch(zustand, karte, b);
     if (plan.grund) return { ok: false, grund: plan.grund };
-    marschiere(zustand, b, /** @type {import('./heere.js').Marsch} */ (plan.marsch));
-    return { ok: true };
+    const heer = marschiere(zustand, b, /** @type {import('./heere.js').Marsch} */ (plan.marsch));
+    return { ok: true, heer };
   }
   const g = befehlPruefen(zustand, karte, b);
   if (g) return { ok: false, grund: g };

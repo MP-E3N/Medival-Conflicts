@@ -25,7 +25,7 @@ const MAX_TICKS = 100;
 const HEER_SCHLUESSEL = 'id,reich,staerke,region,lager,marsch';
 const MARSCH_SCHLUESSEL = 'pfad,schritt,punkte,wegpunkte';
 const INFO_SCHLUESSEL = 'id,reich,staerke,sold,lage,region,lager,zielZelle,zielHolding,wegpunkte,ankunftTag,tage,pfad';
-const ANSICHT_SCHLUESSEL = 'id,reich,staerke,region,lager,zielZelle,weg';
+const ANSICHT_SCHLUESSEL = 'id,reich,staerke,region,lager,zielZelle,weg,pfad,s0,s1,s2,halte';
 const VORSCHAU_SCHLUESSEL = 'grund,tage,ankunftTag,pfad';
 
 const tStart = performance.now();
@@ -157,7 +157,7 @@ function formen() {
   pruefe('heerInfo hat genau die Schlüssel aus Entscheidung 6 (kein `ziel`)', infos.every((i) => schluessel(i) === sortiert(INFO_SCHLUESSEL) && !('ziel' in i)),
     infos.map(schluessel).join(' | '));
   const ansicht = [...ansichtMarsch, ...heereAnsicht(z, karte)];
-  pruefe('heereAnsicht hat genau { id, reich, staerke, region, lager, zielZelle, weg } (kein `ziel`)', ansicht.length > 0 &&
+  pruefe('heereAnsicht hat genau { id, reich, staerke, region, lager, zielZelle, weg, pfad, s0, s1, s2, halte } (kein `ziel`)', ansicht.length > 0 &&
     ansicht.every((e) => schluessel(e) === sortiert(ANSICHT_SCHLUESSEL)), schluessel(ansicht[0]));
   pruefe('marschVorschau hat genau { grund, tage, ankunftTag, pfad }', schluessel(v) === sortiert(VORSCHAU_SCHLUESSEL), schluessel(v));
   const imMarsch = JSON.parse(json);
