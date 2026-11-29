@@ -47,6 +47,15 @@ import { erstelleHeerliste } from './heerliste.js';
 /** Tooltip der Ort-Zeile eines Feldlagers (warum dort keine Truppen dazukommen). */
 const LAGER_TITEL = 'Auf freiem Feld, keine Garnison: Ausbildung kommt nicht hierher, Sold wie in der Holding';
 
+/**
+ * Schutz nach einer verlorenen Schlacht: Das Heer zieht sich zurück und kämpft bis EINSCHLIESSLICH `schutzBis` nicht
+ * (schlacht.js überspringt bei schutzBis >= tag) — also auch am letzten Schutztag „Auf dem Rückzug“ (Abnahme Runde 6).
+ * @param {{ lage: string, schutzBis: number }} info aus heerInfo @param {number} tag zustand.tag @returns {boolean}
+ */
+export function aufRueckzug(info, tag) {
+  return info.lage === 'marsch' && info.schutzBis >= tag;
+}
+
 /** @param {number} n @returns {string} „1 Wegpunkt“, „3 Wegpunkte“ */
 function wegpunkteText(n) {
   return n === 1 ? '1 Wegpunkt' : `${zahlText(n)} Wegpunkte`;
@@ -129,8 +138,7 @@ export function erstelleHeerfenster(wurzel, karte, aktionen) {
       setzeText(wo, `Feldlager · ${feldName(info.lager)}`);
       setzeTitel(ort, LAGER_TITEL);
     } else {
-      // Schutz nach einer verlorenen Schlacht (schutzBis): das Heer zieht sich zurück und kämpft bis dahin nicht.
-      const rueckzug = info.schutzBis > z.tag;
+      const rueckzug = aufRueckzug(info, z.tag);
       setzeText(wo, rueckzug ? 'Auf dem Rückzug'
         : info.zielBelagerung >= 0 ? `Zur Belagerung · ${karte.regionen[info.zielBelagerung].ort}`
           : info.zielHolding >= 0 ? `Nach ${karte.regionen[info.zielHolding].ort}` : `Zum Feldlager · ${feldName(info.zielZelle)}`);

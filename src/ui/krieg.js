@@ -6,7 +6,7 @@
  *                            „Im Krieg seit Mai 1200   [Frieden]“  darunter leise der Grund („Frieden: noch 42 Tage“)
  *                            „Waffenruhe bis Mai 1201“             (kein Knopf; Rest im Tooltip)
  *            jede Region     „Belagert von England · noch 12 Tage“ (Tooltip: Sturm am …, Mann auf beiden Seiten)
- *            eigene Region   „Eingegliedert 40 % · voll im Mai“ (Tooltip: Datum, Abzug je Monat bis dahin)
+ *            eigene Region   „Eingegliedert 40 % · voll im Mai 1201“ (Tooltip: Datum, Abzug je Monat bis dahin)
  *          Lange Reichsnamen („Belagert von Kreuzfahrerstaaten · noch 120 Tage“) brechen in eine zweite Zeile um.
  * LIEST:   src/sim/abfragen-krieg.js (diplomatie, belagerungInfo, eingliederungInfo), src/sim/befehle.js
  *          (befehlPruefen für REICH_WAEHLEN), src/sim/kalender.js, data/zeit.js (MONATE), data/krieg.js (Tage im
@@ -119,9 +119,9 @@ export function erstelleKrieg(eltern, karte, aktionen) {
     const e = eigen ? eingliederungInfo(z, karte, id) : null;
     setzeVerborgen(eingliederung, !e);
     if (!e) return;
-    // WARUM ohne Jahr: „… · voll im September 1200“ brach in 266 px um (282 px, Messung Runde 6); die Eingliederung
-    // dauert weniger als ein Jahr, das volle Datum steht im Tooltip.
-    setzeText(eingliederung, `Eingegliedert ${zahlText(e.prozent)} % · voll im ${MONATE[datum(e.vollTag).monat]}`);
+    // Breitester Fall „Eingegliedert 99 % · voll im September 1201“ = 272 px; die Zeile ragt dafür 8 px in den
+    // Innenrand (style.css). 100 % zeigt sie nie: am vollTag endet die Eingliederung (besitz.js).
+    setzeText(eingliederung, `Eingegliedert ${zahlText(e.prozent)} % · voll im ${monatText(e.vollTag)}`);
     setzeTitel(eingliederung, `Erobert: Der Ertrag steigt bis zum ${datumText(e.vollTag)} auf 100 % · bis dahin weniger Ertrag (jetzt ${saldoText(-e.abzug)} Gold/Monat)`);
   }
 
