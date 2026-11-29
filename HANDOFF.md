@@ -34,7 +34,7 @@
 
 ## ▶ Nächste Schritte
 1. **Nutzer testet M2b + Runde 5** — offene Fragen an ihn:
-   - Soll **Wald** (gleich langsam wie Hügel) auch rot werden? Ist Rot auf roten Reichen (England, Ungarn) sichtbar genug?
+   - Wald ist jetzt auch rot (Nutzer: „Ja, Wald auch rot“, e5863c6). Ist Rot auf roten Reichen (England, Ungarn) sichtbar genug?
    - Gefallen Kurven und Gleiten (Vorbild-Gefühl KoH2)? Abteilen so verständlich?
    - Gefällt Rechtsklick Burg = stationieren / Feld = lagern? Trefferfläche der Burg passend?
    - Ankunftsdatum nur noch im Tooltip (Fenster sonst 3 Zeilen) — ok oder zurück ins Fenster?
