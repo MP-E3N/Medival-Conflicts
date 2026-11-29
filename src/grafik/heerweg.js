@@ -8,6 +8,7 @@
  *          punktAufWeg(puffer, anfang, anzahl, laenge, anteil, ziel), strahlZuSaeule(o, d, x, y, z, hoehe, ziel),
  *          VERDECKT_RADIEN, verdeckt(feld, o, d, t, radius, boden),
  *          UEBERGANG, uebergangsArt(tagAlt, tag, gleicherWeg, stetig), uebergangsFaktor(a, a0),
+ *          tagesAnteilGlatt(a, gestern, heute, morgen),
  *          holdingAm(orte, x, z), stellplatzBei(feld, orte, region, rang, s, ziel)
  * REGEL:   Kein three, kein DOM → in Node testbar. Wege sind flache Listen [x0, z0, x1, z1, …] in km
  *          (PROJEKT.md §9 „Grafik“, Runde 3 Entscheidung 4: `weg` aus heereAnsicht, Tagesbeginn → Tagesende).
@@ -175,6 +176,31 @@ export function uebergangsArt(tagAlt, tag, gleicherWeg, stetig) {
 export function uebergangsFaktor(a, a0) {
   if (!(a0 < 1)) return 0;
   return klemme((1 - a) / (1 - a0), 0, 1);
+}
+
+/**
+ * Glattes Tempo über Tagesgrenzen: Anteil der heutigen Strecke beim Tagesanteil a (0 → 0, 1 → 1), als kubische
+ * Hermite-Kurve mit dem Tempo an den Tagesgrenzen = harmonisches Mittel der Nachbartage (Fritsch-Carlson).
+ * Gestern 0 (Abmarsch) → die Figur läuft an; morgen 0 (Ankunft) → sie bremst bis zum Halt.
+ * WARUM harmonisch: Es ist höchstens 2 × der kleinere Tag → die Kurve läuft nie rückwärts (monoton, Bedingung ≤ 3).
+ * WARUM überhaupt: Die Tagesstrecke wechselt je Gelände (p90 × 1,22, Einschiffen × 7, Frühwarnung Runde 5) —
+ * mit festem Tempo je Tag ruckte die Figur an jeder Tagesgrenze.
+ * @param {number} a 0..1 @param {number} gestern @param {number} heute @param {number} morgen km (< 0 = unbekannt
+ *   → wie heute) @returns {number} 0..1
+ */
+export function tagesAnteilGlatt(a, gestern, heute, morgen) {
+  if (!(heute > 0)) return klemme(a, 0, 1);
+  const t = klemme(a, 0, 1);
+  const m0 = harmonisch(gestern < 0 ? heute : gestern, heute) / heute;
+  const m1 = harmonisch(heute, morgen < 0 ? heute : morgen) / heute;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) + (t3 - t2) * m1;
+}
+
+/** Harmonisches Mittel zweier Tagesstrecken (0, wenn eine 0 ist). */
+function harmonisch(a, b) {
+  return a > 0 && b > 0 ? (2 * a * b) / (a + b) : 0;
 }
 
 /**
