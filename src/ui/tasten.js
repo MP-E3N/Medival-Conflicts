@@ -36,6 +36,9 @@ export const TASTEN = Object.freeze({
   MARSCHIEREN: taste([], RECHTSKLICK, 'Heer marschieren lassen', 'marschieren'),
   // Strg beim Loslassen gehalten → Punkt wird an den laufenden Marsch angehängt (Runde 4, Entscheidung 3).
   WEGPUNKT: taste([], `${STRG} + ${RECHTSKLICK}`, 'Wegpunkt anhängen', 'wegpunkt'),
+  // Krieg (Runde 6): derselbe Rechtsklick, das Ziel entscheidet (main.js zielZelleUnter: Heer → Burg → Feld).
+  BELAGERN: taste([], `${RECHTSKLICK} auf Feindburg`, 'Burg belagern (im Krieg)', 'belagern'),
+  ANGREIFEN: taste([], `${RECHTSKLICK} auf Feindheer`, 'Heer angreifen (im Krieg)', 'angreifen'),
   ESC: taste(['Escape'], 'Esc', 'Hilfe zu, sonst Auswahl weg', 'esc'),
   PAUSE: taste(['Space'], 'Leertaste', 'Pause an/aus', 'pause'),
   FILTER_REICHE: taste(['KeyP'], 'P', 'Kartenfilter Reiche', 'filter'),
@@ -51,7 +54,8 @@ export const TEMPO_TASTEN = Object.freeze(TEMPI.map((t, i) => taste([`Digit${i +
 
 /** Reihenfolge in der Hilfe (wie PROJEKT.md §6). */
 export const TASTEN_LISTE = Object.freeze([
-  TASTEN.VERSCHIEBEN, TASTEN.ZIEHEN, TASTEN.ZOOM, TASTEN.WAEHLEN, TASTEN.RAHMEN, TASTEN.MARSCHIEREN, TASTEN.WEGPUNKT, TASTEN.ESC,
+  TASTEN.VERSCHIEBEN, TASTEN.ZIEHEN, TASTEN.ZOOM, TASTEN.WAEHLEN, TASTEN.RAHMEN, TASTEN.MARSCHIEREN, TASTEN.WEGPUNKT,
+  TASTEN.BELAGERN, TASTEN.ANGREIFEN, TASTEN.ESC,
   TASTEN.PAUSE, ...TEMPO_TASTEN, TASTEN.FILTER_REICHE, TASTEN.FILTER_GELAENDE, TASTEN.FILTER_EINNAHMEN, TASTEN.FILTER_AUSGABEN,
   TASTEN.HILFE,
 ]);

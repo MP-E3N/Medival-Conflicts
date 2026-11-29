@@ -2,6 +2,7 @@
  * regionsfenster.js — das EINE Fenster zur Region: zeigt die gewählte Region (unten links, Pergament).
  *
  * ZWECK:   Kopf mit Name, „Hauptort · Gelände“ und Herrscher (Farbfeld, „dein Reich“); darunter die Abschnitte
+ *          Krieg (krieg.js, M3: Krieg erklären/Frieden, Belagerung, Eingliederung — jede Zeile nur bei Bedarf),
  *          Holding (holding.js: Ertrag, Gebäude, an Tag 0 bei fremden Regionen „Als … spielen“) und — nur in
  *          eigenen Regionen — Truppen (truppen.js: Heer in der Garnison, Ausbilden).
  *          Fläche & Co. fehlen absichtlich (PROJEKT.md §11 „Zahlen nur, wenn …“).
@@ -16,6 +17,7 @@
  */
 import { GELAENDE_ARTEN } from '../../data/gelaende.js';
 import { baue, setzeText, setzeVerborgen, setzeStil } from './dom.js';
+import { erstelleKrieg } from './krieg.js';
 import { erstelleHolding } from './holding.js';
 import { erstelleTruppen } from './truppen.js';
 import { TASTEN } from './tasten.js';
@@ -24,7 +26,8 @@ import { TASTEN } from './tasten.js';
  * @param {HTMLElement} wurzel
  * @param {import('../sim/karte/erzeugen.js').Karte} karte
  * @param {{ schliessen: () => void, bauen: (region: number, gebaeude: string) => any, reichWaehlen: (reich: number) => any,
- *   ausbilden: (region: number, anzahl: number) => any, waehleHeer: (id: number) => void }} aktionen
+ *   ausbilden: (region: number, anzahl: number) => any, waehleHeer: (id: number) => void,
+ *   kriegErklaeren?: (gegner: number) => any, frieden?: (gegner: number) => any }} aktionen
  */
 export function erstelleRegionsfenster(wurzel, karte, aktionen) {
   const el = baue(`
@@ -39,6 +42,7 @@ export function erstelleRegionsfenster(wurzel, karte, aktionen) {
   const $ = (sel) => /** @type {HTMLElement} */ (el.querySelector(sel));
   const name = $('.name'), unterzeile = $('.unterzeile'), reich = $('.reich'), farbfeld = $('.farbfeld'), eigen = $('.eigen');
   $('.zu').onclick = aktionen.schliessen;
+  const krieg = erstelleKrieg(el, karte, aktionen);   // Reihenfolge der Aufrufe = Reihenfolge im Fenster
   const holding = erstelleHolding(el, karte, aktionen);
   const truppen = erstelleTruppen(el, karte, aktionen);
 
@@ -71,6 +75,7 @@ export function erstelleRegionsfenster(wurzel, karte, aktionen) {
         setzeVerborgen(eigen, besitzer !== z.spieler);
       }
       const neu = neueRegion || stand !== letzterStand;
+      krieg.aktualisiere(z, auswahl, neu);
       holding.aktualisiere(z, auswahl, neu);
       truppen.aktualisiere(z, auswahl, neu);
       letzterStand = stand;

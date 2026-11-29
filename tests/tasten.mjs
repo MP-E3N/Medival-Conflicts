@@ -64,6 +64,8 @@ const HILFE_SOLL = [
   'Linksklick ziehen | Heere im Rahmen wählen (Umschalt: hinzufügen)',
   'Rechtsklick | Heer marschieren lassen',
   'Strg + Rechtsklick | Wegpunkt anhängen',
+  'Rechtsklick auf Feindburg | Burg belagern (im Krieg)',
+  'Rechtsklick auf Feindheer | Heer angreifen (im Krieg)',
   'Esc | Hilfe zu, sonst Auswahl weg',
   'Leertaste | Pause an/aus',
   '1 / 2 / 3 | Tempo 1× / 2× / 4×',

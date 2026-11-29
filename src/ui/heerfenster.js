@@ -8,13 +8,17 @@
  *              stationiert „In Paris stationiert“
  *              lager       „Feldlager · Champagne“
  *              marsch      „Nach Rouen“ bzw. „Zum Feldlager · Champagne“, darunter leise „noch 9 Tage · 2 Wegpunkte“
+ *            Krieg (Runde 6, nach heerInfo.belagert / zielBelagerung / schutzBis — `lage` bleibt bei 3 Werten):
+ *              belagert    „Belagert Rouen“, darunter leise „noch 12 Tage · Garnison 300 Mann“ (Sturm im Tooltip)
+ *              dorthin     „Zur Belagerung · Rouen“
+ *              Rückzug     „Auf dem Rückzug“, darunter leise „nach Paris · noch 3 Tage“ (Schutz bis … im Tooltip)
  *            „Abteilen  [−] 300 Mann [+]  [Hälfte]“ (abteilen.js) nur bei einem eigenen, stehenden Heer ab 200 Mann
  *            leise Bedienzeile „Rechtsklick: marschieren · Strg: Wegpunkt“, beim Abteilen
  *                              „Rechtsklick schickt 300 Mann los“
  *          Mehrere Heere (Rahmenauswahl, Runde 5): Kopf „3 Heere · 2.100 Mann“, darunter je Heer eine Zeile
  *          (heerliste.js, Klick = nur dieses Heer), Bedienzeile „Rechtsklick: alle los · Strg: Wegpunkt“.
  *          Fremde Heere zeigen nur Reich und Stärke (Sold und Ziel anderer Reiche sind geheim, wie ihre Ausgaben).
- * LIEST:   src/sim/abfragen-heere.js (heerInfo), karte.regionen/reiche/region, zustand.spieler, src/sim/kalender.js,
+ * LIEST:   src/sim/abfragen-heere.js (heerInfo), src/sim/abfragen-krieg.js (belagerungInfo), karte.regionen/reiche/region, zustand.spieler, src/sim/kalender.js,
  *          data/heere.js (Sold-Satz im Tooltip), src/kern/format.js, src/ui/tasten.js
  * LIEFERT: erstelleHeerfenster(wurzel, karte, aktionen) → { aktualisiere(zustand, heere, teilung, stand) }
  *          heere = gewählte Heere (erstes = Hauptheer, leer = Fenster zu) · teilung = anzeige.teilung (Mann, 0 = aus)
@@ -31,6 +35,7 @@
  * DEBUG:   `heerInfo(spiel.zustand, spiel.karte, spiel.heerauswahl.gewaehlt)`
  */
 import { heerInfo } from '../sim/abfragen-heere.js';
+import { belagerungInfo } from '../sim/abfragen-krieg.js';
 import { datumText } from '../sim/kalender.js';
 import { SCHAR_MANN, SOLD_JE_SCHAR } from '../../data/heere.js';
 import { zahlText, saldoText, tageText } from '../kern/format.js';
@@ -105,22 +110,37 @@ export function erstelleHeerfenster(wurzel, karte, aktionen) {
     return karte.regionen[karte.region[zelle]].name;
   }
 
-  /** Ort-Zeile(n) nach der Lage des Heers. @param {NonNullable<ReturnType<typeof heerInfo>>} info */
-  function schreibeOrt(info) {
+  /**
+   * Ort-Zeile(n) nach der Lage des Heers; Krieg (Runde 6) nach `belagert`, `zielBelagerung`, `schutzBis`.
+   * @param {import('../sim/zustand.js').Zustand} z @param {NonNullable<ReturnType<typeof heerInfo>>} info
+   */
+  function schreibeOrt(z, info) {
     const marsch = info.lage === 'marsch';
-    setzeVerborgen(rest, !marsch);
-    if (info.lage === 'stationiert') {
+    const b = info.belagert >= 0 ? belagerungInfo(z, karte, info.belagert) : null;
+    setzeVerborgen(rest, !marsch && !b);
+    if (b) {
+      setzeText(wo, `Belagert ${karte.regionen[info.belagert].ort}`);
+      setzeText(rest, `noch ${tageText(b.tage)} · ${b.garnison > 0 ? `Garnison ${zahlText(b.garnison)} Mann` : 'ohne Garnison'}`);
+      setzeTitel(ort, `Sturm am ${datumText(b.fertigTag)} · zieht das Heer ab, endet die Belagerung`);
+    } else if (info.lage === 'stationiert') {
       setzeText(wo, `In ${karte.regionen[info.region].ort} stationiert`);
       setzeTitel(ort, '');
     } else if (info.lage === 'lager') {
       setzeText(wo, `Feldlager · ${feldName(info.lager)}`);
       setzeTitel(ort, LAGER_TITEL);
     } else {
-      setzeText(wo, info.zielHolding >= 0 ? `Nach ${karte.regionen[info.zielHolding].ort}` : `Zum Feldlager · ${feldName(info.zielZelle)}`);
+      // Schutz nach einer verlorenen Schlacht (schutzBis): das Heer zieht sich zurück und kämpft bis dahin nicht.
+      const rueckzug = info.schutzBis > z.tag;
+      setzeText(wo, rueckzug ? 'Auf dem Rückzug'
+        : info.zielBelagerung >= 0 ? `Zur Belagerung · ${karte.regionen[info.zielBelagerung].ort}`
+          : info.zielHolding >= 0 ? `Nach ${karte.regionen[info.zielHolding].ort}` : `Zum Feldlager · ${feldName(info.zielZelle)}`);
       const halte = info.wegpunkte.length;
-      setzeText(rest, `noch ${tageText(info.tage)}${halte > 0 ? ` · ${wegpunkteText(halte)}` : ''}`);
+      // „nach …“ nur ohne Wegpunkte: mit ihnen wären es bis 318 px in 266 (Messung Runde 6) — dann steht es im Tooltip.
+      const nach = rueckzug && info.zielHolding >= 0 && halte === 0 ? `nach ${karte.regionen[info.zielHolding].ort} · ` : '';
+      setzeText(rest, `${nach}noch ${tageText(info.tage)}${halte > 0 ? ` · ${wegpunkteText(halte)}` : ''}`);
       const ankunft = info.ankunftTag === null ? '' : `Ankunft am ${datumText(info.ankunftTag)}`;
-      setzeTitel(ort, halte > 0 ? `${ankunft} · Wegpunkte sind Durchgangspunkte, dort hält das Heer nicht` : ankunft);
+      const schutz = rueckzug ? ` · kämpft bis ${datumText(info.schutzBis)} nicht` : '';
+      setzeTitel(ort, `${ankunft}${schutz}${halte > 0 ? ' · Wegpunkte sind Durchgangspunkte, dort hält das Heer nicht' : ''}`);
     }
   }
 
@@ -143,7 +163,7 @@ export function erstelleHeerfenster(wurzel, karte, aktionen) {
     abteilen.aktualisiere(istEigen ? info : null, teilung);
     if (!istEigen) return;
     setzeText(sold, saldoText(-info.sold));
-    schreibeOrt(info);
+    schreibeOrt(z, info);
     schreibeBedienung(false, info.lage === 'marsch' ? 0 : teilung);
   }
 

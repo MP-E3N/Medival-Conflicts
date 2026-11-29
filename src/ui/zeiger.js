@@ -11,6 +11,8 @@
  *                                            Grund     „Champagne · Kein Weg dorthin“, über dem Meer „Meer · Nicht auf
  *                                                      dem Meer“
  *                                            Abteilen  „300 Mann · Champagne · 5 Tage, Lager“ (anzeige.teilung > 0, nicht bei einem Grund)
+ *                                            Krieg     „Rouen · 7 Tage, belagern“ (Feindburg), „Heer · angreifen ·
+ *                                                      5 Tage“ (feindliches Heer; Dauer der Belagerung im Heer-Fenster)
  *            sonst je Filter             → Reiche: Herrscher (Farbfeld) · Gelände: Geländeart der Zelle (Farbfeld)
  *                                          Einnahmen: „+24 Gold/Monat“ · Ausgaben: „−3 Gold/Monat“, fremd „—“
  *          Die Karte zeigt bei Einnahmen/Ausgaben nur Stufen; die genaue Zahl steht hier.
@@ -47,8 +49,10 @@ const MEER = 'Meer';
 /**
  * Marsch-Hinweis aus heerauswahl.js (Runde 4, Entscheidung 9): region −1 = Meer, zielHolding −1 = Feld,
  * tage = gesamt bis zum (neuen) Ende, anhaengen = Strg UND das Heer marschiert schon.
+ * Runde 6: belagern = Region der Feindburg (−1 = keine), angreifen = feindliches Heer am Ziel (−1 = keins).
  * @typedef {{ zelle: number, region: number, zielHolding: number, tage: number,
- *   grund: { code: string, text: string } | null, anhaengen: boolean }} Marsch
+ *   grund: { code: string, text: string } | null, anhaengen: boolean, belagern?: number, angreifen?: number,
+ *   belagerungTage?: number }} Marsch
  */
 
 /**
@@ -113,12 +117,18 @@ export function erstelleZeiger(wurzel, karte) {
     const mitTeil = teilung > 0 && !m.grund;
     setzeVerborgen(teil, !mitTeil);
     if (mitTeil) setzeText(teil, `${zahlText(teilung)} Mann · `);
-    const ziel = m.zielHolding >= 0 ? karte.regionen[m.zielHolding].ort : m.region >= 0 ? karte.regionen[m.region].name : MEER;
+    // Krieg (Runde 6): ein feindliches Heer heißt „Heer“ (wie über der Figur), eine feindliche Burg ihren Ort.
+    const angreifen = !m.grund && !m.anhaengen && (m.angreifen ?? -1) >= 0;
+    const belagern = !m.grund && !m.anhaengen && (m.belagern ?? -1) >= 0;
+    const ziel = angreifen ? 'Heer' : belagern ? karte.regionen[/** @type {number} */ (m.belagern)].ort
+      : m.zielHolding >= 0 ? karte.regionen[m.zielHolding].ort : m.region >= 0 ? karte.regionen[m.region].name : MEER;
     setzeText(name, ziel);
     setzeVerborgen(farbfeld, true);
     const tage = tageText(m.tage);
     if (m.grund) setzeText(wert, m.grund.text);
     else if (m.anhaengen) setzeText(wert, `+ Wegpunkt · ${tage}`);
+    else if (angreifen) setzeText(wert, `angreifen · ${tage}`);
+    else if (belagern) setzeText(wert, `${tage}, belagern`);
     else setzeText(wert, m.zielHolding >= 0 ? `${tage} Marsch` : `${tage}, Lager`);
   }
 
