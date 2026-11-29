@@ -3,9 +3,9 @@
 ## ▶ Einstieg nach einem Neustart
 1. Lies `CLAUDE.md`, dann diese Datei, dann `PROJEKT.md` (§4 Meilensteine, §6 Steuerung, §9 Schnittstellen).
 2. Jede Runde nach `Projekte/.claude/skills/bannerland-team/SKILL.md` („folge der Bannerland-Routine“).
-3. Vorschau „bannerland“ (Port 5181), Tests `npm test` (472 ok, ~3,7 s), Regeln `npm run regeln` (0 Fehler/Warnungen).
-4. Letzte Runde: `.claude/team/protokolle/2026-11-28-runde4.md`. Remote: github.com/MP-E3N/Medival-Conflicts
-   (gepusht ist der Stand nach M2 = 3453bef; **Runde 4 nur lokal committet**, Push nur auf Wunsch).
+3. Vorschau „bannerland“ (Port 5181), Tests `npm test` (532 ok, ~5 s), Regeln `npm run regeln` (0 Fehler/Warnungen).
+4. Letzte Runde: `.claude/team/protokolle/2026-11-29-runde5.md`. Remote: github.com/MP-E3N/Medival-Conflicts
+   (gepusht ist der Stand nach M2 = 3453bef; **Runde 4 + 5 nur lokal committet**, Push nur auf Wunsch).
 5. **Experten frisch starten** (Brief + Lernbuch + Protokolle) — bewährt in Runde 3 und 4.
 
 ## Stand 2026-11-28 — M0, M1, M2 und M2b gebaut
@@ -26,8 +26,16 @@
   - **Strg + W** (Tab schließen) lässt sich nicht abfangen → solange Strg gehalten wird, fragt der Browser vor dem
     Verlassen nach; Strg + S/D/A/P … sind abgefangen.
 
+- **Runde 5 (2026-11-29, Nutzer-Feedback zu M2b), Abnahme offen:** Routen und Figuren laufen auf einer glatten,
+  geschwungenen Kurve (keine Treppe, gleichmäßiges Tempo); Routenstücke über Hügel/Gebirge/Wüste/Sumpf sind rot
+  (Wald nicht — Frage); **Linksklick ziehen** = Rahmen, wählt alle eigenen Heere (Umschalt = hinzu), Rechtsklick schickt
+  alle; Heer-Fenster für mehrere („5 Heere · 1.800 Mann“ + Zeilen); **Abteilen** (−/+, Hälfte) → der nächste
+  Rechtsklick schickt nur den Teil los, der danach gewählt ist. Protokoll `.claude/team/protokolle/2026-11-29-runde5.md`.
+
 ## ▶ Nächste Schritte
-1. **Nutzer testet M2b** — offene Fragen an ihn:
+1. **Nutzer testet M2b + Runde 5** — offene Fragen an ihn:
+   - Soll **Wald** (gleich langsam wie Hügel) auch rot werden? Ist Rot auf roten Reichen (England, Ungarn) sichtbar genug?
+   - Gefallen Kurven und Gleiten (Vorbild-Gefühl KoH2)? Abteilen so verständlich?
    - Gefällt Rechtsklick Burg = stationieren / Feld = lagern? Trefferfläche der Burg passend?
    - Ankunftsdatum nur noch im Tooltip (Fenster sonst 3 Zeilen) — ok oder zurück ins Fenster?
    - Strg + W: reicht die Rückfrage, oder lieber eine andere Taste für Wegpunkte (z. B. Umschalt)?
@@ -35,7 +43,9 @@
    Suche ohne Weg flutet heute das Meer, 29–39 ms → Erreichbarkeit je Reich vormerken), Schlacht berechnet, Belagerung,
    Einnahme → Herrschaftsbereich, Frieden. Regel nötig: Feldlager in Land, das den Besitzer wechselt.
 3. **Pflege-Liste** (gesammelt, nichts davon dringend):
-   - Soll: Route glätten (Treppen) — braucht EINE Regel für Tagesweg und Route in `kern/` (Grafiker, eigene Runde)
+   - Soll: `grafik/glaettung.js` (318) und `grafik/heere.js` (322) unter 300 Zeilen bringen (Grafiker, Pflege)
+   - Soll: Gruppenbefehl, der teilweise scheitert, still → Hinweis „2 von 3 ziehen · 1: Kein Weg“ (PL + Oberfläche)
+   - Kann: Teilung nach Desertion nicht nachgekappt; nur das Hauptheer zeigt seine Route
    - Kann: Vorschau in Wüstenreichen bis ~12 ms (Almohaden, Ayyubiden) → Suchbaum je Startpunkt (Spielmechanik)
    - Kann: `tests/tasten.mjs` prüft `ctrlKey` per Text → über `tools/zerleger.mjs` ohne Kommentare
    - Kann: Zeiger über einer eigenen Heer-Figur zeigt „Heer · 800 Mann“ statt „zusammenlegen · n Tage“
