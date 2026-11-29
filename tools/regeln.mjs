@@ -3,7 +3,9 @@
  *
  * ZWECK:   Jede Regel ist eine reine Funktion: Datei rein → Befunde (Zeile + Text) raus. Hier gibt es keinen
  *          Dateizugriff, damit der Selbsttest dieselben Regeln mit erfundenen Dateien prüfen kann.
- * LIEFERT: bereiteVor(pfad, rohText) → datei · REGELN = [{ id, name, stufe, gilt(pfad), pruefe(datei) → Befunde }]
+ * LIEFERT: bereiteVor(pfad, rohText) → datei · REGELN = [{ id, name, stufe, gilt(pfad), pruefe(datei) → Befunde,
+ *          pruefeProjekt?(dateien) → Befunde mit pfad }] — die Ordnungsregeln (Feld-Besitz, Zufall, Importkreise)
+ *          stehen in tools/regeln-ordnung.mjs, gemeinsame Helfer in tools/fundstelle.mjs.
  * REGEL:   docs/CODESTIL.md §2, §3, §5, §6 und CLAUDE.md, harte Regeln 1–4. Neue Regel nur mit Fall im Selbsttest.
  * WARUM Zerleger: „kein document“ in einem Kommentar oder 'window' in einem Text ist kein Verstoß. Die Regeln sehen
  *          zwei Fassungen jeder Datei: `ohneKommentare` (Texte bleiben, für Importe) und `nurCode` (auch Texte und
@@ -12,8 +14,9 @@
  *          `nurLesen` (Kurzname z) und `karteImport` dazukamen.
  * DEBUG:   `node tools/regelpruefer.mjs --selbsttest`
  */
-import { posix } from 'node:path';
 import { zerlege } from './zerleger.mjs';
+import { zeileVon, treffer, importe } from './fundstelle.mjs';
+import { REGELN_ORDNUNG } from './regeln-ordnung.mjs';
 
 // ── Datei vorbereiten ─────
 
@@ -35,19 +38,6 @@ export function bereiteVor(pfad, roh) {
   };
 }
 
-/** Zeilennummer (ab 1) eines Zeichenindex. */
-function zeileVon(datei, index) {
-  let lo = 0;
-  let hi = datei.anfaenge.length - 1;
-  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (datei.anfaenge[m] <= index) lo = m; else hi = m - 1; }
-  return lo + 1;
-}
-
-/** Alle Treffer eines /g-Ausdrucks als Befunde. */
-function treffer(datei, text, ausdruck, meldung) {
-  return [...text.matchAll(ausdruck)].map((m) => ({ zeile: zeileVon(datei, m.index), text: meldung(m) }));
-}
-
 // ── Geltungsbereiche ─────
 const istJs = (p) => /\.m?js$/.test(p);
 const inSrc = (p) => istJs(p) && p.startsWith('src/');
@@ -64,7 +54,6 @@ const KARTEN_IMPORTE = ['src/sim/karte/', 'src/kern/', 'data/geo/', 'data/karte.
 
 // ── Muster ─────
 const VERBOTENE_API = /(?<![\w$.])(document|window|globalThis|performance|Date|setTimeout|setInterval|requestAnimationFrame|localStorage|crypto)(?![\w$])|(?<![\w$.])Math\s*\.\s*random(?![\w$])/g;
-const IMPORT = /\b(?:import|export)\b[^;'"`]*?\bfrom\s*(['"])([^'"\n]+)\1|\bimport\s*\(?\s*(['"])([^'"\n]+)\3/g;
 const SCHREIBEN = /(?<![\w$.])(zustand|karte)((?:\s*\.\s*[\w$]+|\s*\[[^\]\n]*\])+)\s*(?:[-+*/%]?=(?!=)|\+\+|--)|(?<![\w$.])(zustand|karte)(?:\s*\.\s*[\w$]+|\s*\[[^\]\n]*\])*\s*\.\s*(?:push|pop|shift|unshift|splice|fill|set|sort|reverse|copyWithin)\s*\(|\bObject\s*\.\s*assign\s*\(\s*(zustand|karte)\b/g;
 /**
  * Dasselbe Muster für den Kurznamen `z` des Spielstands — nur in src/ui/ (hud.js: `aktualisiere(z, anzeige)`).
@@ -164,11 +153,9 @@ const kopfFehlt = (datei) => {
 /** @returns {{ zeile: number, text: string }[]} */
 function befundeImporte(datei, erlaubt = datei.pfad.startsWith('src/kern/') ? ['src/kern/'] : ['src/sim/', 'src/kern/', 'data/']) {
   const befunde = [];
-  for (const m of datei.ohneKommentare.matchAll(IMPORT)) {
-    const ziel = m[2] ?? m[4];
-    const aufgeloest = ziel.startsWith('.') ? posix.normalize(posix.join(posix.dirname(datei.pfad), ziel)) : ziel;
+  for (const { ziel, aufgeloest, index } of importe(datei)) {
     if (!ziel.startsWith('.') || !erlaubt.some((o) => aufgeloest.startsWith(o))) {
-      befunde.push({ zeile: zeileVon(datei, m.index), text: `Import „${ziel}“ — erlaubt nur aus ${erlaubt.join(', ')}` });
+      befunde.push({ zeile: zeileVon(datei, index), text: `Import „${ziel}“ — erlaubt nur aus ${erlaubt.join(', ')}` });
     }
   }
   return befunde;
@@ -226,4 +213,5 @@ export const REGELN = [
   { id: 'konsole', name: 'kein console.log in src/ (außer Testhilfen)', stufe: 'WARNUNG',
     gilt: (p) => inSrc(p) && p !== 'src/testhilfen.js',
     pruefe: (d) => treffer(d, d.nurCode, KONSOLE, (m) => `„${m[0].replace(/\s+/g, '')}“ im fertigen Code`) },
+  ...REGELN_ORDNUNG,
 ];
