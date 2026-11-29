@@ -44,7 +44,7 @@ Region wechselt dann den Besitzer, und der **Herrschaftsbereich** wächst. KI-Re
 | **M0 Karte** | Europa um 1200: 100 Regionen, 33 Reiche, Gelände + Relief, Grenzen, Holdings, Namen, Kamera, Auswahl, Filter Reiche/Gelände, schlichtes HUD | **gebaut in Runde 1** (2026-11-28), Abnahme durch den Nutzer offen; danach Pflege-Durchgang |
 | **M1 Wirtschaft** | Reich wählen (Tag 0), Gold je Holding (monatlich), 4 Gebäude (Gutshof, Markt, Hafen, Bergwerk), Einnahmen/Ausgaben in Leiste und Regionsfenster, Filter Einnahmen/Ausgaben | **gebaut in Runde 2** (2026-11-28), Abnahme durch den Nutzer offen |
 | **M2 Heere** | Kaserne + Ausbilden (100–300 Mann), Startheere, Sold, Desertion bei Schulden, per Rechtsklick verlegen (Wegfindung über Land, Seefahrt, Meerengen), in Holdings stationieren (zusammengelegt), Heer-Fenster | **gebaut in Runde 3** (2026-11-28), vom Nutzer abgenommen („sieht gut aus“) |
-| **M2b Freie Bewegung** | Heere auf jeden Punkt eigenen Landes schicken (Burg = stationieren, Feld = Feldlager), Strg + Rechtsklick hängt Wegpunkte an (höchstens 8), Route mit Wegpunkt-Marken + Vorschau, Gleiten beim Umlenken, Zusammenlegen/Teilen im Lager | **gebaut in Runde 4** (2026-11-28), Abnahme durch den Nutzer offen |
+| **M2b Freie Bewegung** | Heere auf jeden Punkt eigenen Landes schicken (Burg = stationieren, Feld = Feldlager), Strg + Rechtsklick hängt Wegpunkte an (höchstens 8), Route mit Wegpunkt-Marken + Vorschau, Gleiten beim Umlenken, Zusammenlegen/Teilen im Lager; Runde 5 nach Nutzertest: glatte geschwungene Routen + Figur gleitet darauf, rote Stücke über langsamem Gelände, Rahmenauswahl, Abteilen | **gebaut in Runde 4 + 5** (2026-11-28/29), Nutzertest Runde 4 → Feedback in Runde 5 umgesetzt, Abnahme offen |
 | M3 Krieg | Krieg erklären, Schlacht berechnen, Belagerung, Einnahme → Herrschaftsbereich, Frieden | offen |
 | M4 KI-Reiche | KI baut, bildet aus, erklärt Kriege, verteidigt | offen |
 | M5 Rund machen | Siegbedingung, Speichern/Laden, Balance, Spieltest | offen |
@@ -68,6 +68,8 @@ In der Claude-App: Vorschau „bannerland“ (Port 5181).
 | Linksklick | Heer wählen (Heer-Fenster), sonst Region (Regionsfenster) |
 | Rechtsklick (ohne Ziehen) | gewähltes eigenes Heer marschieren lassen: auf eine Burg = stationieren, aufs Feld = Feldlager, auf ein eigenes stehendes Heer = zusammenlegen; ersetzt die Route |
 | Strg + Rechtsklick | Wegpunkt an die Route anhängen (höchstens 8); Strg gehalten = Vorschau ab dem letzten Wegpunkt |
+| Linksklick ziehen | Rahmen: alle eigenen Heere darin wählen (Umschalt = hinzufügen); Rechtsklick schickt dann alle los |
+| Heer-Fenster „Abteilen“ | −/+ in 100ern oder „Hälfte“: der nächste Rechtsklick schickt nur diesen Teil los (danach gewählt) |
 | Esc | erst Hilfe schließen, dann Auswahl aufheben |
 | Leertaste | Pause an/aus |
 | 1 / 2 / 3 | Tempo 1× / 2× / 4× |
@@ -184,8 +186,11 @@ reich, staerke, sold, lage: 'stationiert'|'lager'|'marsch', region, lager, zielZ
 wegpunkte (Zellen der offenen Zwischenhalte, ohne Ziel), tage, ankunftTag, pfad }`, `marschVorschau(z, k, befehl)`
 (derselbe Befehl wie der Rechtsklick) `→ { grund, tage (gesamt bis zum neuen Ende), ankunftTag, pfad (nur die neue
 Etappe) }` — sucht einen Weg → nur bei Wechsel und gedrosselt, `ausbildungDerRegion(z, k, id, reich?)`,
-`heereAnsicht(z, k) → [{ id, reich, staerke, region, lager, zielZelle, weg }]` (Lager: `weg` = ein Punkt; täglich und
-nach Befehlen), `heerPosition(…, tagesAnteil, ziel)` (Tests). `schrittKosten(c, c)` wirft.
+`heereAnsicht(z, k) → [{ id, reich, staerke, region, lager, zielZelle, weg, pfad, s0, s1, s2, halte }]` (Lager: `weg` =
+ein Punkt; `pfad` = Verweis auf `marsch.pfad` (Wechsel-Schlüssel, nie an Ort und Stelle geändert), `s0/s1/s2` =
+Fortschritt schritt + punkte/Schrittkosten bei Tagesbeginn/-ende/Ende des Folgetags, `halte` = alle Halte-Indizes
+inkl. passierter; täglich und nach Befehlen). `befehl()` bei MARSCHIEREN → `{ ok: true, heer }` (beim Abteilen die
+neue ID), `heerPosition(…, tagesAnteil, ziel)` (Tests). `schrittKosten(c, c)` wirft.
 Verdrahtung: `src/heerauswahl.js` (Projektleitung) — `befehlFuer(zelle, strg)` baut den EINEN Befehl für Vorschau und
 Rechtsklick; Vorschau nur bei Wechsel von Heer/Zielzelle/Strg/Tag/Befehl, höchstens alle 50 ms (Nachlauf).
 Steuerung: Linksklick wählt Heer vor Region; **Rechtsklick ohne Ziehen** = marschieren, Ziel in der Reihenfolge
@@ -210,12 +215,15 @@ Bergland, Stadt) einmal je Karte in `src/sim/lage.js`. Spielwerte: `data/gebaeud
                                      // alles auf der Karte (Holdings, Schilder, Grenzen, Kamera, später Heere)
   punktUnter(strahl, ziel) → ziel | null   // Strahl gegen Relief/Meer, ohne neues Objekt je Aufruf
   zelleUnter(strahl) → zelle | −1    // mit Küstenkorrektur (sichtbare Küste ≠ Rasterkante)
-  // Heere (M2/M2b):
-  setzeHeere(liste, tag?)            // Liste aus heereAnsicht, täglich + nach Befehlen; tag → Gleiten beim Umlenken
-  waehleHeer(id|−1), heerUnter(strahl) → Heer-ID | −1
+  // Heere (M2/M2b, Runde 5: geglättet):
+  setzeHeere(liste, tag?)            // Liste aus heereAnsicht (mit pfad/s0/s1/s2/halte), täglich + nach Befehlen;
+                                     // Kurve je Pfad gemerkt (glaettung.js), Figur gleitet darauf; tag → Übergang
+  waehleHeer(id|−1), waehleHeere(ids), heerUnter(strahl) → Heer-ID | −1
+  heereImRechteck(camera, { x0, y0, x1, y1 }) → IDs   // CSS-Bildpunkte, Rahmenauswahl; eigene filtert der Aufrufer
   holdingUnter(strahl) → Region | −1 // Burg unter der Maus (Radius max(0,55 Burgbreiten, 6 px)) → stationieren
-  zeigeRoute(punkte | null, { wegpunkte: [x, z, …] })   // Weltpunkte; Ziel = letzter Punkt; Marken für alle Halte
-  zeigeVorschau(punkte | null)       // blasse zweite Linie, gleichzeitig mit der Route
+  zeigeRoute(heerId | −1)            // gemerkte Kurve ab der Figur, Marken an offenen Halten + Ziel, rot über
+                                     // MARSCH.langsamGelaende (nach der Zielzelle des Sim-Schritts)
+  zeigeVorschau(zellen | null)       // Zellen; die Grafik glättet und färbt selbst; blass, gleichzeitig mit der Route
   vorBild(camera, abstand, tagesAnteil?)  // je Bild vor dem Zeichnen (Schilder, Burggröße, Gleiten der Heere)
   // nur zum Debuggen: teile (Relief, Meer, Holdings, Schilder), info() → Kennzahlen, entsorge() → alles freigeben
 }
@@ -224,27 +232,31 @@ Aufbau (Grafiker): `hoehe.js` (die Höhenregel, three-frei), `relief.js` + `reli
 Zellmitten, Grenzen und Küste im Shader aus Abstandsfeldern), `faerbung.js` (Zell-Textur fest, Farbtabelle je
 Region/Modus, Hover/Auswahl als Uniform), `grenzketten.js` + `abstandsfelder.js` (three-frei), `meer.js`,
 `holdings.js` (Burg + Banner, 2 Instanzen, `unter` = Burg-Treffer), `schilder.js` + `schilder.css` (CSS2D, ≤ 40),
-`kamera.js`, `stil.js`; Heere: `heere.js` (Figuren, Ring, Gleiten), `heerfigur.js` (Meshes), `heerweg.js` (three-freie
-Rechnungen inkl. `verdeckt`), `heeruebergang.js` (Gleiten beim Umlenken, three-frei), `route.js` (Linie, 2×: Marsch +
-Vorschau), `wegmarken.js` (Halte/Ziel/Vorschau-Ende, 1 InstancedMesh). Höchstens 10 Draw-Calls mit allem.
+`kamera.js`, `stil.js`; Heere: `heere.js` (Figuren, Ringe, Gleiten), `heerfigur.js` (Meshes), `heerweg.js` (three-freie
+Rechnungen inkl. `verdeckt`, `tagesAnteilGlatt`), `heeruebergang.js` (Gleiten beim Umlenken), `glaettung.js` (Zellpfad
+→ geschwungene Kurve: Anker, String-Pulling im Korridor 1 Zelle, Catmull-Rom, Nachprüfung), `kurve.js` (Punkt/Länge/
+Rot je Fortschritt s), `heerkurven.js` (Kurve je Pfad gemerkt, Budget je Bild), `route.js` (Linie mit Vertexfarben,
+2×: Marsch + Vorschau), `wegmarken.js` (Halte/Ziel/Vorschau-Ende, 1 InstancedMesh). Höchstens 10 Draw-Calls mit allem.
 `erstelleRenderer(canvas)` → `{ renderer, scene, camera, zeichnen() }` ·
 `erstelleKamera(camera, karte, ansicht)` → `{ update(dt, eingabe), blickAuf(x, z, abstand?), ziel(), abstand() }`
 
 ### Eingabe — `erstelleEingabe(canvas)` in `src/eingabe.js`
 `lese()` → `{ x, z, rad, ziehenX, ziehenZ, zieht, strg (gehalten), maus: {x,y}|null (Gerätekoordinaten), mausPx:
-{x,y}|null, rechtsklicks: [{ x, y, strg }] (ohne Ziehen; Ziehen erst ab 5 px), klicks[], tasten[] }`. Strg + Spieltaste
+{x,y}|null, rechtsklicks: [{ x, y, strg }] (ohne Ziehen; Ziehen erst ab 5 px), klicks[], tasten[], rahmen: { x0, y0,
+x1, y1 } | null (laufend, Linksziehen ab 5 px), rahmenAuswahl: [{ x0, y0, x1, y1, umschalt }] (losgelassen) }`. Strg + Spieltaste
 wirkt im Spiel, das Browser-Kürzel wird abgefangen (Liste aus `ui/tasten.js`); Strg + W lässt sich nicht abfangen →
 `beforeunload` fragt nach, solange Strg gehalten wird (im fertigen Build immer).
 
 ### Oberfläche — `erstelleHud(wurzel, karte, aktionen)` in `src/ui/hud.js`
 `aktionen = { pause(), tempo(t), modus(m), schliessen(), bauen(region, gebaeude), reichWaehlen(reich), ausbilden(region,
-anzahl), waehleHeer(id) }` (bauen, reichWaehlen, ausbilden
+anzahl), waehleHeer(id) (= nur dieses), teilung(anzahl) (0 = aus) }` (bauen, reichWaehlen, ausbilden
 → `{ ok, grund }`) →
 `{ aktualisiere(zustand, anzeige), taste(code) → boolean }` mit
 `anzeige = { auswahl, ueber, zelle, tempo, pause, modus, mausPx, zieht, heer, heerUeber, marsch, befehle }`
 (`heer` = gewähltes Heer, `heerUeber` = Heer unter der Maus, `marsch` = { zelle, region (−1 = Meer), zielHolding (−1 =
 Feld), tage (gesamt), grund, anhaengen (Strg und Heer marschiert) } | null — neues Objekt nur bei echtem Wechsel, null
-bei SCHON_DA, `befehle` = Zähler
+bei SCHON_DA, `heere` = alle gewählten (erstes = `heer`), `teilung` = Mann für den nächsten Rechtsklick (0 = ganzes
+Heer), `rahmen` = laufender Auswahlrahmen | null, `befehle` = Zähler
 erfolgreicher Spielerbefehle; `ueber`/`zelle` = Region/Zelle unter der
 Maus oder −1). `taste()` gibt true zurück, wenn das HUD die Taste verbraucht (H = Hilfe, Esc schließt zuerst die
 Hilfe). Das HUD ändert nie selbst den Spielstand.
@@ -282,3 +294,4 @@ Start pausiert. Werte in `data/zeit.js`.
 | 2026-11-28 | Pflege + Runde 3 | Pflege nach M1 (Haufen in kern, tageText, Regeln nurLesen-z/karteImport/Laufzeit); M2 gebaut: Spielstand v3, Wegfindung mit Seefahrt (Entscheidung: sonst 11/67 Regionen unerreichbar), Kaserne/Ausbilden/Sold/Desertion, Heer-Figuren mit Gleiten und Route, Rechtsklick-Marsch, Heer-Fenster und Truppen, 328 Tests. Gepusht: Stand M1 (5b4a6c1) |
 | 2026-11-28 | Abnahme M2 | Nutzer: „sieht gut aus“ → gepusht; neuer Wunsch W10 (freie Bewegung, Strg-Wegpunkte) → Meilenstein M2b, Details in HANDOFF.md |
 | 2026-11-28 | Pflege + Runde 4 | Pflege nach M2 (Abdeckung je Befehlsart, Kaserne-Text, Anzahlliste aus einer Quelle, Verdeckungsregel einmal, Bildmaße an einer Stelle); M2b gebaut: Spielstand v4 (Garnison/Feldlager/Marsch, `setzeOrt`), Befehl mit `zelle` + `anhaengen` (`ziel` entfernt), Wegpunkte (≤ 8), `holdingAnZelle`, Rechtsklick Heer → Burg → Feld, Strg-Wegpunkte mit Vorschau ab dem letzten Halt (gedrosselt), Wegmarken + zweite Linie + Burg-Treffer + Gleiten beim Umlenken, HUD „Feldlager · …“/„+ Wegpunkt“, Strg-Schutz (Kürzel, `beforeunload`) |
+| 2026-11-29 | Runde 5 | Nutzertest M2b → 4 Wünsche: glatte, geschwungene Routen + Figur gleitet gleichmäßig darauf (`glaettung.js`, `heereAnsicht` mit Fortschritt `s0/s1/s2`), rote Stücke über Hügel/Gebirge/Wüste/Sumpf, Rahmenauswahl mit Linksziehen + Gruppenbefehle, Abteilen im Heer-Fenster (`befehl → heer`); Bildschleife überlebt Ausnahmen |
