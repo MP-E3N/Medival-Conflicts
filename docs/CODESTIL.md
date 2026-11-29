@@ -109,6 +109,12 @@ auf PROJEKT.md oder eine Entscheidung; DEBUG nennt den schnellsten Weg zum Nachs
 7. Leistung: Objekte pro Bild? Draw-Calls? `dispose`?
 8. Neues Verhalten hat einen Test? Kann der Test rot werden (`every([])` ist wahr → erst die Anzahl prüfen)?
 9. Besitzregeln: nur eigene Dateien geändert?
+10. `bekannt()` (`tests/hilfen.mjs`, 2026-11-29, Runde 7 Entscheidung 10, Anlass: Runde 6 Abnahmen): nur für einen
+    **gemessenen Befund in fremdem Produktcode**, der in dieser Runde nicht behoben wird. Der Name nennt „BEFUND“,
+    `Datei:Zeile` und den Besitzer; die Bedingung ist die echte Prüfung, die später `pruefe()` wird. Nie für eigene
+    neue Tests, wackelnde Zeitgrenzen oder um einen roten Test grün zu machen. Steht „BEHOBEN?“ in der Ausgabe, macht
+    der Branch, der den Fehler behebt, daraus im selben Commit ein `pruefe()`. Jedes `bekannt()` steht im HANDOFF als
+    offener Punkt; die Abnahme zählt sie (Zeile „… bekannt (übersprungen)“) und fragt bei jedem neuen nach.
 
 **Befunde** immer mit `Datei:Zeile`, Fehlerbild (was passiert falsch) und Stufe **Muss / Soll / Kann**.
 „Muss“ blockiert den Merge. Reine Geschmacksfragen ohne Regel hier sind kein Befund. Höchstens 3 Minuten je Branch.
@@ -164,3 +170,14 @@ wartet (z. B. Grafiker auf das Relief), merged `main` erneut, sobald sie dort is
   `npm test` rot) über 10 s für alle zusammen; genau an der Grenze ist erlaubt. WARUM: Schnelle Tests laufen vor
   jedem Merge wirklich. Stand bei Einführung: 2,5–3,2 s gesamt, langsamste Datei `karte.mjs` 0,64–0,83 s.
   Abhilfe bei einer Warnung: die Karte nur einmal je Datei bauen, Langläufe kürzen oder auf zwei Dateien teilen.
+  - **Parallel und Wanduhr** (2026-11-29, Runde 7 Entscheidung 9, Anlass: seriell 7,7–10,1 s, knapp an der Grenze):
+    Die Dateien laufen in einem Pool von min(4, Kerne − 1) Prozessen, Ausgabe je Datei gepuffert in Listenreihenfolge.
+    Die 10-s-Grenze gilt für die **Wanduhr des ganzen Laufs**, nicht mehr für die Summe der Dateien. Ziel < 6 s.
+    1-s-Warnungen gelten nur für Dateien, die allein laufen; aus dem Pool kommt nur ein Hinweis (genau:
+    `npm test -- --seriell`).
+  - **ZEITKRITISCH**: Eine Datei, die eine Zeit in ms prüft und seriell über einem Drittel ihrer Grenze liegt, steht in
+    `ZEITKRITISCH` (`tests/alle.mjs`) und läuft nach dem Pool allein. Wird sie rot, läuft sie einmal neu; erst dann grün
+    → WARNUNG „Zeitgrenze wackelt“ (Befund an den Besitzer, kein Merge-Stopp). Rot auch im zweiten Versuch → FEHLER.
+    WARUM nicht alle ms-Dateien: Die übrigen haben ≥ 5-fachen Abstand; alle sieben allein kosteten 4 s Wanduhr.
+  - `DATEIEN` steht eine Datei je Zeile, alphabetisch; `alle.mjs` prüft selbst, dass jede Datei mit `bericht('…')`
+    darin steht und `ZEITKRITISCH` eine Teilmenge ist.

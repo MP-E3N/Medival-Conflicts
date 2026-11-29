@@ -5,8 +5,12 @@
  *          so prüft der Selbsttest des Regel-Prüfers (tools/selbsttest.mjs) sie mit erfundenen Zeiten.
  * LIEFERT: LAUFZEIT_GRENZEN · laufzeitBefunde([{ datei, ms }], grenzen?) → { warnungen: string[], fehler: string[],
  *          gesamtMs } · sekundenText(ms)
- * REGEL:   docs/CODESTIL.md §10 „Laufzeit“ (2026-11-28, Entscheidung 6 Runde 3). Gemessen wird die Zeit je Prozess
- *          (Start von Node eingeschlossen); „gesamt“ ist die Summe aller Dateien.
+ * REGEL:   docs/CODESTIL.md §10 „Laufzeit“ (2026-11-28, Entscheidung 6 Runde 3; Runde 7, Entscheidung 9). Gemessen
+ *          wird die Zeit je Prozess (Start von Node eingeschlossen). Die Funktion summiert, was sie bekommt: Seit
+ *          Runde 7 übergibt tests/alle.mjs für die 10-s-Grenze nur EINEN Eintrag, die Wanduhr des ganzen Laufs
+ *          (Pool + zeitkritische Dateien allein), und für die 1-s-Warnungen die Dateien mit gesamtFehlerMs = Infinity.
+ * WARUM Wanduhr: Parallel ist die Summe der Dateien größer als die Wartezeit und sagt nichts darüber, ob man die
+ *          Tests überspringt. Zeiten aus dem Pool sind durch Nachbarprozesse aufgebläht → genau misst `--seriell`.
  * WARUM:   Schnelle Tests laufen vor jedem Merge wirklich; ab ~10 s fängt man an, sie zu überspringen. Eine einzelne
  *          Datei über 1 s ist ein Hinweis (Karte mehrfach gebaut, Langlauf zu lang), kein Merge-Stopp.
  * DEBUG:   `npm test` zeigt am Ende die Zeile „Laufzeit: …“.
