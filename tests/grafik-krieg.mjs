@@ -9,7 +9,7 @@
  *         - Ringe: Feind → Warnring, gewählt + Feind → zwei Ringe, belagerte Burg → ein Ring; Instanzfarbe stimmt.
  *         - Ohne `feind`/`belagert` (Sim noch alt) → wie Runde 5.
  * REGEL:  Protokoll Runde 6, Entscheidungen 1 + 10. Die Heer-Liste baut der Test in der Form von heereAnsicht; die
- *         Belagerungszelle wie Entscheidung 1 (erster gerader Land-Nachbar des Hauptorts in derselben Region).
+ *         Belagerungszelle kommt aus der Sim (belagerungsZelle in src/sim/krieg.js).
  * DEBUG:  `node tests/grafik-krieg.mjs`
  */
 import * as THREE from 'three';
@@ -18,22 +18,22 @@ import { erstelleHoehenfeld } from '../src/grafik/hoehe.js';
 import { erstelleHoldings, massstabBei } from '../src/grafik/holdings.js';
 import { erstelleHeere } from '../src/grafik/heere.js';
 import { RING_FARBEN, ringKapazitaet } from '../src/grafik/heerringe.js';
+import { belagerungsZelle as simBelagerungsZelle } from '../src/sim/krieg.js';
 import { pruefe, bericht } from './hilfen.mjs';
 
 const karte = erstelleKarte();
 const feld = erstelleHoehenfeld(karte);
 const orte = erstelleHoldings(karte, feld).orte;
 const bild = { breite: 1280, hoehe: 760, kmJePx: 0.001 };
-const B = karte.breite;
 const ABSTAENDE = [150, 700, 5000];
 const q = { x: 0, y: 0, z: 0 };
 
-/** Belagerungszelle wie Entscheidung 1 (Testdaten; die Sim rechnet sie selbst). */
-function belagerungsZelle(r) {
-  const c = karte.regionen[r].zelle;
-  for (const n of [c - B, c + 1, c + B, c - 1]) if (karte.land[n] && karte.region[n] === r) return n;
-  return -1;
-}
+/**
+ * Belagerungszelle der Sim (Entscheidung 1). WARUM nicht selbst gerechnet: Die eigene Kopie bis Runde 6 prüfte die
+ * Nachbarn in anderer Reihenfolge (N, O, S, W statt O, W, S, N) und traf bei 97 von 100 Regionen eine andere Zelle
+ * (Lead-Abnahme Runde 6).
+ */
+const belagerungsZelle = (r) => simBelagerungsZelle(karte, r);
 const punkt = (c) => { const p = karte.zelleZuWelt(c); return [p.x, p.z]; };
 /** Ein Eintrag wie heereAnsicht (stehend). */
 const steht = (id, reich, ort, extra = {}) => ({ id, reich, staerke: 800, region: -1, lager: -1, zielZelle: -1,
@@ -74,7 +74,7 @@ pruefe('zwei Belagerer: getrennte Plätze', Math.hypot(b3.x - b4.x, b3.z - b4.z)
 
 // ── Eintreffen: Marschtag endet auf der Belagerungszelle, am Folgetag gleitet die Figur zum Platz ─────
 const ankunft = erstelleHeere(karte, feld, orte, bild);
-const vor = bzp - 1 - B; // eine Zelle weiter weg (Weg des letzten Marschtags)
+const vor = bzp + (bzp - paris.zelle); // eine Zelle weiter weg in derselben Richtung (Weg des letzten Marschtags)
 ankunft.setze([steht(7, 1, [...punkt(vor), ...punkt(bzp)], { pfad: [vor, bzp], s0: 0, s1: 1, s2: 1, feind: true })], 10);
 ankunft.vorBild(700, 0); ankunft.vorBild(700, 1);
 const endeMarsch = { ...ankunft.lage(7, q) };

@@ -18,7 +18,7 @@ import { setzeOrt, neuesHeer, heerZelle, lagerHeer, holdingAnZelle } from '../sr
 import { schrittKosten } from '../src/sim/wege.js';
 import { marschVorschau, heerInfo, heereAnsicht, holdingAnZelle as holdingAnZelleAbfrage } from '../src/sim/abfragen-heere.js';
 import { MARSCH, SCHAR_MANN } from '../data/heere.js';
-import { pruefe, bericht } from './hilfen.mjs';
+import { pruefe, bericht, feldImRing } from './hilfen.mjs';
 import { klon } from './wirtschaftslauf.mjs';
 
 const MAX_TICKS = 100;
@@ -41,16 +41,8 @@ const schluessel = (o) => Object.keys(o).sort().join();
 const sortiert = (liste) => liste.split(',').sort().join();
 const wirft = (f) => { try { f(); return false; } catch { return true; } };
 
-/** Eine eigene Feldzelle (Land, kein Hauptort) mit Gitterabstand `ab` zum Hauptort von r. @returns {number} */
-function feld(r, ab) {
-  const hx = r.zelle % karte.breite;
-  const hy = Math.floor(r.zelle / karte.breite);
-  for (let c = 0; c < karte.land.length; c++) {
-    const d = Math.max(Math.abs((c % karte.breite) - hx), Math.abs(Math.floor(c / karte.breite) - hy));
-    if (d === ab && karte.land[c] && karte.region[c] === r.id) return c;
-  }
-  return -1;
-}
+/** Eine eigene Feldzelle (Land, kein Hauptort) mit Gitterabstand genau `ab` zum Hauptort von r (hilfen.mjs). */
+const feld = (r, ab) => feldImRing(karte, r, ab);
 
 // ── setzeOrt, neuesHeer, heerZelle, lagerHeer ─────
 function bausteine() {

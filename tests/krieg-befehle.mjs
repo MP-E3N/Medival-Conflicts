@@ -4,7 +4,9 @@
  * ZWECK:   Jeder Grund-Code von KRIEG_ERKLAEREN, FRIEDEN und AUSBILDEN:BELAGERT hat einen verbotenen Fall (Muster
  *          verboten/erlaubt aus wirtschaft-befehle.mjs), damit der gemeinsame Abdeckungstest grün bleibt.
  * LIEFERT: pruefeKriegBefehle(karte, gesehen) — trägt die geprüften Paare in `gesehen` ein
- * REGEL:   Minimal von der Spielmechanik angelegt (Runde 6); die ausführlichen Krieg-Tests baut der Prüfer.
+ *          Prüfer (Runde 6): Grenzen genau — ZU_FRUEH an Tag 59, erlaubt an Tag 60; WAFFENRUHE bis bisTag − 1, erlaubt
+ *          am bisTag; Krieg gegen ein unerreichbares Reich erlaubt; Frieden von beiden Seiten.
+ * REGEL:   Angelegt von der Spielmechanik (Runde 6), erweitert vom Prüfer; Schlacht/Belagerung in krieg*.mjs.
  *          Den Spielstand ändern nur befehl() und tick(); Ausnahmen sind als MESSAUFBAU markiert.
  */
 import { neuerZustand } from '../src/sim/zustand.js';
@@ -35,14 +37,30 @@ export function pruefeKriegBefehle(karte, gesehen) {
   v('Gegner 1,5', z, frieden(FR, 1.5), 'GEGNER');
   v('mit sich selbst', z, frieden(EN, EN), 'EIGEN');
   erlaubt('Frankreich erklärt England den Krieg', z, karte, krieg(FR, EN));
-  const r = befehl(z, karte, krieg(FR, EN));
-  pruefe('Vorbereitung: Krieg erklärt', r.ok && z.kriege.length === 1);
+  // Entscheidung 7: auch gegen ein Reich, das man nicht erreicht (Bayern hat keine Küste und liegt hinter Dritten)
+  const bayern = karte.reiche.find((x) => x.schluessel === 'bayern').id;
+  erlaubt('Krieg gegen ein unerreichbares Reich (Bayern)', z, karte, krieg(FR, bayern));
+  const r = befehl(z, karte, krieg(EN, FR));
+  pruefe('Krieg erklärt (von der größeren ID): ein Eintrag a < b, seitTag = heute, Meldung KRIEG',
+    r.ok && z.kriege.length === 1 && z.kriege[0].a === FR && z.kriege[0].b === EN && z.kriege[0].seitTag === z.tag
+    && z.meldungen.at(-1)?.art === 'KRIEG', JSON.stringify(z.kriege));
   v('doppelt', z, krieg(EN, FR), 'SCHON_KRIEG');
-  v(`Frieden vor ${KRIEG.friedenAbTage} Tagen`, z, frieden(EN, FR), 'ZU_FRUEH');
-  for (let t = 0; t < KRIEG.friedenAbTage; t++) tick(z, karte);
-  erlaubt(`Frieden nach ${KRIEG.friedenAbTage} Tagen`, z, karte, frieden(FR, EN));
+  // Grenzen genau: Frieden an Tag seitTag + 59 noch zu früh, an + 60 erlaubt (von beiden Seiten)
+  const seit = z.kriege[0].seitTag;
+  while (z.tag < seit + KRIEG.friedenAbTage - 1) tick(z, karte);
+  v(`Frieden an Tag ${KRIEG.friedenAbTage - 1} des Kriegs`, z, frieden(EN, FR), 'ZU_FRUEH');
+  v(`Frieden an Tag ${KRIEG.friedenAbTage - 1} des Kriegs (andere Seite)`, z, frieden(FR, EN), 'ZU_FRUEH');
+  tick(z, karte);
+  erlaubt(`Frieden an Tag ${KRIEG.friedenAbTage} des Kriegs`, z, karte, frieden(FR, EN));
+  erlaubt(`Frieden an Tag ${KRIEG.friedenAbTage} des Kriegs (andere Seite schlägt vor)`, z, karte, frieden(EN, FR));
   pruefe('Vorbereitung: Frieden geschlossen', befehl(z, karte, frieden(FR, EN)).ok && z.kriege.length === 0 && z.waffenruhe.length === 1);
-  v('in der Waffenruhe', z, krieg(FR, EN), 'WAFFENRUHE');
+  const bis = z.waffenruhe[0].bisTag;
+  pruefe(`Waffenruhe ${KRIEG.waffenruheTage} Tage ab dem Frieden`, bis === z.tag + KRIEG.waffenruheTage, `bisTag ${bis}, Tag ${z.tag}`);
+  v('in der Waffenruhe (erster Tag)', z, krieg(FR, EN), 'WAFFENRUHE');
+  while (z.tag < bis - 1) tick(z, karte);
+  v('in der Waffenruhe (letzter Tag, bisTag − 1)', z, krieg(EN, FR), 'WAFFENRUHE');
+  tick(z, karte);
+  erlaubt('Krieg am bisTag der Waffenruhe', z, karte, krieg(EN, FR));
   const london = z.reiche[EN].hauptstadt;
   const belagert = klon(z);
   belagert.holdings[london].gebaeude.push('kaserne'); // MESSAUFBAU: Kaserne und laufende Belagerung

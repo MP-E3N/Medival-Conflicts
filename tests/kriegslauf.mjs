@@ -55,7 +55,8 @@ function feldZelle(z, r) {
  */
 function lauf(rundlaufTag) {
   let z = neuerZustand(karte, FR, STARTWERT);
-  const m = { tagEinnahme: -1, prozente: [], abzugGebucht: 0, vorschau: null, schlacht: null, belagerungTage: -1 };
+  const m = { tagEinnahme: -1, prozente: [], abzugGebucht: 0, vorschau: null, schlacht: null, belagerungTage: -1,
+    postenTage: 0, abzugTage: 0, postenFalsch: [] };
   const london = z.reiche[EN].hauptstadt;
   const paris = z.reiche[FR].hauptstadt;
   const fr = z.heere.find((h) => h.region === paris);
@@ -88,8 +89,13 @@ function lauf(rundlaufTag) {
     const e = eingliederungInfo(z, karte, london);
     if (e) m.prozente.push(e.prozent);
     m.abzugGebucht = Math.min(m.abzugGebucht, z.reiche[FR].buch.gesamt.eingliederung);
+    // Lead-Abnahme Runde 6: einnahmenRegion = Σ ertragPosten an JEDEM Tag der Eingliederung, nicht nur am Ende
+    const posten = ertragPosten(z, karte, london);
+    m.postenTage++;
+    if (posten.some((p) => p.art === 'eingliederung' && p.betrag < 0)) m.abzugTage++;
+    if (einnahmenRegion(z, karte, london) !== posten.reduce((s, p) => s + p.betrag, 0) && m.postenFalsch.length < 5) m.postenFalsch.push(z.tag);
   }
-  m.postenOk = einnahmenRegion(z, karte, london) === ertragPosten(z, karte, london).reduce((s, p) => s + p.betrag, 0);
+  m.postenOk = m.postenTage === NACH_EINNAHME_TAGE && m.abzugTage > 0 && m.postenFalsch.length === 0;
   m.friedenGrund = diplomatie(z, karte, FR, EN).grundFrieden;
   m.frieden = befehl(z, karte, { art: 'FRIEDEN', reich: FR, gegner: EN });
   return { z, m, london, paris, wessex };
@@ -115,14 +121,18 @@ pruefe('Englands Hauptstadt ist umgezogen', z.reiche[EN].hauptstadt >= 0 && z.re
 pruefe('Das erobernde Heer steht als Garnison in London', heerInfo(z, karte, m.angreifer)?.region === london);
 pruefe('Eingliederung steigt (Anteil nie fallend, von 30 % an, am Ende höher)', m.prozente.length > 0 && m.prozente[0] <= 31
   && m.prozente.every((p, i) => i === 0 || p >= m.prozente[i - 1]) && m.prozente.at(-1) > m.prozente[0], `${m.prozente[0]} → ${m.prozente.at(-1)} %`);
-pruefe('Eingliederung wird gebucht (Minus im Kassenbuch) und einnahmenRegion = Σ ertragPosten', m.abzugGebucht < 0 && m.postenOk, `${m.abzugGebucht} Gold`);
+pruefe('Eingliederung wird gebucht (Minus im Kassenbuch) und einnahmenRegion = Σ ertragPosten', m.abzugGebucht < 0 && m.postenOk,
+  `${m.abzugGebucht} Gold · ${m.postenTage} Tage geprüft, ${m.abzugTage} mit Abzug, falsch an Tag [${m.postenFalsch}]`);
 pruefe(`Frieden frühestens nach ${KRIEG.friedenAbTage} Tagen, jetzt erlaubt und geschlossen`, m.friedenGrund === null && m.frieden.ok && z.kriege.length === 0);
 const lagerHeer = heerInfo(z, karte, m.lagerHeer);
 pruefe('Heimkehr: das Lager in Wessex steht danach in einer eigenen Holding', lagerHeer === null || (lagerHeer.lage === 'stationiert' && z.besitz[lagerHeer.region] === FR)
   && z.meldungen.some((x) => x.art === 'HEIMKEHR'), lagerHeer ? `Region ${lagerHeer.region}` : 'zusammengelegt');
 const maskeFr = begehbareRegionen(z, FR);
-pruefe('Nach dem Frieden steht kein französisches Heer auf nicht begehbarem Land', z.heere.filter((h) => h.reich === FR).every((h) =>
-  (h.region >= 0 ? z.besitz[h.region] === FR : h.lager >= 0 ? maskeFr[karte.region[h.lager]] === 1 : true)));
+// Lead-Abnahme Runde 6: .every erst nach der Anzahl (eine leere Liste wäre falsch grün); ein Marsch zählt nicht als ok
+const heereFr = z.heere.filter((h) => h.reich === FR);
+pruefe('Nach dem Frieden steht kein französisches Heer auf nicht begehbarem Land', heereFr.length >= 1 && heereFr.every((h) =>
+  (h.region >= 0 ? z.besitz[h.region] === FR : h.lager >= 0 ? maskeFr[karte.region[h.lager]] === 1
+    : h.marsch.pfad.slice(h.marsch.schritt).every((c) => !karte.land[c] || maskeFr[karte.region[c]] === 1))), `${heereFr.length} Heere`);
 pruefe('London bleibt französisch (Status quo), mit Waffenruhe', z.besitz[london] === FR && z.waffenruhe.length === 1);
 
 // ── Determinismus ─────

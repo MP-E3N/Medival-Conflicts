@@ -183,7 +183,7 @@ function langlauf() {
   pruefe('Desertion nie ohne Schulden', m.ohneSchulden > 0 && m.desertionOhneSchulden.length === 0, m.desertionOhneSchulden.slice(0, 3).join(' | '));
   pruefe('Desertion bei Schulden (jeder Schuldenmonat mit Heer)', m.schuldenMonate > 0 && m.desertionMonate > 0 && m.schuldenOhneDesertion.length === 0,
     m.schuldenOhneDesertion.slice(0, 3).join(' | '));
-  pruefe('kein Heer steht je auf fremdem Land (Landen nur an eigener Küste)', m.fremdesLand.length === 0 && m.seeTage > 0, m.fremdesLand.join(' | '));
+  pruefe('Ort begehbar, Garnison nur in eigener Holding (ohne Krieg: Landen nur an eigener Küste)', m.ortFalsch.length === 0 && m.seeTage > 0, m.ortFalsch.join(' | '));
   pruefe(`Stetigkeit: Ende von weg an Tag t = Anfang an Tag t + 1 (≥ ${MIN_ANSICHT_TAGE} Tage mit Märschen)`,
     m.ansichtTageMitMarsch >= MIN_ANSICHT_TAGE && m.wegSprung.length === 0, `${m.ansichtTageMitMarsch} von ${ANSICHT_TAGE} Tagen · ${m.wegSprung.join(', ')}`);
   pruefe('heerPosition(…, 0) / (…, 1) = Anfang / Ende von weg', m.positionDaneben.length === 0, m.positionDaneben.join(', '));
