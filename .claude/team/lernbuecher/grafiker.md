@@ -82,3 +82,25 @@
 - **Sonst:** 10 Draw-Calls mit Route + Vorschau + Marken + Ring (6 ohne), GPU-Median 0,8–0,9 ms (erste Messung
   nach Pause 4,6 ms — auch ohne Route, Aufwärmen), Speicher nach 20 Routenwechseln gleich (10 Geometrien,
   4 Texturen), Schrittweite der Linie adaptiv (8 Etappen passen in 4096 Stücke), `kmJePx`/Bildgröße an einer Stelle.
+
+### Runde 5 (2026-11-29) — glatte Marschwege, rote Stücke, Rahmenauswahl
+- **String-Pulling ohne Korridor schnitt über Gebirge** (Frühwarnung: bis 246 km neben dem Zellpfad, weil A* um die
+  Alpen herumführt) → Sichtlinie nur über Zellen ≤ 1 Zelle neben dem Pfad, gleiche Art (eigenes Land / Meer), 0,2 Zellen
+  Seitenabstand; feste Anker an Halten, Meerengen, Küstenschritten; Catmull-Rom (zentripetal) + Nachprüfung jeder
+  Stützstelle. Messung: 67 Routen, max 15,9 km neben dem Pfad, 100 % erlaubt, ≤ 1,8 ms je Route (Node), Vorschau mit
+  211 Zellen im Browser 3 ms. Lehre: Eine Glättung, die Wegkosten nicht kennt, muss in den Korridor des Pfads gesperrt
+  werden, sonst zeigt die Linie einen anderen Weg als den, den das Heer geht.
+- **Anker hängen vom Startpunkt ab** → jeden Tag neu ab der Figur geglättet sprang sie bis 15,5 km. Kurve je Pfad-Verweis
+  merken (die Sim ersetzt den Pfad, ändert ihn nie); beim Strg-Anhängen (Pfad = alt.slice(k) + Etappe) Stützstellen bis
+  zum vorletzten alten Anker erben. Messung: Naht 4,8e-7 km über 150 Tage, Figur–Linie 2e-4 km, Anhängen 0 km.
+  Lehre: Zwischenspeicher-Schlüssel = Verweis aus der Sim, wenn die Sim „ersetzen statt ändern“ zusagt.
+- **Tempo je Tag fest → Ruck an jeder Tagesgrenze** (Tagesstrecke p90 × 1,2, Einschiffen × 6) → kubische Hermite über
+  die Tagesgrenze, Tempo an der Grenze = harmonisches Mittel gestern/heute (monoton, läuft an, bremst). Messung
+  (8 Bilder/Tag): Bildschritt-Verhältnis p90 × 1,065 statt × 1,197, max × 2,9 statt × 6,1.
+- **Diagonalschritt durch die Zellecke:** Eine gerade gezeichnete Diagonale trifft genau die Ecke → `floor` wählt die
+  verbotene Nachbarzelle. Kein Fehler (die Sim geht genau so). Lehre: Prüfungen „Punkt auf erlaubter Zelle“ müssen den
+  Sim-Schritt selbst erlauben, sonst färben Rundungen an Zellkanten den Test rot.
+- **Sonst:** Rot über Vertexfarben der LineSegments2 (setColors mit festem Puffer) → kein Draw-Call mehr; Ringe als
+  InstancedMesh → 9 Draw-Calls mit Route, GPU-Median 0,8 ms wie ohne; heereImRechteck 1,5 µs für 33 Heere
+  (View-Projection einmal, Fuß projizieren). Budget 600 Pfadzellen je Bild für fehlende Kurven (start: 14 Bilder bei
+  Budget 50 im Test).
