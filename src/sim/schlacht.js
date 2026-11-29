@@ -26,7 +26,8 @@ import { zufallGanz } from '../kern/zufall.js';
 import { kriegZwischen, begehbareRegionen } from './krieg.js';
 import { sucheWeg } from './wege.js';
 import { erreichbar } from './erreichbar.js';
-import { heerZelle, entferne, setzeOrt, naechsteHolding, stationiere } from './heere.js';
+import { heerZelle, entferne, setzeOrt, stationiere } from './heere.js';
+import { naechsteHolding } from './heimkehr.js';
 import { melde } from './meldungen.js';
 
 /** Prozentangaben beziehen sich auf 100, Verhältnisse rechnen in Promille (ganzzahlig). */

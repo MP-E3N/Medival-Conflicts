@@ -15,7 +15,7 @@ import { neuerZustand, SPIELSTAND_VERSION } from '../src/sim/zustand.js';
 import { tick } from '../src/sim/tick.js';
 import { befehl, befehlPruefen } from '../src/sim/befehle.js';
 import { setzeOrt, neuesHeer, heerZelle, lagerHeer, holdingAnZelle } from '../src/sim/heere.js';
-import { schrittKosten } from '../src/sim/wege.js';
+import { schrittKosten } from '../src/sim/wegkosten.js';
 import { marschVorschau, heerInfo, heereAnsicht, holdingAnZelle as holdingAnZelleAbfrage } from '../src/sim/abfragen-heere.js';
 import { MARSCH, SCHAR_MANN } from '../data/heere.js';
 import { pruefe, bericht, feldImRing } from './hilfen.mjs';

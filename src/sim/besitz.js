@@ -17,7 +17,8 @@
  */
 import { EINGLIEDERUNG } from '../../data/krieg.js';
 import { hatLand, vergissReich } from './krieg.js';
-import { heerNachId, entferne, stationiere, heimkehr } from './heere.js';
+import { heerNachId, entferne, stationiere } from './heere.js';
+import { heimkehr } from './heimkehr.js';
 import { einnahmenRegion } from './abfragen.js';
 import { melde } from './meldungen.js';
 

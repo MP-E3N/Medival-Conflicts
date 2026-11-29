@@ -2,7 +2,7 @@
  * abfragen-heere.js — Lese-Funktionen der Heere für HUD, Grafik und Tests (die EINE Stelle für Heer-Zahlen).
  *
  * ZWECK:    Wo steht welches Heer, was kostet es, wann kommt es an, welcher Weg wäre es — und wo steht es zwischen
- *           zwei Tagen (Gleiten). Alles nach demselben Marschgesetz wie der Tick (heere.js: gehe).
+ *           zwei Tagen (Gleiten). Alles nach demselben Marschgesetz wie der Tick (marsch.js: gehe).
  * LIEST:    zustand (heere, holdings, besitz, reiche, tag), karte, src/sim/wege.js, data/heere.js
  * SCHREIBT: nichts
  * LIEFERT:  holdingPunkt(k, id) → { x, z } · holdingAnZelle(k, zelle) → Region | −1 (aus heere.js)
@@ -27,9 +27,10 @@
  * DEBUG:    `heereAnsicht(spiel.zustand, spiel.karte)` · `heerInfo(spiel.zustand, spiel.karte, 0)`
  */
 import { MARSCH, AUSBILDUNG, SCHAR_MANN } from '../../data/heere.js';
-import { heerNachId, heerZelle, holdingAnZelle, soldHeer, gehe } from './heere.js';
+import { heerNachId, heerZelle, holdingAnZelle, soldHeer } from './heere.js';
+import { gehe } from './marsch.js';
 import { kriegZwischen, belagertVon, belagerungsZiel, belagerungsDauer } from './krieg.js';
-import { restKosten, schrittKosten } from './wege.js';
+import { restKosten, schrittKosten } from './wegkosten.js';
 import { planeMarsch, ausbildungsKosten } from './befehle-heere.js';
 import { befehlPruefen } from './befehle.js';
 import { klemme } from '../kern/mathe.js';

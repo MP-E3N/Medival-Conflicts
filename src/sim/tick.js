@@ -22,7 +22,8 @@
  */
 import { TAGE_PRO_MONAT } from '../../data/zeit.js';
 import { beendeBauten, bucheMonat } from './wirtschaft.js';
-import { beendeAusbildungen, bewegeHeere, desertiere } from './heere.js';
+import { desertiere } from './heere.js';
+import { beendeAusbildungen, bewegeHeere } from './marsch.js';
 import { tagesStart, schlachten } from './schlacht.js';
 import { belagerungen } from './belagerung.js';
 import { nimmEin, beendeEingliederungen } from './besitz.js';
