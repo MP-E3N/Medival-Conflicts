@@ -114,22 +114,28 @@ function belagere(anzahl, g, startwert = 1) {
     && !meldungBetrifft(z, auf[0], reich('kastilien')), JSON.stringify(auf));
 }
 
+/**
+ * Verlorener Sturm mit Rückzug: 1.500 Mann gegen 700 hinter Mauern (etwa ein Münzwurf) — erster Startwert, bei dem der
+ * Sturm scheitert und das Heer sich zurückzieht (nicht aufgelöst). @returns {{ z: object|null, heer: number, tage: number }}
+ */
+function verlorenerSturm() {
+  for (let startwert = 1; startwert <= STARTWERTE; startwert++) {
+    const b = belagere(15 * SCHAR_MANN, 7 * SCHAR_MANN, startwert);
+    let tage = 0;
+    while (!b.z.meldungen.some((m) => m.art === 'STURM') && tage < 200) { tick(b.z, karte); tage++; }
+    const sturm = b.z.meldungen.find((m) => m.art === 'STURM');
+    if (sturm && !sturm.erfolg && !sturm.aufgeloest) return { ...b, tage };
+  }
+  return { z: null, heer: -1, tage: 0 };
+}
+
 // ── 3. Rückzug: aufRueckzug ist die Regel, heerInfo.rueckzug liefert sie ─────
 {
   const marsch = { pfad: [1, 2], schritt: 0, punkte: 0, wegpunkte: [] };
   pruefe('aufRueckzug: im Marsch bis einschließlich schutzBis, danach nicht; stehend nie',
     aufRueckzug({ marsch, schutzBis: 10 }, 10) && !aufRueckzug({ marsch, schutzBis: 10 }, 11)
     && !aufRueckzug({ marsch: null, schutzBis: 10 }, 5) && !aufRueckzug({ marsch, schutzBis: -1 }, 0));
-  // Verlorener Sturm mit Rückzug: 1.500 Mann gegen 700 hinter Mauern (etwa ein Münzwurf) — erster Startwert, bei dem
-  // der Sturm scheitert und das Heer sich zurückzieht (nicht aufgelöst)
-  let z = null, heer = -1, tage = 0;
-  for (let startwert = 1; startwert <= STARTWERTE && heer < 0; startwert++) {
-    const b = belagere(15 * SCHAR_MANN, 7 * SCHAR_MANN, startwert);
-    tage = 0;
-    while (!b.z.meldungen.some((m) => m.art === 'STURM') && tage < 200) { tick(b.z, karte); tage++; }
-    const sturm = b.z.meldungen.find((m) => m.art === 'STURM');
-    if (sturm && !sturm.erfolg && !sturm.aufgeloest) ({ z, heer } = b);
-  }
+  const { z, heer, tage } = verlorenerSturm();
   const info = z ? heerInfo(z, karte, heer) : null;
   const vorbei = info ? info.schutzBis + 1 - z.tag : 0;
   for (let t = 0; t < vorbei; t++) tick(z, karte);
@@ -137,6 +143,26 @@ function belagere(anzahl, g, startwert = 1) {
   pruefe('verlorener Sturm: heerInfo.rueckzug = true im Rückzug, false nach schutzBis (gleich aufRueckzug)',
     info?.rueckzug === true && info.lage === 'marsch' && (spaeter === null || spaeter.rueckzug === false),
     JSON.stringify({ tage, rueckzug: info?.rueckzug, schutzBis: info?.schutzBis, spaeter: spaeter?.rueckzug }));
+}
+
+// ── 3b. Umgelenkter Rückzug: Ankunft im Feldlager → nicht mehr auf dem Rückzug → kämpft (EINE Regel aufRueckzug) ─────
+{
+  const { z, heer } = verlorenerSturm();
+  const h = z?.heere.find((x) => x.id === heer);
+  const schutzBis = h ? h.schutzBis : -1;
+  const von = h ? h.marsch.pfad[h.marsch.schritt] : -1;
+  // Umlenken auf eine Nachbarzelle (Feldlager, ein Schritt); dort lagert ein englisches Heer
+  const ziel = h ? [1, -1, karte.breite, -karte.breite].map((d) => von + d)
+    .find((c) => befehl(z, karte, { art: 'MARSCHIEREN', reich: FR, heer, zelle: c }).ok) : undefined;
+  if (ziel !== undefined) neuesHeer(z, EN, 5 * SCHAR_MANN, -1, ziel, null); // MESSAUFBAU: Gegner im Lager am Ziel
+  let tage = 0;
+  while (h && z.heere.includes(h) && h.marsch && tage < 10) { tick(z, karte); tage++; }
+  const angekommen = z ? z.tag : -1;
+  const schlacht = z ? z.meldungen.filter((m) => m.art === 'SCHLACHT' && (m.siegerHeer === heer || m.verliererHeer === heer)) : [];
+  pruefe('umgelenkter Rückzug: am Ankunftstag im Lager (vor schutzBis) kämpft das Heer, heerInfo.rueckzug = false',
+    ziel !== undefined && angekommen <= schutzBis && schlacht.length === 1 && schlacht[0].tag === angekommen
+    && heerInfo(z, karte, heer)?.rueckzug !== true,
+    JSON.stringify({ ziel, angekommen, schutzBis, schlachten: schlacht.length }));
 }
 
 // ── 4. monatText im Kalender ─────
