@@ -2,12 +2,14 @@
  * tasten.mjs — Tests der zentralen Tastentabelle src/ui/tasten.js (läuft in Node, ohne Browser).
  *
  * ZWECK: Kein Code doppelt, jede Taste wird irgendwo ausgewertet, Tasten-Codes stehen nirgends sonst im Code,
+ *        die Abteilen-Schritte (src/ui/abteilen.js, naechsteTeilung) bleiben in gültigen Grenzen,
  *        und die Hilfe zeigt genau die erwarteten Zeilen.
  * REGEL: Neue Taste → Eintrag in tasten.js, Auswertung in main.js oder hud.js, Zeile unten in HILFE_SOLL.
  * DEBUG: `node tests/tasten.mjs`
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { TASTEN, TEMPO_TASTEN, TASTEN_LISTE, hilfeZeilen } from '../src/ui/tasten.js';
+import { naechsteTeilung } from '../src/ui/abteilen.js';
 import { pruefe, bericht } from './hilfen.mjs';
 
 const lies = (pfad) => readFileSync(new URL(`../${pfad}`, import.meta.url), 'utf8');
@@ -59,6 +61,7 @@ const HILFE_SOLL = [
   'Rechte / mittlere Maus ziehen | Karte verschieben',
   'Mausrad | Zoomen',
   'Linksklick | Region oder Heer wählen',
+  'Linksklick ziehen | Heere im Rahmen wählen (Umschalt: hinzufügen)',
   'Rechtsklick | Heer marschieren lassen',
   'Strg + Rechtsklick | Wegpunkt anhängen',
   'Esc | Hilfe zu, sonst Auswahl weg',
@@ -70,5 +73,13 @@ const HILFE_SOLL = [
 const hilfe = hilfeZeilen().map((z) => `${z.anzeige} | ${z.wirkung}`);
 const abweichend = hilfe.filter((z, i) => z !== HILFE_SOLL[i]);
 pruefe(`Hilfe zeigt genau ${HILFE_SOLL.length} erwartete Zeilen`, hilfe.length === HILFE_SOLL.length && abweichend.length === 0, abweichend.join(' · '));
+
+// Abteilen-Zeile im Heer-Fenster (Runde 5): −/+ in 100ern zwischen 0 und Stärke − 100, „Hälfte“ auf ganze Scharen.
+const T = (staerke, teil, knopf) => naechsteTeilung(staerke, teil, knopf);
+pruefe('Abteilen: + aus 0 ergibt 100, − aus 100 ergibt 0', T(800, 0, 'mehr') === 100 && T(800, 100, 'weniger') === 0);
+pruefe('Abteilen: + hält bei Stärke − 100, − hält bei 0', T(800, 700, 'mehr') === 700 && T(800, 0, 'weniger') === 0);
+pruefe('Abteilen: Hälfte rundet auf Scharen ab (700 → 300, 200 → 100)', T(700, 0, 'haelfte') === 300 && T(200, 0, 'haelfte') === 100);
+pruefe('Abteilen: unter 200 Mann gibt es nichts abzuteilen', T(100, 0, 'mehr') === 0 && T(100, 0, 'haelfte') === 0);
+pruefe('Abteilen: zu großer alter Wert (Heer geschrumpft) wird gekappt', T(500, 900, 'weniger') === 400 && T(500, 900, 'mehr') === 400);
 
 bericht('tasten');
