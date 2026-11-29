@@ -105,3 +105,28 @@
 - **Lehre:** Eine Vorprüfung, die „sicher nein“ sagen soll, muss über ALLE Kanten in beide Richtungen gehen; dieselbe
   Schrittregel als Funktion für Suche und Vorprüfung, sonst laufen sie auseinander. Testerwartungen nach dem Befehl
   lesen, der sie ändert (Wiederholung aus Runde 4).
+
+### 2026-11-29 · Runde 7 · Belagerungsverluste, Pflege nach M3
+- **Beobachtung:** Frühwarnung: Mit dem Vorschlag „alle 10 Tage 3 %, auf Scharen gerundet, mindestens eine Schar“
+  verschwanden 300 Mann vor einer leeren Burg am Sturmtag. Die Garnison von Paris schrumpfte von 700 auf 200, und
+  der Sturm mit 1.500 Mann gelang zu 100 % statt zu 63 %. Im Bau: Der Rückzugs-Test fand 200 Tage lang keinen Sturm,
+  und das Abdeckungs-Skript des Umbaus brauchte Prüfsummen, die kein Test ausgibt.
+- **Ursache:** 3 % von weniger als 1.700 Mann sind weniger als eine halbe Schar. Damit bestimmt die Mindest-Schar
+  allein den Verlust, und der wird pauschal statt anteilig. Für den Rückzugs-Test war das Heer zu groß für Paris
+  (700 Mann), sodass der Marschbefehl still scheiterte. Ein 300er-Belagerer löst sich nach meiner eigenen Regel vor
+  dem Sturm auf.
+- **Änderung:** Ein Verlustkonto je Seite: Scharen × Promille je Tag, je volle 1.000 fällt eine Schar. Ganzzahlig,
+  ohne Zufall, mit 5 / 3 ‰. Reihenfolge: aufheben → Verlust → Sturm → beginnen. Die Auflösung gilt nur nach einem
+  echten Verlust. `hebeAuf` läuft nach `desertiere`. Umbau (wegkosten / wege, heere / marsch / heimkehr) als eigener
+  Commit, bewiesen mit einem Skript, das die Langlauf-Funktionen der Tests importiert und Prüfsummen ausgibt.
+- **Messung:** Umbau mit 4 Prüfsummen bitgleich (heerlauf 1800 Tage, krieglanglauf 1100 und 2500 Tage, kriegslauf).
+  Sechs Tabellenfälle exakt (1.000 → 900; 1.500 / 700 → 1.200 / 600, Sturm 49 %; 2.000 / 700 → 1.500 / 600, 84 %;
+  300 → 300; 5.000 / 1.500 → 3.200 / 1.200, 90 %). 200 Mann lösen sich an Tag 100 auf, die 100er-Garnison fällt
+  nach 334 Tagen. Der Desertionstest ist ohne den Fix rot (0 ok, 2 Fehler). `npm test` 8,9–10,3 s (Rechner mit
+  parallelen Agenten belastet).
+- **Lehre:**
+  - Eine Rundung „mindestens 1“ an Ganzzahl-Einheiten vor der Regel über den GANZEN Größenbereich messen; unterhalb
+    der Rundungsschwelle wird aus „Prozent“ ein Festbetrag. Ein Konto mit Rest ist die ganzzahlige Antwort.
+  - Für einen Umbau-Beweis die exportierten Lauf-Funktionen der Tests von außen aufrufen und Prüfsummen ausgeben;
+    die Tests selbst vergleichen nur zwei Läufe miteinander.
+  - Ein Testaufbau, der einen Befehl gibt, muss dessen Erfolg prüfen (hier: `anzahl` größer als die Garnison).
