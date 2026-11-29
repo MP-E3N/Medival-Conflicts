@@ -22,8 +22,8 @@ eigene Zahlen (E-002). Gebaut von einem KI-Entwicklerteam (`.claude/team/TEAM.md
 | W9 | Ein **simples HUD**, nicht so zugestopft wie bei KoH2 | ab M0, in jeder Runde geprüft |
 | W10 | Armeen **frei** bewegen, nicht nur von Burg zu Burg; mit **Strg** Wegpunkte setzen, die das Heer der Reihe nach abläuft (Nutzerwunsch 2026-11-28 nach M2) | M2b (Runde 4) |
 
-**Annahme zu W7** (bitte bestätigen oder korrigieren): Eine eingenommene Region gehört sofort dem Eroberer und
-färbt sich um. Sie bringt zunächst weniger Gold und wird über einige Monate voll eingegliedert.
+**W7 genauer (vom Nutzer bestätigt 2026-11-29):** Eine eingenommene Region gehört sofort dem Eroberer und färbt
+sich um. Sie bringt zunächst weniger Gold und wird über einige Monate voll eingegliedert.
 
 ## 2. Was es bewusst NICHT hat (Nutzerwunsch)
 - keine komplizierte Diplomatie (nur Krieg erklären und Frieden schließen)
