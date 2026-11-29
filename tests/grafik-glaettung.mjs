@@ -3,7 +3,7 @@
  *
  * ZWECK:  Auf echten Marschpfaden (je Reich Hauptstadt → jede eigene Region) prüfen: jede Stützstelle liegt auf einer
  *         erlaubten Zelle (eigenes Land / Meer, Küsten- und Meerengen-Stücke ausgenommen, gerade Sim-Schritte zählen
- *         als erlaubt), Abstand zum Zellpfad ≤ 17 km, ≤ 3 ms je Route, Anfang/Ende/Halte genau auf der Zellmitte,
+ *         als erlaubt), Abstand zum Zellpfad ≤ 17 km, 95 % der Routen ≤ 3 ms und jede ≤ 6 ms, Anfang/Ende/Halte genau auf der Zellmitte,
  *         s monoton, Erbe beim Anhängen lässt die Kurve an der Figur unverändert, rote Stücke nach der Zielzelle.
  *         Runde 6: Kriegsrouten (Pfad über eigenes UND feindliches Land, Maske 1/2) sind so glatt wie im eigenen Land;
  *         eine Maske ohne das Land des Pfads ergibt die Treppe (Partnerprobe).
@@ -41,6 +41,20 @@ function geglaettetMitZeit(m, p) {
   }
   return { k, ms: beste };
 }
+/**
+ * Zeitgrenze über alle Routen: 95 % der Routen ≤ MAX_MS, jede einzelne ≤ AUSREISSER × MAX_MS.
+ * WARUM p95 statt Maximum (Abnahme Runde 7, Lead): Das Maximum über 121 Routen ist eine Messung des Rechners, nicht der
+ * Glättung — seriell 2,8 ms gegen 3 ms, unter Fremdlast rot, obwohl die Glättung gleich blieb. Ein langsamer
+ * Algorithmus macht viele Routen langsam (p95 rot); eine einzelne entartete Route bleibt über der harten Grenze rot.
+ * @param {number[]} zeiten ms je Route @returns {{ ok: boolean, text: string }}
+ */
+const AUSREISSER = 2;
+function zeitGrenze(zeiten) {
+  const s = [...zeiten].sort((a, b) => a - b);
+  const p95 = s[Math.min(s.length - 1, Math.floor(0.95 * s.length))];
+  const max = s[s.length - 1];
+  return { ok: s.length > 0 && p95 <= MAX_MS && max <= AUSREISSER * MAX_MS, text: `p95 ${p95.toFixed(2)} ms, max ${max.toFixed(2)} ms` };
+}
 const EPS = 1e-9;
 
 const nachbarn = (a, b) => Math.abs((a % B) - (b % B)) <= 1 && Math.abs(Math.floor(a / B) - Math.floor(b / B)) <= 1;
@@ -76,12 +90,12 @@ function stuetzstelleErlaubt(m, p, x, zz, s) {
   return !land || m[karte.region[c]] > 0;
 }
 
-let falsch = 0; let stuetz = 0; let maxAbstand = 0; let maxMs = 0; let monoton = true; let endenGenau = true;
+let falsch = 0; let stuetz = 0; let maxAbstand = 0; const zeiten = []; let monoton = true; let endenGenau = true;
 const p0 = { x: 0, z: 0 };
 for (const { r, p } of routen) {
   const m = maske(r);
   const { k, ms } = geglaettetMitZeit(m, p);
-  maxMs = Math.max(maxMs, ms);
+  zeiten.push(ms);
   const welt = p.map((c) => karte.zelleZuWelt(c));
   for (let j = 0; j < k.n; j++) {
     stuetz++;
@@ -99,7 +113,8 @@ for (const { r, p } of routen) {
 }
 pruefe('100 % der Stützstellen auf erlaubten Zellen', falsch === 0, `${falsch} von ${stuetz}`);
 pruefe(`Abstand Kurve–Zellpfad ≤ ${MAX_ABSTAND_KM} km`, maxAbstand <= MAX_ABSTAND_KM, `${maxAbstand.toFixed(1)} km`);
-pruefe(`höchstens ${MAX_MS} ms je Route`, maxMs <= MAX_MS, `${maxMs.toFixed(2)} ms`);
+const zeit = zeitGrenze(zeiten);
+pruefe(`95 % der Routen ≤ ${MAX_MS} ms, jede ≤ ${AUSREISSER * MAX_MS} ms`, zeit.ok, zeit.text);
 pruefe('s und Länge steigen monoton', monoton);
 pruefe('Anfang und Ende genau auf der Zellmitte', endenGenau);
 
@@ -187,11 +202,11 @@ for (let r = 0; r < z.reiche.length; r++) {
     if (p && p.length > 2) krieg.push({ r, feind, p });
   }
 }
-let kriegGerade = 0; let kriegZellen = 0; let kriegFalsch = 0; let kriegAbstand = 0; let kriegMs = 0; let treppe = 0;
+let kriegGerade = 0; let kriegZellen = 0; let kriegFalsch = 0; let kriegAbstand = 0; const kriegZeiten = []; let treppe = 0;
 for (const { r, feind, p } of krieg) {
   const m = maske(r, feind);
   const { k, ms } = geglaettetMitZeit(m, p);
-  kriegMs = Math.max(kriegMs, ms);
+  kriegZeiten.push(ms);
   kriegGerade += k.gerade; kriegZellen += p.length;
   const welt = p.map((c) => karte.zelleZuWelt(c));
   for (let j = 0; j < k.n; j++) {
@@ -206,8 +221,9 @@ pruefe('genug Kriegsrouten (über die Grenze ins Nachbarreich)', krieg.length >=
 pruefe('Kriegsrouten glatt: höchstens 2 % gerade Ein-Zellen-Stücke', kriegGerade <= 0.02 * kriegZellen,
   `${kriegGerade} von ${kriegZellen} Zellen`);
 pruefe('Kriegsrouten: Stützstellen auf begehbarem Land', kriegFalsch === 0, `${kriegFalsch}`);
-pruefe(`Kriegsrouten: Abstand Kurve–Zellpfad ≤ ${MAX_ABSTAND_KM} km, ≤ ${MAX_MS} ms`, kriegAbstand <= MAX_ABSTAND_KM && kriegMs <= MAX_MS,
-  `${kriegAbstand.toFixed(1)} km, ${kriegMs.toFixed(2)} ms`);
+const kriegZeit = zeitGrenze(kriegZeiten);
+pruefe(`Kriegsrouten: Abstand Kurve–Zellpfad ≤ ${MAX_ABSTAND_KM} km, 95 % ≤ ${MAX_MS} ms, jede ≤ ${AUSREISSER * MAX_MS} ms`,
+  kriegAbstand <= MAX_ABSTAND_KM && kriegZeit.ok, `${kriegAbstand.toFixed(1)} km, ${kriegZeit.text}`);
 pruefe('Partnerprobe: Maske nur „eigen“ → Treppe im Feindesland', treppe > 10 * Math.max(1, kriegGerade), `${treppe} gerade Stücke`);
 
 bericht('grafik-glaettung');
