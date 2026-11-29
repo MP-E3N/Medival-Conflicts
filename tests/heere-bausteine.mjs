@@ -156,8 +156,8 @@ function formen() {
   pruefe(`marschVorschau hat genau { ${VORSCHAU_SCHLUESSEL} }`, schluessel(v) === sortiert(VORSCHAU_SCHLUESSEL), schluessel(v));
   const imMarsch = JSON.parse(json);
   const marsch = imMarsch.heere.find((x) => x.marsch).marsch;
-  pruefe(`Spielstand v${SPIELSTAND_VERSION}: Heer { ${HEER_SCHLUESSEL} }, Marsch { ${MARSCH_SCHLUESSEL} }`, SPIELSTAND_VERSION === 5 &&
-    imMarsch.version === 5 && imMarsch.heere.every((x) => schluessel(x) === sortiert(HEER_SCHLUESSEL)) && schluessel(marsch) === sortiert(MARSCH_SCHLUESSEL));
+  pruefe(`Spielstand v${SPIELSTAND_VERSION}: Heer { ${HEER_SCHLUESSEL} }, Marsch { ${MARSCH_SCHLUESSEL} }`, SPIELSTAND_VERSION === 6 &&
+    imMarsch.version === 6 && imMarsch.heere.every((x) => schluessel(x) === sortiert(HEER_SCHLUESSEL)) && schluessel(marsch) === sortiert(MARSCH_SCHLUESSEL));
   pruefe('kein Schlüssel "ziel" irgendwo im Spielstand (mitten im Marsch mit Halt)', !json.includes('"ziel"') && marsch.wegpunkte.length === 1);
 }
 
