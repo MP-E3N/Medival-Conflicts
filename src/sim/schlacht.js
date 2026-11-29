@@ -11,7 +11,7 @@
  *           zieheZurueck(zustand, karte, heer) → boolean (false = kein Ziel, Heer aufgelöst)
  *           aufRueckzug(heer, tag) → boolean — die EINE Rückzugsregel (heerInfo.rueckzug)
  * REGEL:    Protokoll Runde 6, Entscheidungen 2, 3 und 8. Es kämpfen nur Feldheere (Lager oder Marsch) an Land, deren
- *           Reiche Krieg führen und die nicht geschützt sind (schutzBis < tag). Sie treffen sich, wenn ihre kürzeste
+ *           Reiche Krieg führen und nicht auf dem Rückzug sind (aufRueckzug). Sie treffen sich, wenn ihre kürzeste
  *           Annäherung zwischen Tagesanfang und Tagesende ≤ SCHLACHT.trefferRadiusMeter ist. Paare in ID-Reihenfolge,
  *           je Heer höchstens eine Schlacht am Tag, je Schlacht genau zwei Zufallszüge (A, dann B).
  *           Verteidiger = wer im Lager steht, während der andere marschiert: +verteidigerProzent und der Geländebonus
@@ -88,7 +88,8 @@ export function zieheZurueck(zustand, karte, heer) {
 
 /**
  * Ist das Heer auf dem Rückzug? Im Marsch und noch geschützt (schutzBis ≥ tag) — die EINE Regel für heerInfo.rueckzug
- * (Runde 7, Entscheidung 4). Ein umgelenkter Rückzug behält seinen Schutz und bleibt deshalb „auf dem Rückzug“.
+ * (Runde 7, Entscheidung 4) und die Begegnung (schlachten). Ein umgelenkter Rückzug behält seinen Schutz, solange er
+ * marschiert; kommt er im Feldlager an, kämpft er wieder.
  * @param {import('./heere.js').Heer} heer @param {number} tag @returns {boolean}
  */
 export function aufRueckzug(heer, tag) {
@@ -167,7 +168,9 @@ export function schlachten(zustand, karte, start) {
   const feld = [];
   for (const heer of zustand.heere) {
     const ende = heerZelle(karte, heer);
-    if (heer.region >= 0 || heer.schutzBis >= zustand.tag || !karte.land[ende]) continue;
+    // WARUM aufRueckzug statt schutzBis allein: EINE Rückzugsregel für Kampf und Anzeige — ein umgelenkter Rückzug, der
+    // im Feldlager ankommt, ist nicht mehr auf dem Rückzug und kämpft wieder (Abnahme Runde 7).
+    if (heer.region >= 0 || aufRueckzug(heer, zustand.tag) || !karte.land[ende]) continue;
     feld.push({ heer, a0: hm(karte, start.get(heer.id) ?? ende), a1: hm(karte, ende) });
   }
   const gekaempft = new Set();
