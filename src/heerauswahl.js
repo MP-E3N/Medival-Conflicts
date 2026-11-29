@@ -7,6 +7,8 @@
  * LIEFERT: erstelleHeerauswahl({ karte, zustand, ansicht }) → { heere, gewaehlt, teilung, waehle(id), waehleListe(ids,
  *          hinzu), pruefe(), setzeTeilung(anzahl), befehlFuer(zelle, strg), befehleFuer(zelle, strg), nachBefehl(b, e),
  *          aktualisiere(zelle, strg, veraltet, jetzt) → marsch | null }
+ *          marsch = { zelle, region, zielHolding, tage, grund, anhaengen, anzahl, belagern (Region | −1),
+ *          belagerungTage, angreifen (Heer-ID | −1) } — die drei letzten aus marschVorschau (Runde 6)
  * LIEST:   src/sim/abfragen-heere.js (heerInfo, marschVorschau, holdingAnZelle), data/heere.js (SCHAR_MANN) — nur lesen
  * REGEL:   PROJEKT.md §9 „Heere“, Runde 4 Entscheidungen 1/6/9, Runde 5 Entscheidung 3. `heere` ist sortiert, das
  *          erste ist das Hauptheer (Route, Vorschau, Fenster). Ein Befehl je Heer, jeder für sich. Teilanzahl nur bei
@@ -39,7 +41,8 @@ export function erstelleHeerauswahl({ karte, zustand, ansicht }) {
     vorschauHeer: -2, vorschauZelle: -2, vorschauStrg: false, vorschauTag: -2, vorschauTeilung: -1,
     letzteSuche: -Infinity,
     /** @type {null | { zelle: number, region: number, zielHolding: number, tage: number,
-     *   grund: { code: string, text: string } | null, anhaengen: boolean, anzahl: number }} */
+     *   grund: { code: string, text: string } | null, anhaengen: boolean, anzahl: number,
+     *   belagern: number, belagerungTage: number, angreifen: number }} */
     marsch: null,
   };
 
@@ -70,10 +73,12 @@ export function erstelleHeerauswahl({ karte, zustand, ansicht }) {
     const b = befehlFuer(zelle, strg);
     const v = marschVorschau(zustand, karte, b);
     if (v.grund && v.grund.code === 'SCHON_DA') { ansicht.zeigeVorschau(null); return null; }
-    ansicht.zeigeVorschau(!v.grund && v.pfad ? v.pfad : null);
+    ansicht.zeigeVorschau(!v.grund && v.pfad ? v.pfad : null, info.reich);
     return {
       zelle, region: karte.region[zelle], zielHolding: holdingAnZelle(karte, zelle), tage: v.tage, grund: v.grund,
       anhaengen: strg && info.lage === 'marsch', anzahl: b.anzahl ?? 0,
+      // Krieg (Runde 6): Burg des Feindes = belagern (Tage bis zur Belagerungszelle), Heer des Feindes = angreifen
+      belagern: v.belagern, belagerungTage: v.belagerungTage, angreifen: v.angreifen,
     };
   }
 

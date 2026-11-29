@@ -12,6 +12,7 @@ import { tick } from './sim/tick.js';
 import { befehl } from './sim/befehle.js';
 import { kartenWerte } from './sim/abfragen.js';
 import { heereAnsicht } from './sim/abfragen-heere.js';
+import { begehbarAnsicht, belagerungenAnsicht } from './sim/abfragen-krieg.js';
 import { heerNachId, heerZelle } from './sim/heere.js';
 import { erstelleHeerauswahl } from './heerauswahl.js';
 import { erstelleRenderer } from './grafik/renderer.js';
@@ -44,11 +45,13 @@ const lauf = { pause: true, tempo: 1, auswahl: -1, rest: 0 };
  * ({ zelle, region, zielHolding, tage, grund, anhaengen, anzahl }, heerauswahl.js),
  * heere = alle gewählten Heere (heer = das erste), teilung = Mann für den nächsten Rechtsklick (0 = ganzes Heer),
  * rahmen = laufender Auswahlrahmen in Bildpunkten oder null,
- * befehle = Zähler erfolgreicher Spielerbefehle (auch per Rechtsklick) → das HUD holt dann seine Zahlen neu.
+ * befehle = Zähler erfolgreicher Spielerbefehle (auch per Rechtsklick) → das HUD holt dann seine Zahlen neu,
+ * jetzt = Uhrzeit in ms (performance.now) — die Meldungszeile verblasst in Echtzeit, auch in der Pause (Runde 6).
  */
 const anzeige = {
   auswahl: -1, ueber: -1, zelle: -1, tempo: 1, pause: true, modus: 'politisch', mausPx: null, zieht: false,
   heer: -1, heere: /** @type {readonly number[]} */ ([]), teilung: 0, rahmen: null, heerUeber: -1, marsch: null, befehle: 0,
+  jetzt: 0,
 };
 
 /** Spieltag, für den Kartenwerte und Heere zuletzt an die Ansicht gingen (−1 = neu setzen). */
@@ -88,6 +91,8 @@ const hud = erstelleHud(/** @type {HTMLElement} */ (document.getElementById('hud
   ausbilden: (region, anzahl) => spielerBefehl({ art: 'AUSBILDEN', reich: zustand.spieler, region, anzahl }),
   waehleHeer: (id) => waehleHeer(id),
   teilung: (anzahl) => heerauswahl.setzeTeilung(anzahl),
+  kriegErklaeren: (gegner) => spielerBefehl({ art: 'KRIEG_ERKLAEREN', reich: zustand.spieler, gegner }),
+  frieden: (gegner) => spielerBefehl({ art: 'FRIEDEN', reich: zustand.spieler, gegner }),
   reichWaehlen: (reich) => {
     const ergebnis = spielerBefehl({ art: 'REICH_WAEHLEN', reich });
     if (ergebnis.ok) zurHauptstadt();
@@ -125,12 +130,16 @@ function heerUnter(x, y) {
  * Zielzelle für einen Marsch unter dem Bildpunkt — Reihenfolge Heer → Burg → Feld (Runde 4, Entscheidung 9):
  * ein stehendes Heer = sein Ort (Garnison: die Hauptort-Zelle; Lager: die Lagerzelle → zusammenlegen), eine Burg =
  * ihre Hauptort-Zelle (→ stationieren), sonst die Zelle unter der Maus (→ lagern; Meer prüft die Sim).
+ * Krieg (Runde 6): ein feindliches Heer = seine Zelle (→ angreifen), eine feindliche Burg = ihre Hauptort-Zelle — die
+ * Sim lenkt auf die Belagerungszelle um (zielVon, eine Stelle für Vorschau und Befehl).
  * @param {number} heerUeber Heer unter dem Bildpunkt (schon bekannt) oder −1
  * @returns {number} Zelle oder −1
  */
 function zielZelleUnter(x, y, heerUeber) {
   const heer = heerUeber >= 0 ? heerNachId(zustand, heerUeber) : undefined;
-  if (heer && !heer.marsch) return heerZelle(karte, heer);
+  // WARUM ein fremdes Heer auch im Marsch: dorthin ziehen = angreifen (die Sim nimmt seine heutige Zelle, keine
+  // Verfolgung in M3). Ein eigenes marschierendes Heer ist kein Ziel (zusammenlegen geht nur mit stehenden).
+  if (heer && (!heer.marsch || heer.reich !== zustand.spieler)) return heerZelle(karte, heer);
   mausVektor.set(x, y);
   strahl.setFromCamera(mausVektor, grafik.camera);
   const burg = ansicht.holdingUnter(strahl.ray);
@@ -207,7 +216,9 @@ function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false, strg
     ansicht.setzeWerte('einnahmen', kartenWerte(zustand, karte, 'einnahmen'), zustand.spieler);
     ansicht.setzeWerte('ausgaben', kartenWerte(zustand, karte, 'ausgaben'), zustand.spieler);
     // tag: am selben Tag umgelenkt → die Figur gleitet vom alten Ort aus (Übergang, grafik/heeruebergang.js).
-    ansicht.setzeHeere(heereAnsicht(zustand, karte), zustand.tag);
+    // begehbar: über welches Land Linien laufen dürfen (die EINE Regel der Sim, Runde 6, Entscheidung 10)
+    ansicht.setzeHeere(heereAnsicht(zustand, karte), zustand.tag, begehbarAnsicht(zustand));
+    ansicht.setzeBelagerungen(belagerungenAnsicht(zustand));
     heerauswahl.pruefe();
   }
   ansicht.markiere(ueber);
@@ -217,7 +228,7 @@ function anzeigeAktualisieren(e = { maus: null, mausPx: null, zieht: false, strg
     auswahl: lauf.auswahl, ueber, zelle, tempo: lauf.tempo, pause: lauf.pause,
     modus: ansicht.modus(), mausPx: e.mausPx, zieht: e.zieht,
     heer: heerauswahl.gewaehlt, heere: heerauswahl.heere, teilung: heerauswahl.teilung, rahmen: e.rahmen ?? null,
-    heerUeber, marsch,
+    heerUeber, marsch, jetzt: performance.now(),
   });
   hud.aktualisiere(zustand, anzeige);
   // tagesAnteil = lauf.rest (0..1): wie weit der laufende Spieltag fortgeschritten ist → Heere gleiten.
