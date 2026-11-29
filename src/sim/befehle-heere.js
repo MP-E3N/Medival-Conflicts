@@ -5,7 +5,7 @@
  * LIEST:    zustand (heere, holdings, besitz, reiche[].gold), karte (land, region), src/sim/wege.js, data/heere.js
  * SCHREIBT: zustand.heere, zustand.holdings[].ausbildung; Gold nur über buche() (kasse.js)
  * LIEFERT:  pruefeAusbilden(zustand, karte, b) → Grund|null · ausbilden(zustand, b)
- *           planeMarsch(zustand, karte, b) → { grund, marsch, etappe } · marschiere(zustand, b, marsch)
+ *           planeMarsch(zustand, karte, b) → { grund, marsch, etappe } · marschiere(zustand, b, marsch) → Heer-ID
  *           · ausbildungsKosten(anzahl)
  * REGEL:    Protokoll Runde 3, Entscheidung 3; Runde 4, Entscheidungen 1–5. Befehle:
  *             { art: 'AUSBILDEN', reich, region, anzahl }  — eigene Holding mit fertiger Kaserne
@@ -145,13 +145,14 @@ function pruefeMarschOhneWeg(zustand, karte, b) {
  * WARUM die angebrochene Strecke beim Umlenken (ohne anhaengen) verfällt: Der neue Pfad muss nicht über die nächste
  * Zelle des alten führen; das kostet höchstens einen Schritt (≤ 14 km). Beim Anhängen bleibt sie (verlaengere).
  * @param {import('./heere.js').Marsch} marsch aus planeMarsch
+ * @returns {number} ID des marschierenden Heers (beim Teilen die des neuen Teils)
  */
 export function marschiere(zustand, b, marsch) {
   const heer = /** @type {import('./heere.js').Heer} */ (heerNachId(zustand, b.heer));
   if (b.anzahl !== undefined && b.anzahl < heer.staerke) {
     heer.staerke -= b.anzahl;
-    neuesHeer(zustand, heer.reich, b.anzahl, -1, -1, marsch);
-    return;
+    return neuesHeer(zustand, heer.reich, b.anzahl, -1, -1, marsch).id;
   }
   setzeOrt(heer, -1, -1, marsch);
+  return heer.id;
 }
