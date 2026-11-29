@@ -198,10 +198,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2f3d; }
 #regionsfenster .krieg .grund {
   margin: -2px 0 2px; font-size: 14px; font-style: italic; color: var(--tinte-leise); text-align: right;
 }
-#regionsfenster .krieg .belagerung, #regionsfenster .krieg .eingliederung { font-size: 14px; margin-top: 2px; }
+#regionsfenster .krieg .belagerung, #regionsfenster .krieg .verluste, #regionsfenster .krieg .eingliederung { font-size: 14px; margin-top: 2px; }
 /* WARUM −8 px rechts: „Eingegliedert 99 % · voll im September 1201“ ist 272 px breit (Platz 266, Messung Runde 6) —
-   wie die Bedienzeile im Heer-Fenster ragt sie in den Innenrand (16 px) und bleibt einzeilig, 2 px Reserve. */
-#regionsfenster .krieg .eingliederung { margin-right: -8px; }
+   wie die Bedienzeile im Heer-Fenster ragt sie in den Innenrand (16 px) und bleibt einzeilig, 2 px Reserve.
+   Ebenso „Verluste: Belagerer 12.300 · Garnison 1.200“ (270 px, Messung Runde 7). */
+#regionsfenster .krieg .eingliederung, #regionsfenster .krieg .verluste { margin-right: -8px; }
 #hud #regionsfenster .krieg button.tat {
   color: var(--tinte); background: rgba(255, 255, 255, 0.45); border-color: var(--rand-dunkel); white-space: nowrap;
 }

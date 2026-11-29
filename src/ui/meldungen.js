@@ -5,10 +5,10 @@
  *          kein Fenster, kein Verlauf). Eine Zeile, z. B. „England nimmt Normandie ein (+2)“ — „(+2)“ = zwei weitere
  *          neue Meldungen, die er dabei verpasst hat (bei 4× kommen mehrere am selben Tag).
  * LIEST:   zustand.meldungen über src/sim/abfragen-krieg.js (meldungenSeit, meldungText), zustand.naechsteMeldungNr,
- *          zustand.spieler/besitz
+ *          zustand.spieler, src/sim/meldungen.js (meldungBetrifft — wen eine Meldung betrifft, sagt nur die Sim)
  * LIEFERT: erstelleMeldungen(leiste, karte) → { aktualisiere(zustand, jetzt) }   jetzt = ms (anzeige.jetzt)
- *          betrifft(m, reich, besitz) → boolean · sammle(meldungen, reich, besitz) → { neueste, anzahl }
- *          zeilenText(text, anzahl) → „… (+n)“   (die drei ohne DOM, getestet in tests/ui-meldungen.mjs)
+ *          sammle(zustand, meldungen, reich) → { neueste, anzahl }
+ *          zeilenText(text, anzahl) → „… (+n)“   (beide ohne DOM, getestet in tests/ui-meldungen.mjs)
  * REGEL:   Neue Meldungen erkennt die Zeile an der Nummer (`nr`), nie an der Länge der Liste (sie bleibt bei 30
  *          stehen) oder am Tag (mehrere je Tag). Die Objekte aus meldungenSeit gehören dem Spielstand: nur lesen.
  *          Beim ersten Aufruf und bei jedem Spielerwechsel (Reichswahl) gilt alles Bisherige als gesehen — sonst
@@ -19,6 +19,7 @@
  * DEBUG:   `spiel.zustand.meldungen.slice(-5)`
  */
 import { meldungenSeit, meldungText } from '../sim/abfragen-krieg.js';
+import { meldungBetrifft } from '../sim/meldungen.js';
 import { zahlText } from '../kern/format.js';
 import { baue, setzeText, setzeKlasse, setzeVerborgen } from './dom.js';
 
@@ -26,26 +27,14 @@ import { baue, setzeText, setzeKlasse, setzeVerborgen } from './dom.js';
 const SICHTBAR_MS = 5000;   // so lange steht die Zeile voll da (nach der letzten neuen Meldung)
 const BLASS_MS = 600;       // danach blasst sie aus (= transition in style.css), dann `hidden`
 
-/** Felder einer Meldung, die ein Reich nennen (Entscheidung 9, src/sim/meldungen.js). */
-const REICHS_FELDER = ['reich', 'gegner', 'sieger', 'verlierer', 'verteidiger', 'von'];
-
 /**
- * Betrifft die Meldung dieses Reich? Ja, wenn eines ihrer Reichs-Felder es nennt oder ihre Region ihm gehört.
- * @param {Record<string, any>} m @param {number} reich @param {readonly number[]} besitz
- */
-export function betrifft(m, reich, besitz) {
-  for (const f of REICHS_FELDER) if (m[f] === reich) return true;
-  return typeof m.region === 'number' && m.region >= 0 && besitz[m.region] === reich;
-}
-
-/**
- * Aus neuen Meldungen (älteste zuerst) die neueste, die `reich` betrifft, und wie viele es betreffen.
- * @param {readonly Record<string, any>[]} meldungen @param {number} reich @param {readonly number[]} besitz
+ * Aus neuen Meldungen (älteste zuerst) die neueste, die `reich` betrifft (meldungBetrifft der Sim), und wie viele.
+ * @param {import('../sim/zustand.js').Zustand} z @param {readonly Record<string, any>[]} meldungen @param {number} reich
  * @returns {{ neueste: Record<string, any> | null, anzahl: number }}
  */
-export function sammle(meldungen, reich, besitz) {
+export function sammle(z, meldungen, reich) {
   let neueste = null, anzahl = 0;
-  for (const m of meldungen) if (betrifft(m, reich, besitz)) { neueste = m; anzahl++; }
+  for (const m of meldungen) if (meldungBetrifft(z, m, reich)) { neueste = m; anzahl++; }
   return { neueste, anzahl };
 }
 
@@ -83,7 +72,7 @@ export function erstelleMeldungen(leiste, karte) {
       // eine längst verblasste Reihe sonst noch mit („(+1)“ vor einer einzelnen neuen Meldung).
       if (seit >= 0 && jetzt - seit > SICHTBAR_MS + BLASS_MS) { seit = -1; reihe = 0; setzeVerborgen(el, true); }
       if (letzte > gesehen) {
-        const { neueste, anzahl } = sammle(meldungenSeit(z, gesehen), spieler, z.besitz);
+        const { neueste, anzahl } = sammle(z, meldungenSeit(z, gesehen), spieler);
         gesehen = letzte;
         if (neueste) {
           reihe = (seit >= 0 ? reihe : 0) + anzahl;
