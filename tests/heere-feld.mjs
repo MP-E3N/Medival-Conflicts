@@ -260,7 +260,7 @@ function lauf() {
     m.heerIdTeil > 0 && m.heerIdGanz > 0 && m.heerIdFalsch.length === 0, m.heerIdFalsch.join(' | '));
   pruefe('kein Sprung beim Anhängen im Lauf', m.anhaengSprung.length === 0, m.anhaengSprung.join(', '));
   pruefe(`JSON-Rundlauf v${SPIELSTAND_VERSION} mitten im Marsch mit offenen Halten: gleiche Prüfsumme`, B.m.imMarschMitHalten > 0 &&
-    summe(A.z) === summe(B.z) && B.z.version === 4, `${B.m.imMarschMitHalten} Heere mit offenen Halten an Tag ${RUNDLAUF_TAG}`);
+    summe(A.z) === summe(B.z) && B.z.version === SPIELSTAND_VERSION, `${B.m.imMarschMitHalten} Heere mit offenen Halten an Tag ${RUNDLAUF_TAG}`);
 }
 
 szenarioLager();

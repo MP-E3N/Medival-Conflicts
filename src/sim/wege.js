@@ -1,19 +1,24 @@
 /**
- * wege.js — Wegfindung der Heere: Zellen-A* über eigenes Land und Meer, Meerengen als direkte Überfahrt.
+ * wege.js — Wegfindung der Heere: Zellen-A* über begehbares Land und Meer, Meerengen als direkte Überfahrt.
  *
  * ZWECK:    Findet den günstigsten Marschweg von einer Zelle zu einer anderen und liefert die EINE Kostenregel je
- *           Schritt, nach der auch der Tick die Heere bewegt (schrittKosten).
- * LIEST:    karte.land, karte.region, karte.gelaende, karte.meerengen, zustand.besitz, data/heere.js (MARSCH)
+ *           Schritt, nach der auch der Tick die Heere bewegt (schrittKosten), und die EINE Regel „darf ein Heer diese
+ *           Zelle betreten / diesen Schritt gehen“ (gehtFuer, schrittErlaubt) — auch für erreichbar.js.
+ * LIEST:    karte.land, karte.region, karte.gelaende, karte.meerengen, zustand (über krieg.js), data/heere.js (MARSCH)
  * SCHREIBT: nichts im Spielstand (Suchpuffer je Karte in einer WeakMap, Protokoll Runde 3, Entscheidung 2)
- * LIEFERT:  sucheWeg(zustand, karte, reich, start, ziel) → Zellen [start … ziel] | null
+ * LIEFERT:  sucheWeg(zustand, karte, reich, start, ziel, maske?) → Zellen [start … ziel] | null
+ *           gehtFuer(karte, maske) → (zelle) => boolean · schrittErlaubt(karte, geht, von, nach) → boolean
+ *           engenVon(karte, zelle) → [{ ziel, kosten }] | undefined
  *           schrittKosten(karte, von, nach) → Marschpunkte (Meter, ganzzahlig); wirft bei von === nach
  *           restKosten(karte, pfad, schritt, punkte) → Marschpunkte bis zum Ziel
- * REGEL:    Protokoll Runde 3, Entscheidungen 1 und 2; Runde 4, Entscheidung 5. Land nur, wenn es `reich` gehört; Meer
- *           immer; der Schritt Land → Meer kostet das Einschiffen; Meerengen verbinden ihre Ufer ohne Einschiffen.
+ * REGEL:    Protokoll Runde 3, Entscheidungen 1 und 2; Runde 4, Entscheidung 5; Runde 6, Entscheidungen 1 und 10.
+ *           Land nur, wenn begehbareRegionen (krieg.js) es erlaubt — eigenes Land und Land der Kriegsgegner, die
+ *           Hauptort-Zelle eines Feindes nie; Meer immer; der Schritt Land → Meer kostet das Einschiffen; Meerengen
+ *           verbinden ihre Ufer ohne Einschiffen; Landen also an eigener und feindlicher Küste.
  *           Diagonal nur, wenn eine gerade Nachbarzelle passierbar ist und dasselbe Medium (Land/Meer) hat wie das Ziel.
  *           Die Heuristik ist konsistent (Rundungsfaktor, heuristik) → der gefundene Weg ist immer der günstigste.
- * WARUM teure Fehlfälle: Ein Ziel ohne Weg flutet eigenes Land und das ganze Meer (≈ 66.000 Zellen, 29–39 ms) —
- *           deshalb prüft befehle-heere.js Meer, fremdes Land und Grenzen vor der Suche.
+ * WARUM teure Fehlfälle: Ein Ziel ohne Weg flutet das ganze Meer (18–59 ms) — deshalb prüft befehle-heere.js Meer,
+ *           fremdes Land, Grenzen und die Erreichbarkeit (erreichbar.js) vor der Suche.
  * WARUM deterministisch: Kosten sind ganze Meter, Gleichstand im Haufen → kleinere Zelle, Heuristik mit Math.sqrt
  *           (Math.hypot rundet je Browser verschieden) — sonst wählen zwei Rechner bei gleich teuren Wegen verschieden.
  * DEBUG:    `sucheWeg(spiel.zustand, spiel.karte, 1, londonZelle, rouenZelle)` · Messskript heere-mess.mjs (Scratch)
@@ -21,11 +26,10 @@
 import { MARSCH } from '../../data/heere.js';
 import { GELAENDE_ARTEN, G } from '../../data/gelaende.js';
 import { Haufen } from '../kern/haufen.js';
+import { begehbareRegionen, EIGEN, FEIND } from './krieg.js';
 
-/** Geometrie: km → m (Marschpunkte sind Meter, damit alle Kosten ganze Zahlen sind). */
-const METER_JE_KM = 1000;
-/** Prozentangaben in data/heere.js beziehen sich auf 100. */
-const PROZENT = 100;
+const METER_JE_KM = 1000; // Geometrie: km → m (Marschpunkte sind Meter, damit alle Kosten ganze Zahlen sind)
+const PROZENT = 100;      // Prozentangaben in data/heere.js beziehen sich auf 100
 /** Die 8 Nachbarn einer Zelle als [dx, dy]; gerade zuerst. */
 const NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
@@ -34,6 +38,7 @@ const NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-
  * @property {number} breite @property {number} anzahl Zellen
  * @property {number} dx @property {number} dz @property {number} dd  Meter je gerader/diagonaler Schritt
  * @property {Uint16Array} prozent  Marsch-Prozent je Zelle (Meer = seeProzent)
+ * @property {Uint8Array} hauptort  1 = auf dieser Zelle steht eine Burg (Hauptort einer Region)
  * @property {number} einschiffen   Marschpunkte für den Schritt Land → Meer
  * @property {number} minProzent    kleinstes Prozent überhaupt (für die Heuristik)
  * @property {number} hFaktor       Meter Luftlinie → Heuristik: minProzent / 100 × Rundungsfaktor (≤ 1, schrittFaktor)
@@ -59,8 +64,10 @@ function netzDerKarte(karte) {
   const proGelaende = GELAENDE_ARTEN.map((g, i) => (i === G.MEER ? MARSCH.seeProzent : MARSCH.gelaendeProzent[g.schluessel]));
   for (let i = 0; i < anzahl; i++) prozent[i] = karte.land[i] ? proGelaende[karte.gelaende[i]] : MARSCH.seeProzent;
   const ddExakt = Math.sqrt(dx * dx + dz * dz);
+  const hauptort = new Uint8Array(anzahl);
+  for (const r of karte.regionen) hauptort[r.zelle] = 1;
   netz = {
-    breite: karte.breite, anzahl, dx, dz, dd: Math.round(ddExakt), prozent,
+    breite: karte.breite, anzahl, dx, dz, dd: Math.round(ddExakt), prozent, hauptort,
     einschiffen: MARSCH.einschiffenTage * MARSCH.tempoMeter, minProzent: Math.min(...proGelaende), hFaktor: 1,
     engen: new Map(), engeKosten: new Map(),
     g: new Float64Array(anzahl), vor: new Int32Array(anzahl), gesehen: new Uint32Array(anzahl), fertig: new Uint32Array(anzahl), lauf: 0,
@@ -163,18 +170,56 @@ export function restKosten(karte, pfad, schritt, punkte) {
 }
 
 /**
+ * Darf ein Heer mit dieser Begehbar-Maske die Zelle betreten? Meer immer; Land eigener Regionen; Land eines
+ * Kriegsgegners außer seiner Hauptort-Zelle (die Burg nimmt man durch Belagerung, nicht durch Betreten).
+ * WARUM als Fabrik: Die Suche fragt das für bis zu 66.000 Zellen; die Felder werden einmal gegriffen, nicht je Zelle.
+ * @param {import('./karte/erzeugen.js').Karte} karte @param {Uint8Array} maske aus begehbareRegionen (krieg.js)
+ * @returns {(c: number) => boolean}
+ */
+export function gehtFuer(karte, maske) {
+  const { land, region } = karte;
+  const { hauptort } = netzDerKarte(karte);
+  return (c) => {
+    if (!land[c]) return true;
+    const m = maske[region[c]];
+    return m === EIGEN || (m === FEIND && hauptort[c] === 0);
+  };
+}
+
+/**
+ * Darf ein Heer von `von` auf die Nachbarzelle `nach` gehen? Ziel passierbar; diagonal nur, wenn eine der beiden
+ * geraden Zwischenzellen passierbar ist und dasselbe Medium (Land/Meer) hat wie das Ziel.
+ * WARUM eine Funktion: Suche (folgeNachbarn) und Komponenten (erreichbar.js) müssen GENAU dieselben Schritte kennen,
+ * sonst sagt die Vormerkung „kein Weg“, wo die Suche einen fände.
+ * @param {(c: number) => boolean} geht @returns {boolean}
+ */
+export function schrittErlaubt(karte, geht, von, nach) {
+  if (!geht(nach)) return false;
+  const { breite, land } = karte;
+  const vx = von % breite;
+  const nx = nach % breite;
+  if (vx === nx || von - vx === nach - nx) return true; // gerader Schritt
+  const a = von - vx + nx; // gleiche Zeile wie von, Spalte von nach
+  const b = nach - nx + vx; // gleiche Zeile wie nach, Spalte von von
+  return (geht(a) && land[a] === land[nach]) || (geht(b) && land[b] === land[nach]);
+}
+
+/** @returns {{ ziel: number, kosten: number }[] | undefined} Überfahrten über Meerengen ab dieser Uferzelle */
+export function engenVon(karte, c) {
+  return netzDerKarte(karte).engen.get(c);
+}
+
+/**
  * Günstigster Weg für ein Heer von `reich`. Die Startzelle muss nicht passierbar sein (ein Heer darf losziehen,
- * wo es steht); jede weitere Landzelle muss `reich` gehören.
- * @param {import('./zustand.js').Zustand} zustand
- * @param {import('./karte/erzeugen.js').Karte} karte
+ * wo es steht); jede weitere Zelle muss gehtFuer erfüllen.
+ * @param {import('./zustand.js').Zustand} zustand @param {import('./karte/erzeugen.js').Karte} karte
  * @param {number} reich @param {number} start @param {number} ziel Zellen
+ * @param {Uint8Array} [maske] begehbareRegionen(zustand, reich), wenn der Aufrufer sie schon hat
  * @returns {number[]|null} Zellen von start bis ziel (beide eingeschlossen) oder null = kein Weg
  */
-export function sucheWeg(zustand, karte, reich, start, ziel) {
+export function sucheWeg(zustand, karte, reich, start, ziel, maske = begehbareRegionen(zustand, reich)) {
   const netz = netzDerKarte(karte);
-  const { land, region } = karte;
-  const besitz = zustand.besitz;
-  const geht = (c) => (land[c] ? besitz[region[c]] === reich : true);
+  const geht = gehtFuer(karte, maske);
   const lauf = ++netz.lauf;
   const { g, vor, gesehen, fertig, offen } = netz;
   offen.leeren();
@@ -214,12 +259,7 @@ function folgeNachbarn(netz, karte, c, geht) {
     const y = cy + sy;
     if (x < 0 || y < 0 || x >= breite || y >= karte.hoehe) continue;
     const n = y * breite + x;
-    if (!geht(n)) continue;
-    if (sx && sy) {
-      const a = cy * breite + x;
-      const b = y * breite + cx;
-      if (!((geht(a) && land[a] === land[n]) || (geht(b) && land[b] === land[n]))) continue;
-    }
+    if (!geht(n) || (sx && sy && !schrittErlaubt(karte, geht, c, n))) continue; // gerade: nur geht (schneller)
     netz.nachbar[anzahl] = n;
     netz.nachbarKosten[anzahl++] = nachbarKosten(netz, land, c, n, sx, sy);
   }

@@ -8,11 +8,11 @@
  * LIEFERT:  holdingPunkt(k, id) → { x, z } · holdingAnZelle(k, zelle) → Region | −1 (aus heere.js)
  *           heereDesReichs(z, reich) → Heer-IDs · heereInRegion(z, region) → IDs der dort stationierten Heere
  *           heerInfo(z, k, id) → { id, reich, staerke, sold, lage, region, lager, zielZelle, zielHolding, wegpunkte,
- *             ankunftTag, tage, pfad } | null
+ *             ankunftTag, tage, pfad, belagert, zielBelagerung, schutzBis } | null
  *           ausbildungDerRegion(z, k, id, reich = Spieler) → { kaserne, laufend, tage, optionen }
- *           marschVorschau(z, k, befehl) → { grund, tage, ankunftTag, pfad }
+ *           marschVorschau(z, k, befehl) → { grund, tage, ankunftTag, pfad, belagern, belagerungTage, angreifen }
  *           heereAnsicht(z, k) → [{ id, reich, staerke, region, lager, zielZelle, weg: [x, z, …], pfad, s0, s1, s2,
- *             halte }]
+ *             halte, feind, belagert }]
  *           heerPosition(z, k, id, tagesAnteil, ziel?) → { x, z, richtung } | null
  * REGEL:    Protokoll Runde 3, Entscheidungen 3–5; Runde 4, Entscheidung 6. Ein stehendes Heer (Garnison oder Lager)
  *           steht auf der Mitte seiner Zelle (heerZelle) — bei der Garnison ist das der holdingPunkt; ein Heer im
@@ -20,6 +20,7 @@
  *           nächsten Tick → Ende(weg an Tag t) = Anfang(weg an Tag t + 1); ebenso s1(Tag t) = s0(Tag t + 1) bitgenau
  *           (Fortschritt auf dem ganzen Pfad, Runde 5, Entscheidung 1). Es gibt kein Feld `ziel` mehr: Wer es
  *           liest, bekommt undefined und soll laut scheitern statt still falsch zu rechnen (Entscheidung 1).
+ *           Runde 6, Entscheidung 10: `lage` behält seine 3 Werte; Belagerung und Rückzug stehen in eigenen Feldern.
  * WARUM nur bei Änderung abfragen: marschVorschau sucht einen Weg (alle Reiche Median 0,06–0,09 ms, Wüstenreiche bis
  *           ≈ 12 ms) — je Zelle merken und gedrosselt rufen, nie je Bild. heereAnsicht einmal je Tag und nach jedem
  *           Befehl.
@@ -27,6 +28,7 @@
  */
 import { MARSCH, AUSBILDUNG, SCHAR_MANN } from '../../data/heere.js';
 import { heerNachId, heerZelle, holdingAnZelle, soldHeer, gehe } from './heere.js';
+import { kriegZwischen, belagertVon, belagerungsZiel, belagerungsDauer } from './krieg.js';
 import { restKosten, schrittKosten } from './wege.js';
 import { planeMarsch, ausbildungsKosten } from './befehle-heere.js';
 import { befehlPruefen } from './befehle.js';
@@ -87,6 +89,8 @@ function lageVon(heer) {
  *   region = Garnison oder −1 · lager = Zelle des Feldlagers oder −1 · zielZelle = letzte Zelle des Marschs (−1 =
  *   steht) · zielHolding = Region am Ziel (Hauptort-Zelle) oder −1 (Feld/steht) · wegpunkte = Zellen der noch offenen
  *   Zwischenhalte (ohne Ziel) · tage/ankunftTag bis zum Endziel · pfad = restliche Zellen ab der aktuellen (steht: leer)
+ *   · belagert = Region der Burg, die es gerade belagert, sonst −1 · zielBelagerung = Region, vor deren Burg der Marsch
+ *   endet (Belagerungszelle), sonst −1 · schutzBis = bis zu diesem Tag kämpft es nicht (Rückzug), sonst −1
  */
 export function heerInfo(zustand, karte, id) {
   const heer = heerNachId(zustand, id);
@@ -99,22 +103,39 @@ export function heerInfo(zustand, karte, id) {
     region: heer.region, lager: heer.lager, zielZelle, zielHolding: m ? holdingAnZelle(karte, zielZelle) : -1,
     wegpunkte: m ? m.wegpunkte.filter((i) => i > m.schritt).map((i) => m.pfad[i]) : [],
     ankunftTag: m ? zustand.tag + tage : null, tage, pfad: m ? m.pfad.slice(m.schritt) : [],
+    belagert: belagertVon(zustand, karte, heer), zielBelagerung: m ? belagerungsZiel(karte, zielZelle) : -1,
+    schutzBis: heer.schutzBis,
   };
 }
 
 /**
  * Was der Marschbefehl `befehl` ergäbe (Hinweis am Mauszeiger) — derselbe Befehl wie beim Rechtsklick.
  * @param {{ art: 'MARSCHIEREN', reich: number, heer: number, zelle: number, anhaengen?: boolean, anzahl?: number }} befehl
- * @returns {{ grund: import('./grund.js').Grund|null, tage: number, ankunftTag: number|null, pfad: number[]|null }}
- *   tage/ankunftTag gesamt bis zum neuen Ende · pfad = nur die neue Etappe (Zellen)
+ * @returns {{ grund: import('./grund.js').Grund|null, tage: number, ankunftTag: number|null, pfad: number[]|null,
+ *   belagern: number, belagerungTage: number, angreifen: number }}
+ *   tage/ankunftTag gesamt bis zum neuen Ende (bei belagern: bis zur Belagerungszelle) · pfad = nur die neue Etappe
+ *   (Zellen) · belagern = Region der Feindburg, die das Heer dort belagern wird, sonst −1 · belagerungTage = Dauer
+ *   der Belagerung, begänne sie jetzt (0 ohne belagern) · angreifen = ID eines feindlichen Feldheers auf der
+ *   Zielzelle (Gegner im Krieg, kleinste ID), sonst −1
  */
 export function marschVorschau(zustand, karte, befehl) {
   if (!befehl || befehl.art !== 'MARSCHIEREN') throw new Error('marschVorschau: braucht einen MARSCHIEREN-Befehl');
   const plan = planeMarsch(zustand, karte, befehl);
-  if (plan.grund || !plan.marsch) return { grund: plan.grund, tage: 0, ankunftTag: null, pfad: null };
+  const angreifen = feindAufZelle(zustand, karte, befehl.reich, befehl.zelle);
+  if (plan.grund || !plan.marsch) {
+    return { grund: plan.grund, tage: 0, ankunftTag: null, pfad: null, belagern: -1, belagerungTage: 0, angreifen };
+  }
   const m = plan.marsch;
   const tage = tageBisAnkunft(karte, m.pfad, m.schritt, m.punkte);
-  return { grund: null, tage, ankunftTag: zustand.tag + tage, pfad: m.pfad.slice(plan.etappe) };
+  const belagerungTage = plan.belagern >= 0 ? belagerungsDauer(zustand, plan.belagern) : 0;
+  return { grund: null, tage, ankunftTag: zustand.tag + tage, pfad: m.pfad.slice(plan.etappe), belagern: plan.belagern,
+    belagerungTage, angreifen };
+}
+
+/** Feindliches Feldheer (Lager oder Marsch, Gegner im Krieg) auf dieser Zelle, kleinste ID. @returns {number} ID | −1 */
+function feindAufZelle(zustand, karte, reich, zelle) {
+  const feind = zustand.heere.find((h) => h.region < 0 && kriegZwischen(zustand, reich, h.reich) && heerZelle(karte, h) === zelle);
+  return feind ? feind.id : -1;
 }
 
 /**
@@ -179,7 +200,8 @@ function fortschritt(karte, pfad, schritt, punkte) {
  * WARUM s2: Die Figur gleitet über die Tagesgrenze hinweg monoton glatt, wenn sie das Ziel des Folgetags kennt.
  * WARUM bitgenau: s1 und s2 entstehen mit gehe aus denselben Ganzzahlen wie der Tick → s1(t) = s0(t + 1).
  * @returns {{ id: number, reich: number, staerke: number, region: number, lager: number, zielZelle: number,
- *   weg: number[], pfad: number[]|null, s0: number, s1: number, s2: number, halte: number[] }[]}
+ *   weg: number[], pfad: number[]|null, s0: number, s1: number, s2: number, halte: number[], feind: boolean,
+ *   belagert: number }[]}  feind = Reich führt Krieg mit dem Spieler · belagert = Region der belagerten Burg | −1
  */
 export function heereAnsicht(zustand, karte) {
   const stand = { schritt: 0, punkte: 0 };
@@ -188,7 +210,8 @@ export function heereAnsicht(zustand, karte) {
     const m = heer.marsch;
     const eintrag = { id: heer.id, reich: heer.reich, staerke: heer.staerke, region: heer.region, lager: heer.lager,
       zielZelle: m ? m.pfad[m.pfad.length - 1] : -1, weg: [], pfad: m ? m.pfad : null, s0: 0, s1: 0, s2: 0,
-      halte: m ? [...m.wegpunkte] : [] };
+      halte: m ? [...m.wegpunkte] : [], feind: kriegZwischen(zustand, zustand.spieler, heer.reich),
+      belagert: belagertVon(zustand, karte, heer) };
     if (!m) {
       const p = karte.zelleZuWelt(heerZelle(karte, heer));
       eintrag.weg.push(p.x, p.z);

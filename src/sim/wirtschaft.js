@@ -9,10 +9,11 @@
  * REGEL:    Protokoll Runde 2, Entscheidung 8: Tag + 1 → fertige Bauten → Monatsbuchung, erst buchen, dann den
  *           Monat abschließen. Ein Gebäude, das am Buchungstag fertig wird, zählt in dieser Buchung schon voll.
  *           Ab M2 (Runde 3) bucht jedes Reich nach den Holdings den Sold seiner Heere; das Gold darf dadurch negativ
- *           werden (Folge: Desertion, heere.js).
+ *           werden (Folge: Desertion, heere.js). Ab M3 (Runde 6) bucht eine eroberte Region den Abzug ihrer
+ *           Eingliederung (Buchungsart „eingliederung“, Betrag aus abfragen.js).
  * DEBUG:    `spiel.zustand.holdings.filter((h) => h.bau)` · Kassenbuch: siehe kasse.js
  */
-import { grundertrag, gebaeudeErtrag, ausgabenRegion } from './abfragen.js';
+import { grundertrag, gebaeudeErtrag, ausgabenRegion, eingliederungAbzug } from './abfragen.js';
 import { buche, schliesseMonat } from './kasse.js';
 import { soldReich } from './heere.js';
 
@@ -41,6 +42,7 @@ export function bucheMonat(zustand, karte) {
     buche(zustand, reich, 'ertrag', grundertrag(zustand, karte, id));
     buche(zustand, reich, 'gebaeude', gebaeudeErtrag(zustand, karte, id));
     buche(zustand, reich, 'unterhalt', -ausgabenRegion(zustand, karte, id));
+    buche(zustand, reich, 'eingliederung', -eingliederungAbzug(zustand, karte, id));
   }
   for (let reich = 0; reich < zustand.reiche.length; reich++) buche(zustand, reich, 'sold', -soldReich(zustand, reich));
   schliesseMonat(zustand);

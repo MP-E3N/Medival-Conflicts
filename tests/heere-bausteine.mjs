@@ -22,11 +22,13 @@ import { pruefe, bericht } from './hilfen.mjs';
 import { klon } from './wirtschaftslauf.mjs';
 
 const MAX_TICKS = 100;
-const HEER_SCHLUESSEL = 'id,reich,staerke,region,lager,marsch';
+// Runde 6 (Entscheidung 10): Heer + schutzBis · heerInfo + belagert, zielBelagerung, schutzBis · heereAnsicht + feind,
+// belagert · marschVorschau + belagern, belagerungTage, angreifen
+const HEER_SCHLUESSEL = 'id,reich,staerke,region,lager,marsch,schutzBis';
 const MARSCH_SCHLUESSEL = 'pfad,schritt,punkte,wegpunkte';
-const INFO_SCHLUESSEL = 'id,reich,staerke,sold,lage,region,lager,zielZelle,zielHolding,wegpunkte,ankunftTag,tage,pfad';
-const ANSICHT_SCHLUESSEL = 'id,reich,staerke,region,lager,zielZelle,weg,pfad,s0,s1,s2,halte';
-const VORSCHAU_SCHLUESSEL = 'grund,tage,ankunftTag,pfad';
+const INFO_SCHLUESSEL = 'id,reich,staerke,sold,lage,region,lager,zielZelle,zielHolding,wegpunkte,ankunftTag,tage,pfad,belagert,zielBelagerung,schutzBis';
+const ANSICHT_SCHLUESSEL = 'id,reich,staerke,region,lager,zielZelle,weg,pfad,s0,s1,s2,halte,feind,belagert';
+const VORSCHAU_SCHLUESSEL = 'grund,tage,ankunftTag,pfad,belagern,belagerungTage,angreifen';
 
 const tStart = performance.now();
 const karte = erstelleKarte();
@@ -157,13 +159,13 @@ function formen() {
   pruefe('heerInfo hat genau die Schlüssel aus Entscheidung 6 (kein `ziel`)', infos.every((i) => schluessel(i) === sortiert(INFO_SCHLUESSEL) && !('ziel' in i)),
     infos.map(schluessel).join(' | '));
   const ansicht = [...ansichtMarsch, ...heereAnsicht(z, karte)];
-  pruefe('heereAnsicht hat genau { id, reich, staerke, region, lager, zielZelle, weg, pfad, s0, s1, s2, halte } (kein `ziel`)', ansicht.length > 0 &&
+  pruefe(`heereAnsicht hat genau { ${ANSICHT_SCHLUESSEL} } (kein ziel)`, ansicht.length > 0 &&
     ansicht.every((e) => schluessel(e) === sortiert(ANSICHT_SCHLUESSEL)), schluessel(ansicht[0]));
-  pruefe('marschVorschau hat genau { grund, tage, ankunftTag, pfad }', schluessel(v) === sortiert(VORSCHAU_SCHLUESSEL), schluessel(v));
+  pruefe(`marschVorschau hat genau { ${VORSCHAU_SCHLUESSEL} }`, schluessel(v) === sortiert(VORSCHAU_SCHLUESSEL), schluessel(v));
   const imMarsch = JSON.parse(json);
   const marsch = imMarsch.heere.find((x) => x.marsch).marsch;
-  pruefe(`Spielstand v${SPIELSTAND_VERSION}: Heer { ${HEER_SCHLUESSEL} }, Marsch { ${MARSCH_SCHLUESSEL} }`, SPIELSTAND_VERSION === 4 &&
-    imMarsch.version === 4 && imMarsch.heere.every((x) => schluessel(x) === sortiert(HEER_SCHLUESSEL)) && schluessel(marsch) === sortiert(MARSCH_SCHLUESSEL));
+  pruefe(`Spielstand v${SPIELSTAND_VERSION}: Heer { ${HEER_SCHLUESSEL} }, Marsch { ${MARSCH_SCHLUESSEL} }`, SPIELSTAND_VERSION === 5 &&
+    imMarsch.version === 5 && imMarsch.heere.every((x) => schluessel(x) === sortiert(HEER_SCHLUESSEL)) && schluessel(marsch) === sortiert(MARSCH_SCHLUESSEL));
   pruefe('kein Schlüssel "ziel" irgendwo im Spielstand (mitten im Marsch mit Halt)', !json.includes('"ziel"') && marsch.wegpunkte.length === 1);
 }
 
